@@ -24,6 +24,7 @@ import {
   vSub,
 } from "../math/quat";
 import { type Side, armBones } from "./bones";
+import { CONVENTIONS } from "./conventions";
 
 /** Bone offset from its parent in normalized (rest) space, meters. */
 export interface BoneDef {
@@ -31,26 +32,19 @@ export interface BoneDef {
   offset: Vec3;
 }
 
-/** Canonical adult proportions (also used to build the procedural mannequin). */
-export const CANONICAL_SKELETON: Record<string, BoneDef> = {
-  hips: { parent: null, offset: [0, 0.95, 0] },
-  spine: { parent: "hips", offset: [0, 0.1, 0] },
-  chest: { parent: "spine", offset: [0, 0.14, 0] },
-  upperChest: { parent: "chest", offset: [0, 0.12, 0] },
-  neck: { parent: "upperChest", offset: [0, 0.14, 0] },
-  head: { parent: "neck", offset: [0, 0.09, 0] },
-  leftShoulder: { parent: "upperChest", offset: [0.03, 0.1, 0] },
-  leftUpperArm: { parent: "leftShoulder", offset: [0.13, 0, 0] },
-  leftLowerArm: { parent: "leftUpperArm", offset: [0.27, 0, 0] },
-  leftHand: { parent: "leftLowerArm", offset: [0.24, 0, 0] },
-  rightShoulder: { parent: "upperChest", offset: [-0.03, 0.1, 0] },
-  rightUpperArm: { parent: "rightShoulder", offset: [-0.13, 0, 0] },
-  rightLowerArm: { parent: "rightUpperArm", offset: [-0.27, 0, 0] },
-  rightHand: { parent: "rightLowerArm", offset: [-0.24, 0, 0] },
-};
+/**
+ * Canonical adult proportions (also used to build the procedural mannequin),
+ * loaded from the shared Sign DSL conventions file.
+ */
+export const CANONICAL_SKELETON: Record<string, BoneDef> = Object.fromEntries(
+  Object.entries(CONVENTIONS.skeleton).map(([name, def]) => [
+    name,
+    { parent: def.parent, offset: [...def.offset] as Vec3 },
+  ]),
+);
 
 /** Distance from the wrist joint to the palm center, along the finger axis. */
-export const PALM_CENTER_OFFSET = 0.08;
+export const PALM_CENTER_OFFSET = CONVENTIONS.palm_center_offset_m;
 
 export type BoneRotations = Readonly<Record<string, Readonly<Quat>>>;
 
@@ -100,11 +94,11 @@ export interface TorsoVolume {
 }
 
 export const CANONICAL_TORSO: TorsoVolume = {
-  halfWidth: 0.16,
-  minY: 0.9,
-  maxY: 1.42,
-  frontZ: 0.11,
-  backZ: -0.12,
+  halfWidth: CONVENTIONS.torso_box.half_width,
+  minY: CONVENTIONS.torso_box.min_y,
+  maxY: CONVENTIONS.torso_box.max_y,
+  frontZ: CONVENTIONS.torso_box.front_z,
+  backZ: CONVENTIONS.torso_box.back_z,
 };
 
 /**
