@@ -178,6 +178,22 @@ def _build_clip(spec: StarterSignSpec) -> SignClip:
     )
 
 
+def _tuck_into_signing_space(
+    euler: tuple[float, float, float],
+    *,
+    side: str,
+) -> tuple[float, float, float]:
+    """Tuck upper-arm poses forward (+Z) and comfortably lowered into compact ASL signing space (|x| <= 0.46m)."""
+    rx, ry, rz = euler
+    yaw_tuck = math.radians(34.0)
+    drop_tuck = math.radians(24.0)
+    if side == "right":
+        # Before VRM0->VRM1 (-x, y, -z, w): +ry swings right arm forward (+Z), -rz lowers right arm (-Y)
+        return (rx * 0.45, max(ry, math.radians(18.0)) + yaw_tuck, rz - drop_tuck)
+    # Mirror for left arm: -ry swings left arm forward (+Z), +rz lowers left arm (-Y)
+    return (rx * 0.45, min(ry, -math.radians(18.0)) - yaw_tuck, rz + drop_tuck)
+
+
 def _symmetric_both_arm_spec(
     *,
     sign_id: str,
@@ -194,8 +210,10 @@ def _symmetric_both_arm_spec(
 ) -> StarterSignSpec:
     t1 = int(duration_ms * 0.28)
     t2 = int(duration_ms * 0.68)
-    lu_mid = (ru_mid[0], -ru_mid[1], -ru_mid[2])
-    lu_end = (ru_end[0], -ru_end[1], -ru_end[2])
+    ru_mid_t = _tuck_into_signing_space(ru_mid, side="right")
+    ru_end_t = _tuck_into_signing_space(ru_end, side="right")
+    lu_mid_t = (ru_mid_t[0], -ru_mid_t[1], -ru_mid_t[2])
+    lu_end_t = (ru_end_t[0], -ru_end_t[1], -ru_end_t[2])
     ll_mid = (rl_mid[0], -rl_mid[1], -rl_mid[2])
     ll_end = (rl_end[0], -rl_end[1], -rl_end[2])
     return StarterSignSpec(
@@ -205,9 +223,9 @@ def _symmetric_both_arm_spec(
         tags=tags,
         duration_ms=duration_ms,
         anchor_hand="both",
-        right_upper=[(0, REST_RIGHT_UPPER), (t1, ru_mid), (t2, ru_end), (duration_ms, REST_RIGHT_UPPER)],
+        right_upper=[(0, REST_RIGHT_UPPER), (t1, ru_mid_t), (t2, ru_end_t), (duration_ms, REST_RIGHT_UPPER)],
         right_lower=[(0, REST_LOWER), (t1, rl_mid), (t2, rl_end), (duration_ms, REST_LOWER)],
-        left_upper=[(0, REST_LEFT_UPPER), (t1, lu_mid), (t2, lu_end), (duration_ms, REST_LEFT_UPPER)],
+        left_upper=[(0, REST_LEFT_UPPER), (t1, lu_mid_t), (t2, lu_end_t), (duration_ms, REST_LEFT_UPPER)],
         left_lower=[(0, REST_LOWER), (t1, ll_mid), (t2, ll_end), (duration_ms, REST_LOWER)],
         right_curls=curls,
         left_curls=curls,
@@ -234,6 +252,8 @@ def _right_hand_spec(
 ) -> StarterSignSpec:
     t1 = int(duration_ms * 0.28)
     t2 = int(duration_ms * 0.68)
+    ru_mid_t = _tuck_into_signing_space(ru_mid, side="right")
+    ru_end_t = _tuck_into_signing_space(ru_end, side="right")
     return StarterSignSpec(
         sign_id=sign_id,
         gloss=gloss,
@@ -241,7 +261,7 @@ def _right_hand_spec(
         tags=tags,
         duration_ms=duration_ms,
         anchor_hand="right",
-        right_upper=[(0, REST_RIGHT_UPPER), (t1, ru_mid), (t2, ru_end), (duration_ms, REST_RIGHT_UPPER)],
+        right_upper=[(0, REST_RIGHT_UPPER), (t1, ru_mid_t), (t2, ru_end_t), (duration_ms, REST_RIGHT_UPPER)],
         right_lower=[(0, REST_LOWER), (t1, rl_mid), (t2, rl_end), (duration_ms, REST_LOWER)],
         right_hand=[(0, REST_HAND), (t1, rh_mid), (t2, rh_end), (duration_ms, REST_HAND)],
         head=head,
