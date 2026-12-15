@@ -9,7 +9,13 @@
 import type { CaptionCue } from "@youtube4all/sign-dsl";
 import { browser } from "wxt/browser";
 import { DomCaptionObserver } from "../captions/domCaptions";
-import { isBridgeMessage } from "../captions/mainWorldHook";
+import {
+  type CaptionRequestMessage,
+  type CaptionStatusMessage,
+  REQUEST_TAG,
+  isBridgeMessage,
+  isCaptionStatus,
+} from "../captions/mainWorldHook";
 import { parseTimedtextBody, parseTimedtextUrl } from "../captions/timedtext";
 import { MotionScheduler } from "../engine/motionScheduler";
 import { buildDebugSnapshot } from "../debug";
@@ -21,6 +27,9 @@ import { AvatarStage, createSkinRegistry } from "./avatarStage";
 import { ClipStore } from "./clipStore";
 import { type QueueStatus, TranslationQueue } from "./translationQueue";
 import { RuntimePortTransport } from "./transport";
+
+const CAPTION_REQUEST_ATTEMPTS = 3;
+const CAPTION_RETRY_MS = 8000;
 
 export function currentVideoId(loc: Location = location): string | null {
   try {
@@ -60,16 +69,20 @@ export class YoutubeSignController {
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private pendingTrack: { videoId: string; lang: string; cues: CaptionCue[] } | null = null;
   private lastStatus = "";
+  /** Caption acquisition state for the current video. */
+  private captions: { videoId: string; installed: boolean; requestedAt: number; attempts: number; settled: boolean } | null = null;
   private readonly transport = new RuntimePortTransport();
 
   async start(): Promise<void> {
+    // Listen before any await: the MAIN world may post captured tracks early
+    // (it also buffers them and replays on request).
+    window.addEventListener("message", (e) => this.onBridgeMessage(e));
     this.settings = await loadSettings(browser.storage.local);
     browser.storage.onChanged.addListener((changes, area) => {
       if (area === "local" && changes[SETTINGS_KEY]) {
         void this.applySettings(sanitizeSettings(changes[SETTINGS_KEY].newValue));
       }
     });
-    window.addEventListener("message", (e) => this.onBridgeMessage(e));
     browser.runtime.onMessage.addListener((raw: unknown, _sender, sendResponse) => {
       if (!isDebugSnapshotRequest(raw)) return undefined;
       sendResponse(this.debugSnapshot());
@@ -227,23 +240,59 @@ export class YoutubeSignController {
     this.dom?.reset();
     this.overlay.setGloss(null);
     this.setStatus(this.settings.mode === "mock" ? "mock · waiting for captions" : "live · waiting for captions");
+    this.captions = { videoId: id, installed: false, requestedAt: 0, attempts: 0, settled: false };
     const pending = this.pendingTrack;
     if (pending && pending.videoId === id) this.installTrack(pending.lang, pending.cues);
+    else this.requestCaptions();
+  }
+
+  /** Asks the MAIN world for this video's captions (replay or player activation). */
+  private requestCaptions(): void {
+    const c = this.captions;
+    if (!c || c.installed) return;
+    c.attempts++;
+    c.requestedAt = Date.now();
+    const msg: CaptionRequestMessage = {
+      tag: REQUEST_TAG,
+      videoId: c.videoId,
+      lang: this.settings.captionLang,
+      activate: this.settings.enabled,
+    };
+    window.postMessage(msg, location.origin);
+  }
+
+  private onCaptionStatus(m: CaptionStatusMessage): void {
+    const c = this.captions;
+    if (!c || m.videoId !== c.videoId || c.installed) return;
+    if (m.status === "no_tracks") {
+      c.settled = true;
+      this.setStatus("no captions on this video", "warn");
+    } else if (m.status === "activation_failed" || m.status === "player_unavailable") {
+      this.setStatus("captions unavailable · turn on CC", "warn");
+    }
   }
 
   private onBridgeMessage(e: MessageEvent): void {
-    if (e.source !== window || !isBridgeMessage(e.data)) return;
+    if (e.source !== window) return;
+    if (isCaptionStatus(e.data)) return this.onCaptionStatus(e.data);
+    if (!isBridgeMessage(e.data)) return;
     const info = parseTimedtextUrl(e.data.url);
     const videoId = info.videoId ?? currentVideoId();
     if (!videoId) return;
     const lang = (info.tlang ?? info.lang ?? this.settings?.captionLang ?? "en").split("-")[0]!.toLowerCase();
     const cues = parseTimedtextBody(e.data.body, `yt-${lang}`);
     if (cues.length === 0) return;
+    // Keep a track in the preferred language once we have one (restoring the
+    // user's own CC language after activation must not replace it).
+    const preferred = (this.settings?.captionLang ?? "en").toLowerCase();
+    const held = this.pendingTrack;
+    if (held && held.videoId === videoId && held.lang === preferred && lang !== preferred) return;
     this.pendingTrack = { videoId, lang, cues };
     if (this.queue && videoId === this.queue.videoId) this.installTrack(lang, cues);
   }
 
   private installTrack(lang: string, cues: CaptionCue[]): void {
+    if (this.captions && this.captions.videoId === this.queue.videoId) this.captions.installed = true;
     this.queue.setTrack(cues, lang);
     this.setStatus(`${this.settings.mode} · ${cues.length} cues`, "ok");
     this.stage?.invalidate();
@@ -255,6 +304,11 @@ export class YoutubeSignController {
     const video = player?.querySelector("video");
     if (video && video !== this.clock.element) this.clock.attach(video);
     if (player && this.overlay && !this.overlay.isMounted) this.overlay.mount(player);
+    // No track yet (e.g. the player was not ready): retry a couple of times.
+    const c = this.captions;
+    if (c && !c.installed && !c.settled && c.attempts < CAPTION_REQUEST_ATTEMPTS && Date.now() - c.requestedAt > CAPTION_RETRY_MS) {
+      this.requestCaptions();
+    }
     this.queue.tick(this.clock.nowMs());
   }
 
