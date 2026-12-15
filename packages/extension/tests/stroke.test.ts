@@ -91,6 +91,16 @@ describe("stroke windows (Sign DSL v1.1)", () => {
       expect(atOnset[1] > q.rest_palm_y_max || Math.abs(atOnset[2]) > 0.1, clip.sign_id).toBe(true);
     }
   });
+
+  it("cross-track check: every authored `stroke` in the pack agrees with the FK-detected bookends", () => {
+    for (const clip of loadPackClips()) {
+      if (!clip.stroke) continue;
+      expect(detectStroke(withoutStroke(clip)), clip.sign_id).toEqual({
+        start: clip.stroke.start_ms,
+        end: clip.stroke.end_ms,
+      });
+    }
+  });
 });
 
 describe("MotionScheduler preparation / stroke timing", () => {
