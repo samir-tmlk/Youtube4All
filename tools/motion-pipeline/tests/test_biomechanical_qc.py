@@ -70,6 +70,8 @@ def test_starter_pack_generation_passes_biomechanical_qc(tmp_path: Path) -> None
     # Verify right finger flexion uses positive local Z in VRM 1.0
     yes_clip = SignClip.model_validate_json((tmp_path / "clips" / "YES.signclip.json").read_text(encoding="utf-8"))
     assert yes_clip.bone_tracks["rightIndexProximal"][1].q[2] > 0.2
+    assert yes_clip.stroke is not None
+    assert 0 < yes_clip.stroke.start_ms < yes_clip.stroke.end_ms <= yes_clip.duration_ms
 
 
 def test_qc_rejects_unknown_bone_and_non_unit_quaternion() -> None:

@@ -20,6 +20,7 @@ from sign_dsl import (
     ScalarKeyframe,
     SignClip,
     SignLanguageCode,
+    SignStroke,
 )
 from sign_dsl.models import ClipSource
 
@@ -479,6 +480,8 @@ def retarget_pose_sequence_to_vrm(
             ScalarKeyframe(t_ms=t, v=expr_dedup[t]) for t in sorted(expr_dedup.keys())
         ]
 
+    stroke = _estimate_mocap_stroke(smoothed_joints, rel_times, duration_ms)
+
     return SignClip(
         version="1.0",
         sign_id=sequence.sign_id,
@@ -488,6 +491,43 @@ def retarget_pose_sequence_to_vrm(
         license=sequence.license,
         source=sequence.source,
         anchor_hand=sequence.anchor_hand,
+        stroke=stroke,
         bone_tracks=bone_tracks,
         expression_tracks=expression_tracks,
     )
+
+
+def _estimate_mocap_stroke(
+    smoothed_joints: dict[str, list[Vec3 | None]],
+    rel_times: list[int],
+    duration_ms: int,
+) -> SignStroke | None:
+    """Estimate core lexical stroke [start_ms, end_ms] via active wrist speed thresholding."""
+    if len(rel_times) < 4:
+        return None
+    r_wr = smoothed_joints.get("rightWrist", [])
+    l_wr = smoothed_joints.get("leftWrist", [])
+    speeds: list[tuple[int, float]] = []
+
+    for i in range(1, len(rel_times)):
+        dt_s = max((rel_times[i] - rel_times[i - 1]) / 1000.0, 1e-3)
+        v_max = 0.0
+        for series in (r_wr, l_wr):
+            if i < len(series) and series[i] is not None and series[i - 1] is not None:
+                v_max = max(v_max, _norm(_sub(series[i], series[i - 1])) / dt_s)  # type: ignore[arg-type]
+        speeds.append((min(duration_ms, rel_times[i]), v_max))
+
+    peak_speed = max((v for _, v in speeds), default=0.0)
+    if peak_speed < 0.08:
+        return None
+
+    threshold = peak_speed * 0.22
+    active_times = [t for t, v in speeds if v >= threshold]
+    if len(active_times) < 2:
+        return None
+
+    start_ms = max(0, active_times[0])
+    end_ms = min(duration_ms, active_times[-1])
+    if end_ms - start_ms < 80:
+        return None
+    return SignStroke(start_ms=start_ms, end_ms=end_ms)

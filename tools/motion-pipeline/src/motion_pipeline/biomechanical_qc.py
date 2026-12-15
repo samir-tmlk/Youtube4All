@@ -10,10 +10,22 @@ Validates:
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
 from sign_dsl import SignClip
+
+
+@lru_cache(maxsize=1)
+def load_canonical_conventions() -> dict[str, Any]:
+    """Load shared VRM 1.0 canonical skeleton, torso box, and QC bounds from packages/sign-dsl."""
+    repo_root = Path(__file__).resolve().parents[4]
+    conv_path = repo_root / "packages" / "sign-dsl" / "conventions" / "vrm1_canonical.json"
+    return json.loads(conv_path.read_text(encoding="utf-8"))
 
 # Official VRM 1.0 Humanoid bone names relevant to upper-body & hand signing
 VRM_1_0_HUMANOID_BONES: frozenset[str] = frozenset(
@@ -157,28 +169,36 @@ def _quat_mul(
 
 
 def _check_arm_torso_collisions(clip: SignClip, report: QcReport) -> None:
-    """Canonical VRM 1.0 FK check matching Track A kinematics.ts proportions & torso box.
+    """Canonical VRM 1.0 FK check driven by shared packages/sign-dsl/conventions/vrm1_canonical.json."""
+    conv = load_canonical_conventions()
+    skel = conv["skeleton"]
+    shoulder_y = (
+        skel["hips"]["offset"][1]
+        + skel["spine"]["offset"][1]
+        + skel["chest"]["offset"][1]
+        + skel["upperChest"]["offset"][1]
+        + skel["rightShoulder"]["offset"][1]
+    )
+    right_shoulder_x = skel["rightShoulder"]["offset"][0] + skel["rightUpperArm"]["offset"][0]
+    left_shoulder_x = skel["leftShoulder"]["offset"][0] + skel["leftUpperArm"]["offset"][0]
+    upper_len = abs(skel["rightLowerArm"]["offset"][0])
+    lower_len = abs(skel["rightHand"]["offset"][0])
+    palm_offset = float(conv["palm_center_offset_m"])
 
-    Flags:
-    - PALM_OUT_OF_BOUNDS (error): palm rises above 2.0m or reaches far behind torso (z < -0.15m)
-    - TORSO_COLLISION_RISK (warning): palm enters the inflated canonical torso volume
-    """
-    # Canonical adult VRM 1.0 proportions (mirrors packages/extension/src/core/engine/kinematics.ts)
-    shoulder_y = 1.41
-    upper_len = 0.27
-    lower_len = 0.24
-    palm_offset = 0.08
+    torso = conv["torso_box"]
+    torso_half_w = float(torso["half_width"])
+    torso_min_y = float(torso["min_y"])
+    torso_max_y = float(torso["max_y"])
+    torso_front_z = float(torso["front_z"])
+    torso_back_z = float(torso["back_z"])
 
-    # Canonical torso box: |x| < 0.16, y in [0.90, 1.42], z in [-0.12, 0.11]
-    torso_half_w = 0.16
-    torso_min_y = 0.90
-    torso_max_y = 1.42
-    torso_front_z = 0.11
-    torso_back_z = -0.12
+    bounds = conv["qc_bounds"]
+    max_palm_y = float(bounds["max_palm_y"])
+    min_palm_z = float(bounds["min_palm_z"])
 
     for side, shoulder_x, rest_dir in (
-        ("right", -0.16, (-1.0, 0.0, 0.0)),
-        ("left", 0.16, (1.0, 0.0, 0.0)),
+        ("right", right_shoulder_x, tuple(conv["axes"]["right"]["arm_tpose_dir"])),
+        ("left", left_shoulder_x, tuple(conv["axes"]["left"]["arm_tpose_dir"])),
     ):
         upper_track = clip.bone_tracks.get(f"{side}UpperArm")
         lower_track = clip.bone_tracks.get(f"{side}LowerArm")
@@ -215,26 +235,26 @@ def _check_arm_torso_collisions(clip: SignClip, report: QcReport) -> None:
                 wrist[2] + palm_dir[2] * palm_offset,
             )
 
-            if palm[1] > 2.0:
+            if palm[1] > max_palm_y:
                 report.issues.append(
                     QcIssue(
                         severity="error",
                         code="PALM_OUT_OF_BOUNDS",
                         message=(
-                            f"{side} palm at t={kf.t_ms}ms exceeds 2.0m ceiling "
+                            f"{side} palm at t={kf.t_ms}ms exceeds {max_palm_y:.2f}m ceiling "
                             f"(y={palm[1]:.2f}m; possible VRM 0.x axis error)."
                         ),
                         bone_or_track=f"{side}UpperArm",
                     )
                 )
-            if palm[2] < -0.15:
+            if palm[2] < min_palm_z:
                 report.issues.append(
                     QcIssue(
                         severity="error",
                         code="PALM_BEHIND_TORSO",
                         message=(
                             f"{side} palm at t={kf.t_ms}ms is behind the torso "
-                            f"(z={palm[2]:.2f}m < -0.15m)."
+                            f"(z={palm[2]:.2f}m < {min_palm_z:.2f}m)."
                         ),
                         bone_or_track=f"{side}UpperArm",
                     )

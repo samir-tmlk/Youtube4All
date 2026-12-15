@@ -310,3 +310,5 @@ def test_x5_cors_hardening_circuit_breaker_and_immutable_clips() -> None:
     scores = [data for evt, data in events if evt == "score"]
     assert len(scores) == 4
     assert len(stub.seen_configs) == 2  # Breaker short-circuited cues c3 and c4!
+    # /health now reflects llm_reachable=False while breaker is open
+    assert client.get("/health").json()["llm_reachable"] is False

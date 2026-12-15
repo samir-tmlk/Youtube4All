@@ -7,6 +7,10 @@
   "license": "CC0-1.0",
   "source": "procedural",
   "anchor_hand": "both",
+  "stroke": {
+    "start_ms": 224,
+    "end_ms": 544
+  },
   "bone_tracks": {
     "rightUpperArm": [
       {

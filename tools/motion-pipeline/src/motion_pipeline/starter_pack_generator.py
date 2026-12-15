@@ -18,6 +18,7 @@ from sign_dsl import (
     QuaternionKeyframe,
     ScalarKeyframe,
     SignClip,
+    SignStroke,
 )
 
 from .biomechanical_qc import euler_xyz_to_quat, validate_sign_clip
@@ -159,6 +160,9 @@ def _build_clip(spec: StarterSignSpec) -> SignClip:
         for expr, peak in (spec.expressions or {}).items()
     }
 
+    stroke_start = int(spec.duration_ms * 0.28)
+    stroke_end = max(stroke_start + 50, int(spec.duration_ms * 0.68))
+
     return SignClip(
         version="1.0",
         sign_id=spec.sign_id,
@@ -168,6 +172,7 @@ def _build_clip(spec: StarterSignSpec) -> SignClip:
         license="CC0-1.0",
         source="procedural",
         anchor_hand=spec.anchor_hand,
+        stroke=SignStroke(start_ms=stroke_start, end_ms=min(spec.duration_ms, stroke_end)),
         bone_tracks=bone_tracks,
         expression_tracks=expression_tracks,
     )

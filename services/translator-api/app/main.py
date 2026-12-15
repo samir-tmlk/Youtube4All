@@ -118,11 +118,13 @@ def create_app(
     @app.get("/health", response_model=HealthResponse)
     async def health() -> HealthResponse:
         resolved = cfg.resolve_llm_config()
+        endpoint_key = f"{resolved.mode}:{resolved.base_url}"
         return HealthResponse(
             status="ok",
             version=__version__,
             llm_mode=resolved.mode,
             active_model=resolved.model,
+            llm_reachable=pipeline.is_llm_reachable(endpoint_key),
             default_pack_id=cfg.default_pack_id,
             available_packs=registry.list_pack_ids(),
         )
