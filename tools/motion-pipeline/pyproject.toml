@@ -1,6 +1,6 @@
 [project]
 name = "youtube4all-motion-pipeline"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline pose-to-VRM animation pipeline, biomechanical QC, and language pack builder for Youtube4All"
 requires-python = ">=3.11"
 dependencies = [
@@ -14,6 +14,14 @@ dev = [
     "ruff>=0.9,<1.0",
     "jsonschema>=4.23,<5.0",
 ]
+mediapipe = [
+    "mediapipe>=0.10.18",
+    "opencv-python-headless>=4.10",
+]
+
+[project.scripts]
+youtube4all-extract = "motion_pipeline.extract_pose:main"
+youtube4all-build-pack = "motion_pipeline.build_pack:main"
 
 [tool.uv.sources]
 youtube4all-sign-dsl = { path = "../../packages/sign-dsl/python", editable = true }

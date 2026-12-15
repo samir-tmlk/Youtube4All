@@ -125,6 +125,80 @@ def quaternion_angle_rad(
     return 2.0 * math.acos(dot)
 
 
+def _rotate_vec_by_quat(
+    v: tuple[float, float, float],
+    q: tuple[float, float, float, float],
+) -> tuple[float, float, float]:
+    """Rotate 3D vector v by unit quaternion q = (x, y, z, w)."""
+    qx, qy, qz, qw = q
+    vx, vy, vz = v
+    tx = 2.0 * (qy * vz - qz * vy)
+    ty = 2.0 * (qz * vx - qx * vz)
+    tz = 2.0 * (qx * vy - qy * vx)
+    return (
+        vx + qw * tx + (qy * tz - qz * ty),
+        vy + qw * ty + (qz * tx - qx * tz),
+        vz + qw * tz + (qx * ty - qy * tx),
+    )
+
+
+def _check_arm_torso_collisions(clip: SignClip, report: QcReport) -> None:
+    """Approximate upper-body FK check to flag severe hand-through-torso penetration."""
+    upper_len = 0.28
+    lower_len = 0.25
+    torso_radius = 0.11
+
+    for side, shoulder_x, rest_dir in (
+        ("right", -0.18, (-1.0, 0.0, 0.0)),
+        ("left", 0.18, (1.0, 0.0, 0.0)),
+    ):
+        upper_track = clip.bone_tracks.get(f"{side}UpperArm")
+        lower_track = clip.bone_tracks.get(f"{side}LowerArm")
+        if not upper_track or not lower_track:
+            continue
+
+        lower_by_t = {kf.t_ms: kf.q for kf in lower_track}
+        for kf in upper_track:
+            q_lower = lower_by_t.get(kf.t_ms)
+            if q_lower is None:
+                continue
+            upper_dir = _rotate_vec_by_quat(rest_dir, kf.q)
+            elbow = (
+                shoulder_x + upper_dir[0] * upper_len,
+                0.0 + upper_dir[1] * upper_len,
+                0.0 + upper_dir[2] * upper_len,
+            )
+            # Combine upper + lower rotation in world space
+            ax, ay, az, aw = kf.q
+            bx, by, bz, bw = q_lower
+            q_world = (
+                aw * bx + ax * bw + ay * bz - az * by,
+                aw * by - ax * bz + ay * bw + az * bx,
+                aw * bz + ax * by - ay * bx + az * bw,
+                aw * bw - ax * bx - ay * by - az * bz,
+            )
+            lower_dir = _rotate_vec_by_quat(rest_dir, q_world)
+            wrist = (
+                elbow[0] + lower_dir[0] * lower_len,
+                elbow[1] + lower_dir[1] * lower_len,
+                elbow[2] + lower_dir[2] * lower_len,
+            )
+            # Torso cylinder centered at x=0, z=0, y in [-0.38, 0.04]
+            radial_dist = math.hypot(wrist[0], wrist[2])
+            if -0.38 <= wrist[1] <= 0.04 and radial_dist < torso_radius:
+                report.issues.append(
+                    QcIssue(
+                        severity="warning",
+                        code="TORSO_COLLISION_RISK",
+                        message=(
+                            f"{side} wrist at t={kf.t_ms}ms enters inner torso capsule "
+                            f"(r={radial_dist:.3f}m < {torso_radius}m)."
+                        ),
+                        bone_or_track=f"{side}LowerArm",
+                    )
+                )
+
+
 def validate_sign_clip(
     clip: SignClip,
     *,
@@ -180,6 +254,24 @@ def validate_sign_clip(
                         )
                     )
                 else:
+                    raw_dot = (
+                        prev_q[0] * kf.q[0]
+                        + prev_q[1] * kf.q[1]
+                        + prev_q[2] * kf.q[2]
+                        + prev_q[3] * kf.q[3]
+                    )
+                    if raw_dot < -0.25:
+                        report.issues.append(
+                            QcIssue(
+                                severity="warning",
+                                code="QUATERNION_HEMISPHERE_FLIP",
+                                message=(
+                                    f"Quaternion sign flip (dot={raw_dot:.3f}) between {prev_t}ms "
+                                    f"and {kf.t_ms}ms may cause SLERP long-arc spin."
+                                ),
+                                bone_or_track=bone_name,
+                            )
+                        )
                     dt_s = (kf.t_ms - prev_t) / 1000.0
                     angle = quaternion_angle_rad(prev_q, kf.q)
                     vel = angle / dt_s
@@ -198,6 +290,8 @@ def validate_sign_clip(
 
             prev_t = kf.t_ms
             prev_q = kf.q
+
+    _check_arm_torso_collisions(clip, report)
 
     for expr_name, frames in clip.expression_tracks.items():
         prev_t = None

@@ -514,6 +514,552 @@
       ],
       "duration_ms": 700,
       "clip_path": "clips/VIDEO.signclip.json"
+    },
+    {
+      "sign_id": "TIME",
+      "gloss": "TIME",
+      "aliases": [
+        "time",
+        "clock",
+        "hour",
+        "minute",
+        "schedule"
+      ],
+      "tags": [
+        "time",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/TIME.signclip.json"
+    },
+    {
+      "sign_id": "START",
+      "gloss": "START",
+      "aliases": [
+        "start",
+        "begin",
+        "launch",
+        "open",
+        "initiate"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/START.signclip.json"
+    },
+    {
+      "sign_id": "FINISH",
+      "gloss": "FINISH",
+      "aliases": [
+        "finish",
+        "done",
+        "complete",
+        "end",
+        "already"
+      ],
+      "tags": [
+        "verb",
+        "time",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/FINISH.signclip.json"
+    },
+    {
+      "sign_id": "WAIT",
+      "gloss": "WAIT",
+      "aliases": [
+        "wait",
+        "hold on",
+        "pause",
+        "stay"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/WAIT.signclip.json"
+    },
+    {
+      "sign_id": "NEW",
+      "gloss": "NEW",
+      "aliases": [
+        "new",
+        "fresh",
+        "latest",
+        "recent",
+        "modern"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/NEW.signclip.json"
+    },
+    {
+      "sign_id": "OLD",
+      "gloss": "OLD",
+      "aliases": [
+        "old",
+        "age",
+        "ancient",
+        "previous",
+        "legacy"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/OLD.signclip.json"
+    },
+    {
+      "sign_id": "IMPORTANT",
+      "gloss": "IMPORTANT",
+      "aliases": [
+        "important",
+        "key",
+        "crucial",
+        "essential",
+        "valuable",
+        "worth"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/IMPORTANT.signclip.json"
+    },
+    {
+      "sign_id": "QUESTION",
+      "gloss": "QUESTION",
+      "aliases": [
+        "question",
+        "ask",
+        "inquire",
+        "query"
+      ],
+      "tags": [
+        "discourse",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/QUESTION.signclip.json"
+    },
+    {
+      "sign_id": "ANSWER",
+      "gloss": "ANSWER",
+      "aliases": [
+        "answer",
+        "reply",
+        "respond",
+        "solution"
+      ],
+      "tags": [
+        "discourse",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/ANSWER.signclip.json"
+    },
+    {
+      "sign_id": "THINK",
+      "gloss": "THINK",
+      "aliases": [
+        "think",
+        "idea",
+        "consider",
+        "believe",
+        "thought"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/THINK.signclip.json"
+    },
+    {
+      "sign_id": "FEEL",
+      "gloss": "FEEL",
+      "aliases": [
+        "feel",
+        "emotion",
+        "sense",
+        "feeling"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/FEEL.signclip.json"
+    },
+    {
+      "sign_id": "SPEAK",
+      "gloss": "SPEAK",
+      "aliases": [
+        "speak",
+        "talk",
+        "say",
+        "tell",
+        "voice",
+        "explain"
+      ],
+      "tags": [
+        "verb",
+        "communication",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/SPEAK.signclip.json"
+    },
+    {
+      "sign_id": "LISTEN",
+      "gloss": "LISTEN",
+      "aliases": [
+        "listen",
+        "hear",
+        "audio",
+        "sound"
+      ],
+      "tags": [
+        "verb",
+        "communication",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/LISTEN.signclip.json"
+    },
+    {
+      "sign_id": "READ",
+      "gloss": "READ",
+      "aliases": [
+        "read",
+        "article",
+        "text",
+        "document",
+        "caption",
+        "subtitle"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/READ.signclip.json"
+    },
+    {
+      "sign_id": "WRITE",
+      "gloss": "WRITE",
+      "aliases": [
+        "write",
+        "note",
+        "author",
+        "type",
+        "script"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/WRITE.signclip.json"
+    },
+    {
+      "sign_id": "WORK",
+      "gloss": "WORK",
+      "aliases": [
+        "work",
+        "job",
+        "task",
+        "project",
+        "effort"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/WORK.signclip.json"
+    },
+    {
+      "sign_id": "PLAY",
+      "gloss": "PLAY",
+      "aliases": [
+        "play",
+        "game",
+        "fun",
+        "enjoyment"
+      ],
+      "tags": [
+        "verb",
+        "media",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/PLAY.signclip.json"
+    },
+    {
+      "sign_id": "STOP",
+      "gloss": "STOP",
+      "aliases": [
+        "stop",
+        "halt",
+        "quit",
+        "cancel",
+        "block"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/STOP.signclip.json"
+    },
+    {
+      "sign_id": "MORE",
+      "gloss": "MORE",
+      "aliases": [
+        "more",
+        "extra",
+        "additional",
+        "increase",
+        "plus"
+      ],
+      "tags": [
+        "quantifier",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/MORE.signclip.json"
+    },
+    {
+      "sign_id": "ALL",
+      "gloss": "ALL",
+      "aliases": [
+        "all",
+        "every",
+        "everyone",
+        "everything",
+        "whole",
+        "full"
+      ],
+      "tags": [
+        "quantifier",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/ALL.signclip.json"
+    },
+    {
+      "sign_id": "HERE",
+      "gloss": "HERE",
+      "aliases": [
+        "here",
+        "local",
+        "this place"
+      ],
+      "tags": [
+        "location",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/HERE.signclip.json"
+    },
+    {
+      "sign_id": "THERE",
+      "gloss": "THERE",
+      "aliases": [
+        "there",
+        "remote",
+        "over there",
+        "that place"
+      ],
+      "tags": [
+        "location",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/THERE.signclip.json"
+    },
+    {
+      "sign_id": "PEOPLE",
+      "gloss": "PEOPLE",
+      "aliases": [
+        "people",
+        "community",
+        "users",
+        "audience",
+        "everyone"
+      ],
+      "tags": [
+        "noun",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/PEOPLE.signclip.json"
+    },
+    {
+      "sign_id": "WORLD",
+      "gloss": "WORLD",
+      "aliases": [
+        "world",
+        "global",
+        "earth",
+        "planet",
+        "international"
+      ],
+      "tags": [
+        "noun",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/WORLD.signclip.json"
+    },
+    {
+      "sign_id": "COMPUTER",
+      "gloss": "COMPUTER",
+      "aliases": [
+        "computer",
+        "laptop",
+        "mac",
+        "pc",
+        "machine",
+        "hardware",
+        "gpu"
+      ],
+      "tags": [
+        "tech",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/COMPUTER.signclip.json"
+    },
+    {
+      "sign_id": "CODE",
+      "gloss": "CODE",
+      "aliases": [
+        "code",
+        "program",
+        "software",
+        "programming",
+        "python",
+        "javascript",
+        "api"
+      ],
+      "tags": [
+        "tech",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/CODE.signclip.json"
+    },
+    {
+      "sign_id": "MUSIC",
+      "gloss": "MUSIC",
+      "aliases": [
+        "music",
+        "song",
+        "melody",
+        "sing",
+        "band"
+      ],
+      "tags": [
+        "media",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/MUSIC.signclip.json"
+    },
+    {
+      "sign_id": "FRIEND",
+      "gloss": "FRIEND",
+      "aliases": [
+        "friend",
+        "buddy",
+        "partner",
+        "team",
+        "colleague"
+      ],
+      "tags": [
+        "social",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/FRIEND.signclip.json"
+    },
+    {
+      "sign_id": "HAPPY",
+      "gloss": "HAPPY",
+      "aliases": [
+        "happy",
+        "glad",
+        "excited",
+        "joy",
+        "cheerful"
+      ],
+      "tags": [
+        "emotion",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/HAPPY.signclip.json"
+    },
+    {
+      "sign_id": "SAD",
+      "gloss": "SAD",
+      "aliases": [
+        "sad",
+        "unhappy",
+        "disappointed",
+        "upset"
+      ],
+      "tags": [
+        "emotion",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/SAD.signclip.json"
+    },
+    {
+      "sign_id": "EASY",
+      "gloss": "EASY",
+      "aliases": [
+        "easy",
+        "simple",
+        "effortless",
+        "basic",
+        "light"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/EASY.signclip.json"
+    },
+    {
+      "sign_id": "HARD",
+      "gloss": "HARD",
+      "aliases": [
+        "hard",
+        "difficult",
+        "complex",
+        "tough",
+        "challenge"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/HARD.signclip.json"
     }
   ]
 }
