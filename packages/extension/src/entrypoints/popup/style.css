@@ -7,6 +7,7 @@
   --accent: #2f6fde;
   --ok: #1f883d;
   --err: #cf222e;
+  --warn: #9a6700;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -17,6 +18,7 @@
     --accent: #6ea3ff;
     --ok: #3fb950;
     --err: #ff7b72;
+    --warn: #d29922;
   }
 }
 * {
@@ -111,13 +113,15 @@ output[data-tone="ok"] {
 output[data-tone="error"] {
   color: var(--err);
 }
+output[data-tone="warn"] {
+  color: var(--warn);
+}
 [data-live-only][hidden] {
   display: none;
 }
 a {
   color: var(--accent);
 }
-.saved {
-  color: var(--muted);
-  font-size: 11px;
+footer {
+  margin-top: 10px;
 }

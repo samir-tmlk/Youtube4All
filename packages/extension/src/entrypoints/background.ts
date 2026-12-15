@@ -5,8 +5,10 @@
 
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
+import { createPersistentClipCache } from "@/core/background/clipCache";
 import { TranslationService } from "@/core/background/translationService";
 import {
+  type CacheStatsResult,
   type GetClipResponse,
   type HealthResult,
   type TranslatePortEvent,
@@ -17,7 +19,10 @@ import {
 import { loadSettings } from "@/core/settings";
 
 export default defineBackground(() => {
-  const service = new TranslationService(() => loadSettings(browser.storage.local));
+  const service = new TranslationService(() => loadSettings(browser.storage.local), undefined, {
+    persistentCache: createPersistentClipCache(),
+  });
+  const errorText = (err: unknown) => String(err instanceof Error ? err.message : err);
 
   browser.runtime.onConnect.addListener((port) => {
     if (port.name !== TRANSLATE_PORT) return;
@@ -68,7 +73,19 @@ export default defineBackground(() => {
       service
         .getClip(raw.packId, raw.signId)
         .then((clip) => sendResponse({ ok: true, clip } satisfies GetClipResponse))
-        .catch((err: unknown) => sendResponse({ ok: false, error: String(err instanceof Error ? err.message : err) } satisfies GetClipResponse));
+        .catch((err: unknown) => sendResponse({ ok: false, error: errorText(err) } satisfies GetClipResponse));
+      return true;
+    }
+    if (raw.type === "youtube4all.prefetchPack") {
+      void service.prefetchPack(raw.packId).finally(() => sendResponse({ ok: true }));
+      return true;
+    }
+    if (raw.type === "youtube4all.cacheStats" || raw.type === "youtube4all.clearCache") {
+      const work = raw.type === "youtube4all.clearCache" ? service.clearCaches() : Promise.resolve();
+      work
+        .then(() => service.cacheStats())
+        .then((stats) => sendResponse({ ok: true, ...stats } satisfies CacheStatsResult))
+        .catch((err: unknown) => sendResponse({ ok: false, error: errorText(err) } satisfies CacheStatsResult));
       return true;
     }
     service
@@ -76,7 +93,7 @@ export default defineBackground(() => {
       .then(({ mode, health }) => sendResponse({ ok: true, mode, health } satisfies HealthResult))
       .catch(async (err: unknown) => {
         const { mode } = await loadSettings(browser.storage.local);
-        sendResponse({ ok: false, mode, error: String(err instanceof Error ? err.message : err) } satisfies HealthResult);
+        sendResponse({ ok: false, mode, error: errorText(err) } satisfies HealthResult);
       });
     return true;
   });

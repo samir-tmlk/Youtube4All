@@ -165,15 +165,21 @@ export function getPackManifest(config: ClientConfig, packId: string, signal?: A
   return getJson(config, `/v1/packs/${encodeURIComponent(packId)}/manifest`, signal);
 }
 
+/**
+ * GET a sign clip. Passing the pack `version` requests the immutable,
+ * version-pinned URL (`?v=`), which the API serves with long-lived caching.
+ */
 export function getSignClip(
   config: ClientConfig,
   packId: string,
   signId: string,
   signal?: AbortSignal,
+  version?: string,
 ): Promise<SignClip> {
+  const query = version ? `?v=${encodeURIComponent(version)}` : "";
   return getJson(
     config,
-    `/v1/packs/${encodeURIComponent(packId)}/clips/${encodeURIComponent(signId)}`,
+    `/v1/packs/${encodeURIComponent(packId)}/clips/${encodeURIComponent(signId)}${query}`,
     signal,
   );
 }

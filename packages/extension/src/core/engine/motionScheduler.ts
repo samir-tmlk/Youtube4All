@@ -102,7 +102,7 @@ export interface Segment {
   endPose?: Pose;
 }
 
-interface ClauseSpan {
+export interface ClauseSpan {
   cueId: string;
   start: number;
   end: number;
@@ -263,6 +263,10 @@ export class MotionScheduler {
 
   getSegments(): readonly Segment[] {
     return this.segments;
+  }
+
+  getClauses(): readonly Readonly<ClauseSpan>[] {
+    return this.clauses;
   }
 
   hasCue(cueId: string): boolean {

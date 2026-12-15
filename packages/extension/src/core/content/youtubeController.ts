@@ -12,6 +12,8 @@ import { DomCaptionObserver } from "../captions/domCaptions";
 import { isBridgeMessage } from "../captions/mainWorldHook";
 import { parseTimedtextBody, parseTimedtextUrl } from "../captions/timedtext";
 import { MotionScheduler } from "../engine/motionScheduler";
+import { buildDebugSnapshot } from "../debug";
+import { isDebugSnapshotRequest } from "../messaging";
 import { DEFAULT_RECT, SignOverlay } from "../overlay/overlay";
 import { VideoClock } from "../overlay/videoClock";
 import { type ExtensionSettings, SETTINGS_KEY, loadSettings, sanitizeSettings, saveSettings } from "../settings";
@@ -68,8 +70,27 @@ export class YoutubeSignController {
       }
     });
     window.addEventListener("message", (e) => this.onBridgeMessage(e));
+    browser.runtime.onMessage.addListener((raw: unknown, _sender, sendResponse) => {
+      if (!isDebugSnapshotRequest(raw)) return undefined;
+      sendResponse(this.debugSnapshot());
+      return undefined;
+    });
     document.addEventListener("yt-navigate-finish", () => void this.onNavigate());
     if (this.settings.enabled) await this.mount();
+  }
+
+  /** Gloss debugger view for the side panel (null while the avatar is not mounted). */
+  debugSnapshot() {
+    if (!this.overlay || !this.scheduler) return null;
+    return buildDebugSnapshot({
+      scheduler: this.scheduler,
+      videoId: this.queue?.videoId ?? currentVideoId(),
+      nowMs: this.clock.nowMs(),
+      playing: this.clock.playing,
+      playbackRate: this.clock.rate,
+      mode: this.settings.mode,
+      status: this.lastStatus,
+    });
   }
 
   // --- lifecycle --------------------------------------------------------------
@@ -199,9 +220,13 @@ export class YoutubeSignController {
     this.overlay.setVisible(true);
     if (!force && id === this.queue.videoId) return;
     this.queue.reset(id, this.settings.captionLang);
+    if (this.settings.mode === "live") {
+      // Warm the pack manifest (version + sign list) off the critical path.
+      void browser.runtime.sendMessage({ type: "youtube4all.prefetchPack", packId: this.settings.packId }).catch(() => undefined);
+    }
     this.dom?.reset();
     this.overlay.setGloss(null);
-    this.overlay.setStatus(this.settings.mode === "mock" ? "mock · waiting for captions" : "live · waiting for captions");
+    this.setStatus(this.settings.mode === "mock" ? "mock · waiting for captions" : "live · waiting for captions");
     const pending = this.pendingTrack;
     if (pending && pending.videoId === id) this.installTrack(pending.lang, pending.cues);
   }
@@ -220,7 +245,7 @@ export class YoutubeSignController {
 
   private installTrack(lang: string, cues: CaptionCue[]): void {
     this.queue.setTrack(cues, lang);
-    this.overlay?.setStatus(`${this.settings.mode} · ${cues.length} cues`, "ok");
+    this.setStatus(`${this.settings.mode} · ${cues.length} cues`, "ok");
     this.stage?.invalidate();
   }
 
@@ -249,9 +274,11 @@ export class YoutubeSignController {
       tone = "error";
       console.warn("[Youtube4All] translation failed:", s.message);
     }
-    if (text !== this.lastStatus) {
-      this.lastStatus = text;
-      this.overlay.setStatus(text, tone);
-    }
+    if (text !== this.lastStatus) this.setStatus(text, tone);
+  }
+
+  private setStatus(text: string, tone?: "idle" | "ok" | "warn" | "error"): void {
+    this.lastStatus = text;
+    this.overlay?.setStatus(text, tone);
   }
 }

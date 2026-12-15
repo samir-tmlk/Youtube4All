@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Youtube4All</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Youtube4All</h1>
+      <label class="switch" title="Show the sign language avatar on YouTube">
+        <input type="checkbox" name="enabled" />
+        <span>Avatar</span>
+      </label>
+    </header>
+
+    <section aria-labelledby="dbg-title">
+      <h2 id="dbg-title">Gloss debugger</h2>
+      <p class="hint" id="dbg-empty">Open a YouTube video with the avatar enabled.</p>
+      <div id="dbg" hidden>
+        <div class="now">
+          <span id="dbg-clock"></span>
+          <span id="dbg-status" class="pill"></span>
+        </div>
+        <div class="active">
+          <strong id="dbg-gloss">—</strong>
+          <span id="dbg-letter"></span>
+        </div>
+        <p class="source" id="dbg-source"></p>
+        <div class="nm" id="dbg-nm" aria-label="Non-manual markers"></div>
+        <div class="timeline" id="dbg-timeline" aria-hidden="true"></div>
+        <table class="segments">
+          <thead>
+            <tr><th>Time</th><th>Gloss</th><th>Locus</th><th>Hand</th><th>Clip</th></tr>
+          </thead>
+          <tbody id="dbg-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="backend-title">
+      <h2 id="backend-title">Backend</h2>
+      <dl id="health-details"></dl>
+      <div class="row">
+        <button type="button" id="refresh-health">Check</button>
+        <output id="health" aria-live="polite"></output>
+      </div>
+      <h3>Clip cache</h3>
+      <dl id="cache-details"></dl>
+      <div class="row">
+        <button type="button" id="clear-cache">Clear cache</button>
+        <output id="cache" aria-live="polite"></output>
+      </div>
+    </section>
+
+    <details open>
+      <summary><h2>Settings</h2></summary>
+      <div id="form-host"></div>
+    </details>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -15,80 +15,16 @@
       </label>
     </header>
 
-    <form id="settings" autocomplete="off">
-      <fieldset>
-        <legend>Translation</legend>
-        <label>
-          Source
-          <select name="mode">
-            <option value="mock">Mock (built-in fixtures, offline)</option>
-            <option value="live">Live (Translator API)</option>
-          </select>
-        </label>
-        <div data-live-only>
-          <label>
-            Backend URL
-            <input name="backendUrl" type="url" placeholder="http://127.0.0.1:8787" />
-          </label>
-          <label>
-            LLM mode
-            <select name="llm.mode">
-              <option value="server">Server default</option>
-              <option value="local">Local (X-LLM-Mode: local)</option>
-              <option value="online">Online (X-LLM-Mode: online)</option>
-            </select>
-          </label>
-          <details>
-            <summary>Bring your own key (optional)</summary>
-            <p class="hint">Sent only to your backend as <code>X-LLM-*</code> headers; requires <code>ALLOW_CLIENT_BYOK_OVERRIDE=true</code>. Stored locally, never synced.</p>
-            <label>
-              Base URL
-              <input name="llm.baseUrl" type="url" placeholder="https://api.openai.com/v1" />
-            </label>
-            <label>
-              Model
-              <input name="llm.model" type="text" placeholder="gpt-4.1-mini" />
-            </label>
-            <label>
-              API key
-              <input name="llm.apiKey" type="password" placeholder="sk-..." />
-            </label>
-          </details>
-        </div>
-        <div class="row">
-          <button type="button" id="test">Test connection</button>
-          <output id="health" aria-live="polite"></output>
-        </div>
-      </fieldset>
+    <div id="form-host"></div>
 
-      <fieldset>
-        <legend>Avatar</legend>
-        <label>
-          Skin
-          <select name="skinId"></select>
-        </label>
-        <label>
-          Custom VRM URL
-          <input name="customVrmUrl" type="url" placeholder="https://…/avatar.vrm" />
-        </label>
-        <label>
-          Motion interpolation
-          <select name="interpolation">
-            <option value="hermite">Cubic Hermite (smooth)</option>
-            <option value="slerp">SLERP (linear)</option>
-          </select>
-        </label>
-        <label>
-          Caption language
-          <input name="captionLang" type="text" maxlength="3" placeholder="en" />
-        </label>
-        <button type="button" id="reset-overlay">Reset overlay position</button>
-      </fieldset>
-    </form>
+    <div class="row">
+      <button type="button" id="test">Test connection</button>
+      <output id="health" aria-live="polite"></output>
+    </div>
 
     <footer>
-      <a href="/playground.html" target="_blank" rel="noopener">Open playground</a>
-      <span class="saved" id="saved" aria-live="polite"></span>
+      <button type="button" id="open-panel">Open side panel</button>
+      <a href="/playground.html" target="_blank" rel="noopener">Playground</a>
     </footer>
     <script type="module" src="./main.ts"></script>
   </body>
