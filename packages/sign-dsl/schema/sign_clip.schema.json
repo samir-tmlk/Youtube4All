@@ -50,6 +50,16 @@
       "enum": ["right", "left", "both"],
       "default": "right"
     },
+    "stroke": {
+      "type": "object",
+      "description": "Optional core lexical stroke window [start_ms, end_ms] excluding prep/retraction bookends for smooth coarticulation.",
+      "additionalProperties": false,
+      "required": ["start_ms", "end_ms"],
+      "properties": {
+        "start_ms": { "type": "integer", "minimum": 0 },
+        "end_ms": { "type": "integer", "minimum": 1 }
+      }
+    },
     "bone_tracks": {
       "type": "object",
       "description": "Map of VRM 1.0 Humanoid bone names (camelCase, e.g. 'rightUpperArm', 'rightIndexProximal') to quaternion keyframe arrays.",

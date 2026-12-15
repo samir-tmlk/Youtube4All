@@ -116,6 +116,19 @@ class ScalarKeyframe(BaseModel):
     v: float = Field(ge=0.0, le=1.0)
 
 
+class SignStroke(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def validate_stroke_bounds(self) -> SignStroke:
+        if self.end_ms <= self.start_ms:
+            raise ValueError("stroke.end_ms must be strictly greater than stroke.start_ms")
+        return self
+
+
 class SignClip(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -127,8 +140,15 @@ class SignClip(BaseModel):
     license: str = Field(min_length=2)
     source: ClipSource = "procedural"
     anchor_hand: DominantHand = "right"
+    stroke: SignStroke | None = None
     bone_tracks: dict[str, list[QuaternionKeyframe]] = Field(min_length=1)
     expression_tracks: dict[str, list[ScalarKeyframe]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_clip_stroke(self) -> SignClip:
+        if self.stroke is not None and self.stroke.end_ms > self.duration_ms:
+            raise ValueError("stroke.end_ms must not exceed clip duration_ms")
+        return self
 
 
 class LexiconEntry(BaseModel):
@@ -181,6 +201,7 @@ class HealthResponse(BaseModel):
     version: str
     llm_mode: LlmMode
     active_model: str
+    llm_reachable: bool | None = None
     default_pack_id: str
     available_packs: list[str]
 

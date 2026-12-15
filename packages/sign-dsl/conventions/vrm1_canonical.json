@@ -1,0 +1,76 @@
+{
+  "version": "1.0",
+  "space": "vrm1_normalized",
+  "description": "Single source of truth for VRM 1.0 normalized humanoid conventions shared by Track A (TypeScript 3D engine) and Track B (Python motion pipeline & QC).",
+  "coordinate_frame": {
+    "handedness": "right",
+    "forward": [0, 0, 1],
+    "up": [0, 1, 0],
+    "character_left": [1, 0, 0],
+    "rest_pose": "t_pose"
+  },
+  "axes": {
+    "right": {
+      "arm_tpose_dir": [-1, 0, 0],
+      "arm_lower_axis": [0, 0, 1],
+      "finger_flexion_axis": [0, 0, 1],
+      "thumb_opposition_axis": [0, 1, 0]
+    },
+    "left": {
+      "arm_tpose_dir": [1, 0, 0],
+      "arm_lower_axis": [0, 0, -1],
+      "finger_flexion_axis": [0, 0, -1],
+      "thumb_opposition_axis": [0, -1, 0]
+    }
+  },
+  "skeleton": {
+    "hips": { "parent": null, "offset": [0, 0.95, 0] },
+    "spine": { "parent": "hips", "offset": [0, 0.1, 0] },
+    "chest": { "parent": "spine", "offset": [0, 0.14, 0] },
+    "upperChest": { "parent": "chest", "offset": [0, 0.12, 0] },
+    "neck": { "parent": "upperChest", "offset": [0, 0.14, 0] },
+    "head": { "parent": "neck", "offset": [0, 0.09, 0] },
+    "leftShoulder": { "parent": "upperChest", "offset": [0.03, 0.1, 0] },
+    "leftUpperArm": { "parent": "leftShoulder", "offset": [0.13, 0, 0] },
+    "leftLowerArm": { "parent": "leftUpperArm", "offset": [0.27, 0, 0] },
+    "leftHand": { "parent": "leftLowerArm", "offset": [0.24, 0, 0] },
+    "rightShoulder": { "parent": "upperChest", "offset": [-0.03, 0.1, 0] },
+    "rightUpperArm": { "parent": "rightShoulder", "offset": [-0.13, 0, 0] },
+    "rightLowerArm": { "parent": "rightUpperArm", "offset": [-0.27, 0, 0] },
+    "rightHand": { "parent": "rightLowerArm", "offset": [-0.24, 0, 0] }
+  },
+  "palm_center_offset_m": 0.08,
+  "torso_box": {
+    "half_width": 0.16,
+    "min_y": 0.9,
+    "max_y": 1.42,
+    "front_z": 0.11,
+    "back_z": -0.12
+  },
+  "qc_bounds": {
+    "rest_palm_y_min": 0.75,
+    "rest_palm_y_max": 1.05,
+    "max_palm_y": 2.0,
+    "min_palm_z": -0.15
+  },
+  "golden_poses": {
+    "rest_right": {
+      "rotations": {
+        "rightUpperArm": [0.0, 0.0, 0.55, 0.83516],
+        "rightLowerArm": [0.0, 0.0, 0.0, 1.0],
+        "rightHand": [0.0, 0.0, 0.0, 1.0]
+      },
+      "expected_right_palm": [-0.391, 0.869, 0.0],
+      "tolerance_m": 0.02
+    },
+    "hello_salute_right": {
+      "rotations": {
+        "rightUpperArm": [-0.18, 0.25, -0.35, 0.88459],
+        "rightLowerArm": [0.0, 0.65, -0.15, 0.74498],
+        "rightHand": [-0.05, 0.1, 0.05, 0.99247]
+      },
+      "expected_right_palm_y_range": [1.5, 1.9],
+      "expected_right_palm_min_z": 0.1
+    }
+  }
+}

@@ -8,7 +8,7 @@ All request/response payloads strictly conform to the JSON Schemas in `packages/
 
 ## Base URL & CORS
 - Default local backend URL: `http://127.0.0.1:8787`
-- CORS must allow `chrome-extension://*`, `https://www.youtube.com`, and `http://localhost:*`.
+- CORS allows `chrome-extension://*` (or pinned `ALLOWED_EXTENSION_IDS` in production) and `http://localhost:*` / `http://127.0.0.1:*`. Page origins such as `https://www.youtube.com` are NOT admitted (the extension talks to the backend from its service worker).
 
 ---
 
@@ -36,6 +36,7 @@ Health and active runtime capabilities check.
   "version": "0.1.0",
   "llm_mode": "local",
   "active_model": "qwen3:8b",
+  "llm_reachable": true,
   "default_pack_id": "asl-starter",
   "available_packs": ["asl-starter"]
 }
@@ -74,7 +75,7 @@ Returns the full `PackManifest` JSON conforming to `packages/sign-dsl/schema/pac
 ### 4. `GET /v1/packs/{pack_id}/clips/{sign_id}`
 Returns the `.signclip.json` animation clip for a given `sign_id` (case-insensitive normalized to UPPER_SNAKE_CASE), conforming to `packages/sign-dsl/schema/sign_clip.schema.json`.
 
-- **Caching:** Backend returns `ETag` and `Cache-Control: public, max-age=86400` so the extension can cache clips indefinitely in IndexedDB.
+- **Caching:** Backend returns `ETag` and `Cache-Control: public, max-age=86400` (or `public, max-age=86400, immutable` when a version query parameter `?v=<pack.version>` is supplied) so the extension can cache clips indefinitely in IndexedDB.
 - **Errors:** `404 Not Found` if `pack_id` or `sign_id` does not exist.
 
 ---
@@ -126,5 +127,7 @@ Each SSE message uses standard `event:` + `data:` framing:
 
 ## Timing & Fallback Invariants
 1. Every token inside `clauses[].tokens[]` MUST satisfy `cue_start_ms <= start_ms < end_ms <= cue_end_ms` (or if the utterance needs slightly more time, end within `cue_end_ms + 400ms` max without overlapping the next cue).
-2. Every token with `kind == "sign"` MUST reference a `sign_id` that exists in the requested `pack_id`'s manifest. Unknown words MUST use `kind == "fingerspell"`.
-3. `non_manual` facial/head cues apply over the entire duration of their parent clause.
+2. **`start_ms` / `end_ms` vs `speed_scale`:** `start_ms` and `end_ms` are authoritative for playback scheduling. `speed_scale` is informational (the effective playback rate relative to the clip's natural duration); renderers MAY use it to compress holds before compressing the core lexical stroke.
+3. **Stroke window (`SignClip.stroke`):** When present, `stroke: { start_ms, end_ms }` marks the core lexical stroke excluding rest-pose preparation/retraction bookends so renderers can synthesize smooth coarticulation transitions between adjacent signs. When omitted, the full clip duration is played.
+4. Every token with `kind == "sign"` MUST reference a `sign_id` that exists in the requested `pack_id`'s manifest. Unknown words MUST use `kind == "fingerspell"`.
+5. `non_manual` facial/head cues apply over the entire duration of their parent clause.

@@ -1,12 +1,13 @@
 {
   "name": "@youtube4all/sign-dsl",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./ts/index.ts",
     "./schema/sign_score": "./schema/sign_score.schema.json",
     "./schema/sign_clip": "./schema/sign_clip.schema.json",
-    "./schema/pack_manifest": "./schema/pack_manifest.schema.json"
+    "./schema/pack_manifest": "./schema/pack_manifest.schema.json",
+    "./conventions/vrm1_canonical": "./conventions/vrm1_canonical.json"
   }
 }

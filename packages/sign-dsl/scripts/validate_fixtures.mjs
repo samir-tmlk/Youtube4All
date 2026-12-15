@@ -48,11 +48,29 @@ for (const clause of score.clauses) {
   }
 }
 
-// 3. Validate sample SignClip fixture
+// 3. Validate sample SignClip fixture + optional stroke bounds
 const clip = loadJson("fixtures/sample_sign_clip_hello.json");
 assert(clip.version === "1.0", "SignClip version must be 1.0");
 assert(clip.fps >= 15 && clip.fps <= 60, "SignClip fps out of range");
 assert(Object.keys(clip.bone_tracks).length > 0, "SignClip needs at least one bone track");
+if (clip.stroke) {
+  assert(
+    clip.stroke.start_ms >= 0 &&
+      clip.stroke.end_ms > clip.stroke.start_ms &&
+      clip.stroke.end_ms <= clip.duration_ms,
+    "SignClip stroke bounds invalid"
+  );
+}
+// VRM 1.0 axis check on HELLO rest pose (right arm lowered by +Z, so q.z > 0)
+assert(
+  clip.bone_tracks.rightUpperArm[0].q[2] > 0,
+  "HELLO fixture rightUpperArm rest quaternion must use VRM 1.0 (+Z lowers right arm)"
+);
+
+// 3b. Validate canonical VRM 1.0 conventions file
+const conventions = loadJson("conventions/vrm1_canonical.json");
+assert(conventions.space === "vrm1_normalized", "vrm1_canonical.json must declare vrm1_normalized");
+assert(conventions.skeleton && conventions.torso_box && conventions.axes, "Missing canonical sections");
 for (const [bone, frames] of Object.entries(clip.bone_tracks)) {
   assert(frames.length > 0, `Empty track for ${bone}`);
   for (const f of frames) {

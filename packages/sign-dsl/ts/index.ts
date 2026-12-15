@@ -91,6 +91,11 @@ export interface ScalarKeyframe {
   v: number;
 }
 
+export interface SignStroke {
+  start_ms: number;
+  end_ms: number;
+}
+
 export interface SignClip {
   version: "1.0";
   sign_id: string;
@@ -100,6 +105,7 @@ export interface SignClip {
   license: string;
   source?: "procedural" | "mocap_mediapipe" | "mocap_smplerx_wilor" | "blender_authored";
   anchor_hand?: DominantHand;
+  stroke?: SignStroke;
   bone_tracks: Record<string, QuaternionKeyframe[]>;
   expression_tracks?: Record<string, ScalarKeyframe[]>;
 }
@@ -147,6 +153,7 @@ export interface HealthResponse {
   version: string;
   llm_mode: LlmMode;
   active_model: string;
+  llm_reachable?: boolean;
   default_pack_id: string;
   available_packs: string[];
 }
