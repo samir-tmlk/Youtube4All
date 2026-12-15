@@ -94,7 +94,7 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"^(chrome-extension://.*|https://www\.youtube\.com|http://(localhost|127\.0\.0\.1)(:\d+)?)$",
+        allow_origin_regex=cfg.build_cors_origin_regex(),
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=[
@@ -142,6 +142,7 @@ def create_app(
     async def get_sign_clip(
         pack_id: str,
         sign_id: str,
+        v: str | None = None,
         if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     ) -> Response:
         loaded_clip = registry.get_clip(pack_id, sign_id)
@@ -151,9 +152,10 @@ def create_app(
                 detail=f"Clip '{sign_id}' not found in pack '{pack_id}'",
             )
 
+        cache_control = "public, max-age=86400, immutable" if v else "public, max-age=86400"
         headers = {
             "ETag": loaded_clip.etag,
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": cache_control,
         }
         if if_none_match and if_none_match.strip() == loaded_clip.etag:
             return Response(status_code=304, headers=headers)

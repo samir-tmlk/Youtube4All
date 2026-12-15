@@ -90,17 +90,30 @@ class Settings(BaseSettings):
     )
 
     llm_timeout_seconds: float = Field(default=25.0, alias="LLM_TIMEOUT_SECONDS")
+    llm_breaker_threshold: int = Field(default=2, alias="LLM_BREAKER_THRESHOLD")
+    llm_breaker_cooldown_seconds: float = Field(default=30.0, alias="LLM_BREAKER_COOLDOWN_SECONDS")
 
     # Language packs & API server
     default_pack_id: str = Field(default="asl-starter", alias="DEFAULT_PACK_ID")
     packs_root: str = Field(default="../../packs", alias="PACKS_ROOT")
     api_host: str = Field(default="127.0.0.1", alias="API_HOST")
     api_port: int = Field(default=8787, alias="API_PORT")
+    allowed_extension_ids: str = Field(default="", alias="ALLOWED_EXTENSION_IDS")
     cors_origins: str = Field(
-        default="http://localhost:*,chrome-extension://*,https://www.youtube.com",
+        default="http://localhost:*,chrome-extension://*",
         alias="CORS_ORIGINS",
     )
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+
+    def build_cors_origin_regex(self) -> str:
+        """Restrict CORS to localhost and Chrome extension origins (never youtube.com page scripts)."""
+        ext_ids = [eid.strip() for eid in self.allowed_extension_ids.split(",") if eid.strip()]
+        if ext_ids:
+            escaped = "|".join(ext_ids)
+            ext_pattern = f"chrome-extension://({escaped})"
+        else:
+            ext_pattern = r"chrome-extension://.*"
+        return rf"^({ext_pattern}|http://(localhost|127\.0\.0\.1)(:\d+)?)$"
 
     def resolve_packs_root(self) -> Path:
         raw = Path(self.packs_root)

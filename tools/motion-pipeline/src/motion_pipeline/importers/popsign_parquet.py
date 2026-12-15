@@ -174,8 +174,15 @@ def rows_to_pose_sequence(
     *,
     sign_id: str,
     fps: int = 30,
+    aspect_ratio: float = 0.75,
 ) -> tuple[PoseSequence, PopSignQualityScore]:
-    """Convert GISLR/PopSign landmark rows into a shoulder-normalized VRM PoseSequence + QC score."""
+    """Convert GISLR/PopSign landmark rows into a shoulder-normalized VRM PoseSequence + QC score.
+
+    PopSign smartphone portrait videos (Pixel 4A, ~3:4 aspect) normalize x by width and y by height
+    independently; multiplying x by `aspect_ratio` (w/h, default 0.75) restores isotropic geometry.
+    MediaPipe (+X signer-left, +Y down, +Z away) maps via proper rotation (det=+1) to
+    VRM 1.0 (+X signer-left, +Y up, +Z forward): `(x * aspect_ratio, -y, -z)`.
+    """
     by_frame: dict[int, dict[str, dict[int, Vec3]]] = {}
     for row in rows:
         if not _is_finite_xyz(row.x, row.y, row.z):
@@ -184,9 +191,7 @@ def rows_to_pose_sequence(
             continue
         frame_bucket = by_frame.setdefault(row.frame, {})
         type_bucket = frame_bucket.setdefault(row.landmark_type, {})
-        # MediaPipe image coords: x in [0,1] left-to-right, y in [0,1] top-to-bottom, z negative toward camera.
-        # Convert to right-handed Y-up (+Z toward viewer, +X signer's left).
-        type_bucket[row.landmark_index] = (-row.x, -row.y, -row.z)
+        type_bucket[row.landmark_index] = (row.x * aspect_ratio, -row.y, -row.z)
 
     frame_ids = sorted(by_frame.keys())
     if not frame_ids:

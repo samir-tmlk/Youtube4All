@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 
 from sign_dsl import (
     CaptionCue,
@@ -183,8 +184,38 @@ def heuristic_translate_draft(
     return LlmScoreDraft(clauses=clauses)
 
 
+class LlmCircuitBreaker:
+    """Short-circuits repeated LLM connection/timeout stalls per base_url with half-open probing."""
+
+    def __init__(self, *, threshold: int = 2, cooldown_seconds: float = 30.0) -> None:
+        self._threshold = max(1, threshold)
+        self._cooldown_seconds = max(1.0, cooldown_seconds)
+        self._consecutive_failures: dict[str, int] = {}
+        self._opened_until: dict[str, float] = {}
+
+    def is_open(self, endpoint_key: str) -> bool:
+        until = self._opened_until.get(endpoint_key)
+        if until is None:
+            return False
+        if time.monotonic() >= until:
+            # Half-open: allow one probe attempt
+            self._opened_until.pop(endpoint_key, None)
+            return False
+        return True
+
+    def record_success(self, endpoint_key: str) -> None:
+        self._consecutive_failures.pop(endpoint_key, None)
+        self._opened_until.pop(endpoint_key, None)
+
+    def record_failure(self, endpoint_key: str) -> None:
+        count = self._consecutive_failures.get(endpoint_key, 0) + 1
+        self._consecutive_failures[endpoint_key] = count
+        if count >= self._threshold:
+            self._opened_until[endpoint_key] = time.monotonic() + self._cooldown_seconds
+
+
 class TranslationPipeline:
-    """Orchestrates segmentation, retrieval, LLM planning, and timing alignment."""
+    """Orchestrates segmentation, retrieval, LLM planning, circuit breaking, and timing alignment."""
 
     def __init__(
         self,
@@ -198,6 +229,13 @@ class TranslationPipeline:
         self._retriever = retriever
         self._llm_client = llm_client
         self._embedding_client = embedding_client
+        self._breaker = LlmCircuitBreaker(
+            threshold=settings.llm_breaker_threshold,
+            cooldown_seconds=settings.llm_breaker_cooldown_seconds,
+        )
+
+    def is_llm_reachable(self, base_url: str) -> bool:
+        return not self._breaker.is_open(base_url)
 
     async def translate_cue(
         self,
@@ -242,30 +280,41 @@ class TranslationPipeline:
             query_embedding=query_embedding,
         )
 
-        try:
-            draft = await self._llm_client.generate_score_draft(
-                config=llm_config,
-                source_text=cleaned,
-                clauses_hint=clauses_hint,
-                source_language=source_language,
-                target_language=target_language,
-                candidates=candidates,
-            )
-        except LlmProviderError as exc:
-            # Never mask explicit missing API key configuration errors in online mode
-            if exc.code == "MISSING_API_KEY" or not self._settings.enable_heuristic_fallback:
-                raise
-            logger.warning(
-                "LLM failed for cue '%s' (%s: %s); falling back to deterministic lexicon translator",
-                cue.cue_id,
-                exc.code,
-                exc.message,
-            )
+        endpoint_key = f"{llm_config.mode}:{llm_config.base_url}"
+        if self._settings.enable_heuristic_fallback and self._breaker.is_open(endpoint_key):
             draft = heuristic_translate_draft(
                 clauses_hint=clauses_hint,
                 pack_id=pack.manifest.pack_id,
                 retriever=self._retriever,
             )
+        else:
+            try:
+                draft = await self._llm_client.generate_score_draft(
+                    config=llm_config,
+                    source_text=cleaned,
+                    clauses_hint=clauses_hint,
+                    source_language=source_language,
+                    target_language=target_language,
+                    candidates=candidates,
+                )
+                self._breaker.record_success(endpoint_key)
+            except LlmProviderError as exc:
+                if exc.code in ("LLM_CONNECTION_ERROR", "LLM_TIMEOUT"):
+                    self._breaker.record_failure(endpoint_key)
+                # Never mask explicit missing API key configuration errors in online mode
+                if exc.code == "MISSING_API_KEY" or not self._settings.enable_heuristic_fallback:
+                    raise
+                logger.warning(
+                    "LLM failed for cue '%s' (%s: %s); falling back to deterministic lexicon translator",
+                    cue.cue_id,
+                    exc.code,
+                    exc.message,
+                )
+                draft = heuristic_translate_draft(
+                    clauses_hint=clauses_hint,
+                    pack_id=pack.manifest.pack_id,
+                    retriever=self._retriever,
+                )
 
         return align_draft_to_cue(
             draft=draft,

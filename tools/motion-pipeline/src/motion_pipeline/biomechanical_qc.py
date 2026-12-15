@@ -142,57 +142,117 @@ def _rotate_vec_by_quat(
     )
 
 
+def _quat_mul(
+    a: tuple[float, float, float, float],
+    b: tuple[float, float, float, float],
+) -> tuple[float, float, float, float]:
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+
+
 def _check_arm_torso_collisions(clip: SignClip, report: QcReport) -> None:
-    """Approximate upper-body FK check to flag severe hand-through-torso penetration."""
-    upper_len = 0.28
-    lower_len = 0.25
-    torso_radius = 0.11
+    """Canonical VRM 1.0 FK check matching Track A kinematics.ts proportions & torso box.
+
+    Flags:
+    - PALM_OUT_OF_BOUNDS (error): palm rises above 2.0m or reaches far behind torso (z < -0.15m)
+    - TORSO_COLLISION_RISK (warning): palm enters the inflated canonical torso volume
+    """
+    # Canonical adult VRM 1.0 proportions (mirrors packages/extension/src/core/engine/kinematics.ts)
+    shoulder_y = 1.41
+    upper_len = 0.27
+    lower_len = 0.24
+    palm_offset = 0.08
+
+    # Canonical torso box: |x| < 0.16, y in [0.90, 1.42], z in [-0.12, 0.11]
+    torso_half_w = 0.16
+    torso_min_y = 0.90
+    torso_max_y = 1.42
+    torso_front_z = 0.11
+    torso_back_z = -0.12
 
     for side, shoulder_x, rest_dir in (
-        ("right", -0.18, (-1.0, 0.0, 0.0)),
-        ("left", 0.18, (1.0, 0.0, 0.0)),
+        ("right", -0.16, (-1.0, 0.0, 0.0)),
+        ("left", 0.16, (1.0, 0.0, 0.0)),
     ):
         upper_track = clip.bone_tracks.get(f"{side}UpperArm")
         lower_track = clip.bone_tracks.get(f"{side}LowerArm")
-        if not upper_track or not lower_track:
+        hand_track = clip.bone_tracks.get(f"{side}Hand")
+        if not upper_track:
             continue
 
-        lower_by_t = {kf.t_ms: kf.q for kf in lower_track}
+        lower_by_t = {kf.t_ms: kf.q for kf in (lower_track or [])}
+        hand_by_t = {kf.t_ms: kf.q for kf in (hand_track or [])}
+
         for kf in upper_track:
-            q_lower = lower_by_t.get(kf.t_ms)
-            if q_lower is None:
-                continue
-            upper_dir = _rotate_vec_by_quat(rest_dir, kf.q)
+            q_upper = kf.q
+            q_lower = lower_by_t.get(kf.t_ms, (0.0, 0.0, 0.0, 1.0))
+            q_hand = hand_by_t.get(kf.t_ms, (0.0, 0.0, 0.0, 1.0))
+
+            upper_dir = _rotate_vec_by_quat(rest_dir, q_upper)
             elbow = (
                 shoulder_x + upper_dir[0] * upper_len,
-                0.0 + upper_dir[1] * upper_len,
-                0.0 + upper_dir[2] * upper_len,
+                shoulder_y + upper_dir[1] * upper_len,
+                upper_dir[2] * upper_len,
             )
-            # Combine upper + lower rotation in world space
-            ax, ay, az, aw = kf.q
-            bx, by, bz, bw = q_lower
-            q_world = (
-                aw * bx + ax * bw + ay * bz - az * by,
-                aw * by - ax * bz + ay * bw + az * bx,
-                aw * bz + ax * by - ay * bx + az * bw,
-                aw * bw - ax * bx - ay * by - az * bz,
-            )
-            lower_dir = _rotate_vec_by_quat(rest_dir, q_world)
+            q_world_lower = _quat_mul(q_upper, q_lower)
+            lower_dir = _rotate_vec_by_quat(rest_dir, q_world_lower)
             wrist = (
                 elbow[0] + lower_dir[0] * lower_len,
                 elbow[1] + lower_dir[1] * lower_len,
                 elbow[2] + lower_dir[2] * lower_len,
             )
-            # Torso cylinder centered at x=0, z=0, y in [-0.38, 0.04]
-            radial_dist = math.hypot(wrist[0], wrist[2])
-            if -0.38 <= wrist[1] <= 0.04 and radial_dist < torso_radius:
+            q_world_hand = _quat_mul(q_world_lower, q_hand)
+            palm_dir = _rotate_vec_by_quat(rest_dir, q_world_hand)
+            palm = (
+                wrist[0] + palm_dir[0] * palm_offset,
+                wrist[1] + palm_dir[1] * palm_offset,
+                wrist[2] + palm_dir[2] * palm_offset,
+            )
+
+            if palm[1] > 2.0:
+                report.issues.append(
+                    QcIssue(
+                        severity="error",
+                        code="PALM_OUT_OF_BOUNDS",
+                        message=(
+                            f"{side} palm at t={kf.t_ms}ms exceeds 2.0m ceiling "
+                            f"(y={palm[1]:.2f}m; possible VRM 0.x axis error)."
+                        ),
+                        bone_or_track=f"{side}UpperArm",
+                    )
+                )
+            if palm[2] < -0.15:
+                report.issues.append(
+                    QcIssue(
+                        severity="error",
+                        code="PALM_BEHIND_TORSO",
+                        message=(
+                            f"{side} palm at t={kf.t_ms}ms is behind the torso "
+                            f"(z={palm[2]:.2f}m < -0.15m)."
+                        ),
+                        bone_or_track=f"{side}UpperArm",
+                    )
+                )
+
+            inside_torso = (
+                abs(palm[0]) < torso_half_w
+                and torso_min_y < palm[1] < torso_max_y
+                and torso_back_z < palm[2] < torso_front_z
+            )
+            if inside_torso:
                 report.issues.append(
                     QcIssue(
                         severity="warning",
                         code="TORSO_COLLISION_RISK",
                         message=(
-                            f"{side} wrist at t={kf.t_ms}ms enters inner torso capsule "
-                            f"(r={radial_dist:.3f}m < {torso_radius}m)."
+                            f"{side} palm at t={kf.t_ms}ms penetrates canonical torso box "
+                            f"(x={palm[0]:.2f}, y={palm[1]:.2f}, z={palm[2]:.2f})."
                         ),
                         bone_or_track=f"{side}LowerArm",
                     )

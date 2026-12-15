@@ -9,11 +9,16 @@ import jsonschema
 import pytest
 from sign_dsl import QuaternionKeyframe, SignClip
 
-from motion_pipeline.biomechanical_qc import validate_sign_clip
+from motion_pipeline.biomechanical_qc import quaternion_angle_rad, validate_sign_clip
 from motion_pipeline.build_pack import build_pack_manifest
 from motion_pipeline.extract_pose import export_clip_from_sequence, load_smplerx_wilor_export
 from motion_pipeline.importers import load_wlasl_index
-from motion_pipeline.retarget_vrm import PoseFrame, PoseSequence, retarget_pose_sequence_to_vrm
+from motion_pipeline.retarget_vrm import (
+    PoseFrame,
+    PoseSequence,
+    convert_mediapipe_world_point,
+    retarget_pose_sequence_to_vrm,
+)
 from motion_pipeline.smoothing import enforce_quaternion_continuity, smooth_vec3_sequence
 
 WORKTREE_ROOT = Path(__file__).resolve().parents[3]
@@ -206,3 +211,51 @@ def test_qc_flags_hemisphere_flip_warning() -> None:
     report = validate_sign_clip(clip)
     assert report.passed  # Warning only, not fatal error
     assert any(i.code == "QUATERNION_HEMISPHERE_FLIP" for i in report.issues)
+
+
+def test_x2_mediapipe_tpose_chirality_and_closed_fist_curl_sign() -> None:
+    """X-2 verification test from cross-track sync: camera-facing MediaPipe T-pose & fist."""
+    # Camera-facing MediaPipe T-pose:
+    # Signer's left is image-right (+X), signer's right is image-left (-X), y=z=0
+    tpose_frame = PoseFrame(
+        t_ms=0,
+        pose_joints={
+            "leftShoulder": convert_mediapipe_world_point(0.18, 0.0, 0.0),
+            "leftElbow": convert_mediapipe_world_point(0.42, 0.0, 0.0),
+            "leftWrist": convert_mediapipe_world_point(0.60, 0.0, 0.0),
+            "rightShoulder": convert_mediapipe_world_point(-0.18, 0.0, 0.0),
+            "rightElbow": convert_mediapipe_world_point(-0.42, 0.0, 0.0),
+            "rightWrist": convert_mediapipe_world_point(-0.60, 0.0, 0.0),
+        },
+        right_hand=_synthetic_hand_21(curl=0.8),
+        left_hand=_synthetic_hand_21(curl=0.8),
+    )
+    seq = PoseSequence(
+        sign_id="TPOSE_CHECK",
+        language="ASL",
+        fps=30,
+        source="mocap_mediapipe",
+        license="CC0-1.0",
+        frames=[tpose_frame, PoseFrame(
+            t_ms=200,
+            pose_joints=tpose_frame.pose_joints,
+            right_hand=tpose_frame.right_hand,
+            left_hand=tpose_frame.left_hand,
+        )],
+    )
+    clip = retarget_pose_sequence_to_vrm(seq, smooth=False)
+    identity = (0.0, 0.0, 0.0, 1.0)
+    # Both upper arms in camera-facing T-pose must be within 5 degrees of identity (no X mirroring!)
+    left_err = quaternion_angle_rad(clip.bone_tracks["leftUpperArm"][0].q, identity)
+    right_err = quaternion_angle_rad(clip.bone_tracks["rightUpperArm"][0].q, identity)
+    assert left_err < 0.087, f"leftUpperArm rotated {left_err:.3f} rad from T-pose identity"
+    assert right_err < 0.087, f"rightUpperArm rotated {right_err:.3f} rad from T-pose identity"
+
+    # Closed fist: right-hand *Proximal must have q.z > 0; left-hand *Proximal must have q.z < 0
+    for finger in ("Index", "Middle", "Ring", "Little"):
+        assert clip.bone_tracks[f"right{finger}Proximal"][0].q[2] > 0.0
+        assert clip.bone_tracks[f"left{finger}Proximal"][0].q[2] < 0.0
+
+    # Hand (wrist) orientation must also be solved when 21 hand landmarks are present
+    assert "rightHand" in clip.bone_tracks
+    assert "leftHand" in clip.bone_tracks

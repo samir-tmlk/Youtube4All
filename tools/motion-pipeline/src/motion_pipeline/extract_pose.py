@@ -22,10 +22,12 @@ from sign_dsl import DominantHand, SignClip, SignLanguageCode
 
 from .biomechanical_qc import validate_sign_clip
 from .retarget_vrm import (
+    MP_LEFT_EAR,
     MP_LEFT_ELBOW,
     MP_LEFT_SHOULDER,
     MP_LEFT_WRIST,
     MP_NOSE,
+    MP_RIGHT_EAR,
     MP_RIGHT_ELBOW,
     MP_RIGHT_SHOULDER,
     MP_RIGHT_WRIST,
@@ -182,6 +184,8 @@ def _mediapipe_result_to_pose_frame(result: Any, t_ms: int) -> PoseFrame:
     if pose_world and len(pose_world) > MP_RIGHT_WRIST:
         mapping = {
             "nose": MP_NOSE,
+            "leftEar": MP_LEFT_EAR,
+            "rightEar": MP_RIGHT_EAR,
             "leftShoulder": MP_LEFT_SHOULDER,
             "rightShoulder": MP_RIGHT_SHOULDER,
             "leftElbow": MP_LEFT_ELBOW,

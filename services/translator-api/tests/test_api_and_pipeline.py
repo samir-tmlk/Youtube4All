@@ -251,3 +251,62 @@ def test_segmenter_and_json_extractor() -> None:
 
     wrapped = "<think>planning...</think>\n```json\n{\"clauses\": []}\n```"
     assert extract_json_payload(wrapped) == {"clauses": []}
+
+
+def test_x5_cors_hardening_circuit_breaker_and_immutable_clips() -> None:
+    # 1. CORS must reject https://www.youtube.com page origin and allow pinned extension ID
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        ALLOWED_EXTENSION_IDS="abcdefghijklmnop",
+        LLM_BREAKER_THRESHOLD=2,
+        LLM_BREAKER_COOLDOWN_SECONDS=30.0,
+        ENABLE_HEURISTIC_FALLBACK=True,
+    )
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Connection refused"))
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    yt_preflight = client.options(
+        "/v1/translate/stream",
+        headers={
+            "Origin": "https://www.youtube.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert yt_preflight.headers.get("access-control-allow-origin") is None
+
+    ext_preflight = client.options(
+        "/v1/translate/stream",
+        headers={
+            "Origin": "chrome-extension://abcdefghijklmnop",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert ext_preflight.headers.get("access-control-allow-origin") == "chrome-extension://abcdefghijklmnop"
+
+    # 2. Versioned clip URL (?v=1.0) returns immutable Cache-Control
+    vclip = client.get("/v1/packs/asl-starter/clips/HELLO?v=1.0")
+    assert vclip.status_code == 200
+    assert "immutable" in vclip.headers["cache-control"]
+
+    # 3. Circuit breaker opens after 2 failures: 4 cues should only hit upstream LLM twice!
+    resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-breaker",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {"cue_id": "c1", "start_ms": 0, "end_ms": 1000, "text": "Hello"},
+                {"cue_id": "c2", "start_ms": 1100, "end_ms": 2000, "text": "Thank you"},
+                {"cue_id": "c3", "start_ms": 2100, "end_ms": 3000, "text": "Good"},
+                {"cue_id": "c4", "start_ms": 3100, "end_ms": 4000, "text": "Video"},
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    events = _parse_sse(resp.text)
+    scores = [data for evt, data in events if evt == "score"]
+    assert len(scores) == 4
+    assert len(stub.seen_configs) == 2  # Breaker short-circuited cues c3 and c4!
