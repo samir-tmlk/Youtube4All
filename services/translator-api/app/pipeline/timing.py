@@ -26,10 +26,65 @@ from app.providers.llm_client import LlmScoreDraft, LlmTokenDraft
 
 _ALNUM_RE = re.compile(r"[^A-Z0-9]+")
 _MIN_TOKEN_MS = 120
-_DEFAULT_GAP_MS = 40
+_DEFAULT_GAP_MS = 65
 _DEFAULT_PAUSE_MS = 220
-_MS_PER_FINGERSPELL_CHAR = 155
+_MS_PER_FINGERSPELL_CHAR = 210
 _MAX_OVERRUN_MS = 400
+# Comfortable signing compression ceiling before pruning redundant/overcrowded tokens
+_MAX_COMFORTABLE_SPEED = 1.35
+
+
+def _prune_overcrowded_clauses(
+    clauses: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]],
+    *,
+    budget_ms: int,
+) -> list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]:
+    """Keep signing readable by pruning excess tokens when a cue is too dense for its time window.
+
+    Priority order kept:
+    1. Lexical signs (`kind == 'sign'`) are preserved before fingerspelling.
+    2. At most one fingerspell token is dropped first (longest/last) when total natural duration
+       exceeds `_MAX_COMFORTABLE_SPEED * budget_ms`.
+    3. Always retains at least one token per clause (and at least one clause overall).
+    """
+    max_natural_ms = int(budget_ms * _MAX_COMFORTABLE_SPEED)
+
+    def _total_dur(items: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]) -> int:
+        return sum(dur for _, toks in items for _, dur in toks)
+
+    def _total_count(items: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]) -> int:
+        return sum(len(toks) for _, toks in items)
+
+    working = [(nm, list(toks)) for nm, toks in clauses]
+
+    # Pass 1: drop excess fingerspell tokens (longest first) when cue has >3 tokens or >1 fingerspell
+    while _total_dur(working) > max_natural_ms and _total_count(working) > 3:
+        fs_candidates: list[tuple[int, int, int]] = []  # (dur, clause_idx, tok_idx)
+        for ci, (_, toks) in enumerate(working):
+            for ti, (tok, dur) in enumerate(toks):
+                if tok.kind == "fingerspell":
+                    fs_candidates.append((dur, ci, ti))
+        if not fs_candidates:
+            break
+        fs_candidates.sort(key=lambda x: (-x[0], -x[1], -x[2]))
+        _, ci, ti = fs_candidates[0]
+        if len(working[ci][1]) > 1 or len(working) > 1:
+            working[ci][1].pop(ti)
+            if not working[ci][1]:
+                working.pop(ci)
+        else:
+            break
+
+    # Pass 2: if still overcrowded (>3 tokens), trim excess tokens from the end of longest clauses
+    while _total_dur(working) > max_natural_ms and _total_count(working) > 3:
+        removable_clauses = [ci for ci, (_, toks) in enumerate(working) if len(toks) > 1]
+        if removable_clauses:
+            ci = max(removable_clauses, key=lambda idx: len(working[idx][1]))
+            working[ci][1].pop()
+        else:
+            break
+
+    return working
 
 
 def sanitize_fingerspell_text(raw: str) -> str:
@@ -137,12 +192,18 @@ def align_draft_to_cue(
             )
         sanitized_clauses.append((NonManualMarkers(), [fallback_tok]))
 
-    # 2. Compute total natural duration and allocate window
+    # 2. Compute comfortable pacing budget & prune overcrowded cues so signing stays readable
+    cue_window_ms = cue_end - cue_start
+    max_available_ms = max(cue_window_ms, max_end - cue_start)
+    sanitized_clauses = _prune_overcrowded_clauses(
+        sanitized_clauses,
+        budget_ms=max_available_ms,
+    )
+
     flat_durations = [dur for _, toks in sanitized_clauses for _, dur in toks]
     token_count = len(flat_durations)
     total_natural_ms = sum(flat_durations)
 
-    cue_window_ms = cue_end - cue_start
     # Use cue_end normally; extend up to max_end only when natural speech is tight
     if total_natural_ms > cue_window_ms and max_end > cue_end:
         available_end = min(max_end, cue_start + total_natural_ms)

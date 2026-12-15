@@ -190,28 +190,32 @@ def build_translation_messages(
     source_language: str,
     target_language: SignLanguageCode,
     candidates: list[LexiconEntry],
+    cue_duration_ms: int = 2500,
 ) -> list[dict[str, str]]:
-    """Construct concise, grammar-aware system and user messages."""
+    """Construct concise, grammar-aware system and user messages with a readable pacing budget."""
     lexicon_lines = [
         f"- {entry.sign_id}: aliases=[{', '.join(entry.aliases[:5])}]"
         for entry in candidates
     ]
     lexicon_block = "\n".join(lexicon_lines) if lexicon_lines else "(none available)"
+    cue_seconds = max(0.5, cue_duration_ms / 1000.0)
+    max_tokens = max(2, min(8, round(cue_seconds * 1.4)))
 
     system_prompt = (
         f"You are an expert {target_language} linguistic planner for a 3D avatar.\n"
-        f"Translate spoken {source_language} captions into a concise {target_language} SignScore JSON draft.\n"
+        f"Translate spoken {source_language} captions into a concise, naturally paced {target_language} SignScore JSON draft.\n"
         "Rules:\n"
-        "1. Prefer natural sign grammar (drop English articles/copulas like 'a', 'the', 'is', 'to', 'do'; "
-        "place topic/time first when appropriate; place WH-words at clause end in ASL).\n"
-        "2. Set accurate non_manual markers:\n"
+        "1. Use natural ASL grammar (drop English articles/copulas like 'a', 'the', 'is', 'to', 'do'; "
+        "use concise Topic-Comment order; place WH-words at clause end in ASL).\n"
+        f"2. Pacing budget: this caption lasts {cue_seconds:.1f}s — emit AT MOST {max_tokens} total tokens "
+        "so the avatar signs clearly without rushing. Summarize dense phrases rather than translating word-for-word.\n"
+        "3. Set accurate non_manual markers:\n"
         "   - Yes/No (polar) question: eyebrows='raised', head_motion='tilt_forward'.\n"
         "   - WH question (what/why/how/who/where/when): eyebrows='furrowed', head_motion='tilt_forward'.\n"
         "   - Negation: negation=true, head_motion='shake'.\n"
-        "3. For kind='sign', ONLY use a sign_id from the Allowed Lexicon list below. Never invent sign_ids.\n"
-        "4. For important content words or proper nouns not in the Allowed Lexicon, use kind='fingerspell' "
-        "with uppercase letters in 'text' (max 16 chars) and sign_id=null.\n"
-        "5. Return ONLY valid JSON matching the requested schema."
+        "4. For kind='sign', ONLY use a sign_id from the Allowed Lexicon list below. Never invent sign_ids.\n"
+        "5. Use kind='fingerspell' sparingly (at most 1 short proper noun/keyword per caption, max 12 chars).\n"
+        "6. Return ONLY valid JSON matching the requested schema."
     )
 
     user_prompt = (
@@ -263,6 +267,7 @@ class OpenAICompatLlmClient:
         source_language: str,
         target_language: SignLanguageCode,
         candidates: list[LexiconEntry],
+        cue_duration_ms: int = 2500,
     ) -> LlmScoreDraft:
         if config.mode == "online" and not config.api_key:
             raise LlmProviderError(
@@ -276,6 +281,7 @@ class OpenAICompatLlmClient:
             source_language=source_language,
             target_language=target_language,
             candidates=candidates,
+            cue_duration_ms=cue_duration_ms,
         )
         candidate_ids = [entry.sign_id for entry in candidates]
         json_schema_format = {

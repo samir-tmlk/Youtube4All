@@ -296,6 +296,7 @@ class TranslationPipeline:
                     source_language=source_language,
                     target_language=target_language,
                     candidates=candidates,
+                    cue_duration_ms=max(200, cue.end_ms - cue.start_ms),
                 )
                 self._breaker.record_success(endpoint_key)
             except LlmProviderError as exc:

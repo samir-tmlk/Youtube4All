@@ -312,3 +312,39 @@ def test_x5_cors_hardening_circuit_breaker_and_immutable_clips() -> None:
     assert len(stub.seen_configs) == 2  # Breaker short-circuited cues c3 and c4!
     # /health now reflects llm_reachable=False while breaker is open
     assert client.get("/health").json()["llm_reachable"] is False
+
+
+def test_overcrowded_cue_prunes_excess_tokens_for_readable_pacing() -> None:
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Offline"))
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        ENABLE_HEURISTIC_FALLBACK=True,
+    )
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    # Dense 10-word sentence squeezed into a 2.5s cue must be paced cleanly (no 2.0x frantic blur)
+    resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-pacing",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {
+                    "cue_id": "c-dense",
+                    "start_ms": 0,
+                    "end_ms": 2500,
+                    "text": "Hello everyone today we want to learn python code build video Youtube4All",
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    events = _parse_sse(resp.text)
+    score = events[0][1]
+    tokens = [tok for clause in score["clauses"] for tok in clause["tokens"]]
+    assert 2 <= len(tokens) <= 6
+    for tok in tokens:
+        assert tok["speed_scale"] <= 1.5, f"Token {tok} signing too fast ({tok['speed_scale']}x)"
