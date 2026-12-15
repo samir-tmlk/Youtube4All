@@ -1,0 +1,493 @@
+"""Retarget 3D holistic pose landmarks (MediaPipe or SMPL-X+WiLoR) to VRM 1.0 SignClip.
+
+Coordinate convention:
+- Unified PoseFrame uses VRM 1.0 right-handed Y-up meters:
+  +X = signer's left, +Y = up, +Z = forward toward viewer.
+- MediaPipe world/image coordinates have +X toward image right (= signer's left for a
+  camera-facing signer), +Y downward, and +Z away from camera.
+  The proper rotation (det = +1, preserving chirality) to VRM 1.0 is therefore:
+  `(x, y, z) -> (x, -y, -z)` (180-degree rotation around the X axis).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from sign_dsl import (
+    DominantHand,
+    QuaternionKeyframe,
+    ScalarKeyframe,
+    SignClip,
+    SignLanguageCode,
+)
+from sign_dsl.models import ClipSource
+
+from .biomechanical_qc import normalize_quat
+from .smoothing import Quat, Vec3, smooth_quaternion_track, smooth_vec3_sequence
+
+# MediaPipe Pose Landmark indices (subset needed for upper-body signing)
+MP_NOSE = 0
+MP_LEFT_EAR = 7
+MP_RIGHT_EAR = 8
+MP_LEFT_SHOULDER = 11
+MP_RIGHT_SHOULDER = 12
+MP_LEFT_ELBOW = 13
+MP_RIGHT_ELBOW = 14
+MP_LEFT_WRIST = 15
+MP_RIGHT_WRIST = 16
+
+# MediaPipe Hand 21-landmark chains per finger: (base, proximal_end, intermediate_end, tip)
+HAND_FINGER_CHAINS: dict[str, tuple[int, int, int, int]] = {
+    "Thumb": (1, 2, 3, 4),
+    "Index": (5, 6, 7, 8),
+    "Middle": (9, 10, 11, 12),
+    "Ring": (13, 14, 15, 16),
+    "Little": (17, 18, 19, 20),
+}
+
+# Rest directions in VRM 1.0 T-pose (right-handed Y-up, facing +Z, character's left +X)
+TPOSE_RIGHT_ARM = (-1.0, 0.0, 0.0)
+TPOSE_LEFT_ARM = (1.0, 0.0, 0.0)
+TPOSE_UP = (0.0, 1.0, 0.0)
+
+
+@dataclass
+class PoseFrame:
+    """Unified per-frame 3D pose representation independent of capture backend."""
+
+    t_ms: int
+    pose_joints: dict[str, Vec3] = field(default_factory=dict)
+    right_hand: list[Vec3] | None = None
+    left_hand: list[Vec3] | None = None
+    blendshapes: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class PoseSequence:
+    """Sequence of PoseFrames extracted from a single sign video or capture."""
+
+    sign_id: str
+    language: SignLanguageCode
+    fps: int
+    source: ClipSource
+    license: str
+    frames: list[PoseFrame]
+    anchor_hand: DominantHand = "right"
+
+
+def convert_mediapipe_world_point(x: float, y: float, z: float) -> Vec3:
+    """Convert MediaPipe coordinates (+X signer-left, +Y down, +Z away) to VRM 1.0 (+X left, +Y up, +Z forward).
+
+    Proper 180-deg rotation about X (det = +1) so left/right chirality is preserved.
+    """
+    return (x, -y, -z)
+
+
+def _sub(a: Vec3, b: Vec3) -> Vec3:
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def _dot(a: Vec3, b: Vec3) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _cross(a: Vec3, b: Vec3) -> Vec3:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def _norm(v: Vec3) -> float:
+    return math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+
+
+def _unit(v: Vec3) -> Vec3 | None:
+    n = _norm(v)
+    if n < 1e-6:
+        return None
+    return (v[0] / n, v[1] / n, v[2] / n)
+
+
+def _mat3_to_quat(
+    col_x: Vec3,
+    col_y: Vec3,
+    col_z: Vec3,
+) -> Quat:
+    """Convert a right-handed 3x3 orthonormal rotation matrix (columns = basis axes) to [x,y,z,w]."""
+    m00, m10, m20 = col_x
+    m01, m11, m21 = col_y
+    m02, m12, m22 = col_z
+
+    trace = m00 + m11 + m22
+    if trace > 0.0:
+        s = math.sqrt(trace + 1.0) * 2.0
+        w = 0.25 * s
+        x = (m21 - m12) / s
+        y = (m02 - m20) / s
+        z = (m10 - m01) / s
+    elif m00 > m11 and m00 > m22:
+        s = math.sqrt(max(1e-12, 1.0 + m00 - m11 - m22)) * 2.0
+        w = (m21 - m12) / s
+        x = 0.25 * s
+        y = (m01 + m10) / s
+        z = (m02 + m20) / s
+    elif m11 > m22:
+        s = math.sqrt(max(1e-12, 1.0 + m11 - m00 - m22)) * 2.0
+        w = (m02 - m20) / s
+        x = (m01 + m10) / s
+        y = 0.25 * s
+        z = (m12 + m21) / s
+    else:
+        s = math.sqrt(max(1e-12, 1.0 + m22 - m00 - m11)) * 2.0
+        w = (m10 - m01) / s
+        x = (m02 + m20) / s
+        y = (m12 + m21) / s
+        z = 0.25 * s
+    return normalize_quat((x, y, z, w))
+
+
+def quat_from_two_vectors(v_from: Vec3, v_to: Vec3) -> Quat:
+    """Compute shortest-arc unit quaternion rotating v_from onto v_to."""
+    u = _unit(v_from)
+    v = _unit(v_to)
+    if u is None or v is None:
+        return (0.0, 0.0, 0.0, 1.0)
+
+    d = max(-1.0, min(1.0, _dot(u, v)))
+    if d > 0.99999:
+        return (0.0, 0.0, 0.0, 1.0)
+    if d < -0.99999:
+        ortho = _cross((0.0, 0.0, 1.0), u)
+        if _norm(ortho) < 1e-4:
+            ortho = _cross((0.0, 1.0, 0.0), u)
+        axis = _unit(ortho) or (0.0, 1.0, 0.0)
+        return normalize_quat((axis[0], axis[1], axis[2], 0.0))
+
+    c = _cross(u, v)
+    w = 1.0 + d
+    return normalize_quat((c[0], c[1], c[2], w))
+
+
+def quat_conjugate(q: Quat) -> Quat:
+    return (-q[0], -q[1], -q[2], q[3])
+
+
+def quat_mul(a: Quat, b: Quat) -> Quat:
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return normalize_quat(
+        (
+            aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz,
+        )
+    )
+
+
+def _quat_from_axis_angle(axis: Vec3, angle_rad: float) -> Quat:
+    half = angle_rad * 0.5
+    s = math.sin(half)
+    return normalize_quat((axis[0] * s, axis[1] * s, axis[2] * s, math.cos(half)))
+
+
+def _solve_arm_chain(
+    *,
+    side: str,
+    shoulder: Vec3,
+    elbow: Vec3,
+    wrist: Vec3 | None,
+    hand_points: list[Vec3] | None,
+    prev_plane_normal: Vec3 | None,
+) -> tuple[Quat, Quat | None, Quat | None, Vec3 | None]:
+    """Solve full orthonormal frames for upperArm, lowerArm, and hand (wrist) in VRM 1.0 space.
+
+    In VRM 1.0 T-pose:
+    - Right arm points along -X; +Y is dorsal/up, +Z is forward/thumb side.
+    - Left arm points along +X; +Y is dorsal/up, +Z is forward/thumb side.
+    """
+    upper_dir = _unit(_sub(elbow, shoulder))
+    if upper_dir is None:
+        return (0.0, 0.0, 0.0, 1.0), None, None, prev_plane_normal
+
+    lower_dir = _unit(_sub(wrist, elbow)) if wrist is not None else None
+    rest_arm = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
+
+    # Determine elbow hinge normal from (upper_dir x lower_dir) when arm is sufficiently bent
+    plane_normal: Vec3 | None = prev_plane_normal
+    if lower_dir is not None:
+        raw_n = _cross(upper_dir, lower_dir)
+        if _norm(raw_n) > 0.15:
+            # For right arm bending forward (+Z) from -X, (-X) x (+Z) = +Y (aligned with +Y)
+            # For left arm bending forward (+Z) from +X, (+X) x (+Z) = -Y -> negate to align with +Y
+            unit_n = _unit(raw_n)
+            if unit_n is not None:
+                plane_normal = unit_n if side == "right" else (-unit_n[0], -unit_n[1], -unit_n[2])
+
+    # Build right-handed orthonormal frame for upperArm
+    x_axis_upper = (-upper_dir[0], -upper_dir[1], -upper_dir[2]) if side == "right" else upper_dir
+    if plane_normal is not None:
+        z_raw = _cross(x_axis_upper, plane_normal)
+        z_axis_upper = _unit(z_raw)
+        if z_axis_upper is not None:
+            y_axis_upper = _cross(z_axis_upper, x_axis_upper)
+            q_upper = _mat3_to_quat(x_axis_upper, y_axis_upper, z_axis_upper)
+        else:
+            q_upper = quat_from_two_vectors(rest_arm, upper_dir)
+    else:
+        q_upper = quat_from_two_vectors(rest_arm, upper_dir)
+
+    if lower_dir is None:
+        return q_upper, None, None, plane_normal
+
+    # Solve lowerArm world frame (hinge around plane_normal when available)
+    x_axis_lower = (-lower_dir[0], -lower_dir[1], -lower_dir[2]) if side == "right" else lower_dir
+    if plane_normal is not None:
+        z_raw_l = _cross(x_axis_lower, plane_normal)
+        z_axis_lower = _unit(z_raw_l)
+        if z_axis_lower is not None:
+            y_axis_lower = _cross(z_axis_lower, x_axis_lower)
+            q_lower_world = _mat3_to_quat(x_axis_lower, y_axis_lower, z_axis_lower)
+        else:
+            q_lower_world = quat_from_two_vectors(rest_arm, lower_dir)
+    else:
+        q_lower_world = quat_from_two_vectors(rest_arm, lower_dir)
+
+    q_lower_local = quat_mul(quat_conjugate(q_upper), q_lower_world)
+
+    # Solve hand (wrist) orientation from 21 hand landmarks: 0 (wrist), 5 (index MCP), 9 (middle MCP), 17 (pinky MCP)
+    q_hand_local: Quat | None = None
+    if hand_points is not None and len(hand_points) >= 18:
+        hand_dir = _unit(_sub(hand_points[9], hand_points[0]))
+        v_index = _sub(hand_points[5], hand_points[0])
+        v_pinky = _sub(hand_points[17], hand_points[0])
+        # Dorsal normal (+Y in T-pose): for right hand (fingers -X, thumb +Z, pinky -Z),
+        # v_pinky x v_index points +Y (dorsal); for left hand (fingers +X, thumb +Z), v_index x v_pinky points +Y.
+        raw_dorsal = _cross(v_pinky, v_index) if side == "right" else _cross(v_index, v_pinky)
+        dorsal = _unit(raw_dorsal)
+        if hand_dir is not None and dorsal is not None:
+            x_axis_h = (-hand_dir[0], -hand_dir[1], -hand_dir[2]) if side == "right" else hand_dir
+            z_axis_h = _unit(_cross(x_axis_h, dorsal))
+            if z_axis_h is not None:
+                y_axis_h = _cross(z_axis_h, x_axis_h)
+                q_hand_world = _mat3_to_quat(x_axis_h, y_axis_h, z_axis_h)
+                q_hand_local = quat_mul(quat_conjugate(q_lower_world), q_hand_world)
+
+    return q_upper, q_lower_local, q_hand_local, plane_normal
+
+
+def _finger_bend_angle(p0: Vec3, p1: Vec3, p2: Vec3) -> float:
+    """Compute unsigned flexion angle in radians at joint p1 between segments (p0->p1) and (p1->p2)."""
+    v1 = _unit(_sub(p1, p0))
+    v2 = _unit(_sub(p2, p1))
+    if v1 is None or v2 is None:
+        return 0.0
+    cos_a = max(-1.0, min(1.0, _dot(v1, v2)))
+    return min(math.radians(100.0), math.acos(cos_a))
+
+
+def _solve_hand_fingers(
+    hand_points: list[Vec3],
+    side: str,
+) -> dict[str, Quat]:
+    """Compute VRM 1.0 finger phalanx quaternions from 21 hand landmarks.
+
+    In VRM 1.0 normalized T-pose:
+    - Right hand fingers point -X, palm faces -Y -> flexion is +Z.
+    - Left hand fingers point +X, palm faces -Y -> flexion is -Z.
+    """
+    if len(hand_points) < 21:
+        return {}
+
+    wrist = hand_points[0]
+    curl_axis: Vec3 = (0.0, 0.0, 1.0) if side == "right" else (0.0, 0.0, -1.0)
+    thumb_axis: Vec3 = (0.0, 1.0, 0.0) if side == "right" else (0.0, -1.0, 0.0)
+
+    out: dict[str, Quat] = {}
+    for finger, (i0, i1, i2, i3) in HAND_FINGER_CHAINS.items():
+        p0, p1, p2, p3 = hand_points[i0], hand_points[i1], hand_points[i2], hand_points[i3]
+        if finger == "Thumb":
+            prox_angle = _finger_bend_angle(wrist, p0, p1)
+            dist_angle = _finger_bend_angle(p1, p2, p3)
+            out[f"{side}ThumbProximal"] = _quat_from_axis_angle(thumb_axis, prox_angle * 0.85)
+            out[f"{side}ThumbDistal"] = _quat_from_axis_angle(thumb_axis, dist_angle * 0.85)
+        else:
+            prox_angle = _finger_bend_angle(wrist, p0, p1)
+            mid_angle = _finger_bend_angle(p0, p1, p2)
+            dist_angle = _finger_bend_angle(p1, p2, p3)
+            out[f"{side}{finger}Proximal"] = _quat_from_axis_angle(curl_axis, prox_angle)
+            out[f"{side}{finger}Intermediate"] = _quat_from_axis_angle(curl_axis, mid_angle)
+            out[f"{side}{finger}Distal"] = _quat_from_axis_angle(curl_axis, dist_angle * 0.9)
+    return out
+
+
+def retarget_pose_sequence_to_vrm(
+    sequence: PoseSequence,
+    *,
+    smooth: bool = True,
+    min_cutoff: float = 1.8,
+    beta: float = 0.05,
+    expression_threshold: float = 0.05,
+) -> SignClip:
+    """Retarget a PoseSequence into a smoothed, VRM 1.0 normalized SignClip."""
+    if not sequence.frames:
+        raise ValueError("PoseSequence must contain at least one frame")
+
+    frames = sorted(sequence.frames, key=lambda f: f.t_ms)
+    t0 = frames[0].t_ms
+    rel_times = [f.t_ms - t0 for f in frames]
+    duration_ms = max(
+        100,
+        rel_times[-1] if rel_times[-1] >= 100 else round(len(frames) * (1000 / sequence.fps)),
+    )
+
+    # Smooth joint trajectories before solving rotations to eliminate high-frequency jitter
+    joint_names = {j for f in frames for j in f.pose_joints}
+    smoothed_joints: dict[str, list[Vec3 | None]] = {name: [] for name in joint_names}
+    for name in joint_names:
+        present_idx = [i for i, f in enumerate(frames) if name in f.pose_joints]
+        present_pts = [frames[i].pose_joints[name] for i in present_idx]
+        present_ts = [rel_times[i] for i in present_idx]
+        if smooth and len(present_pts) > 2:
+            present_pts = smooth_vec3_sequence(
+                present_pts,
+                present_ts,
+                min_cutoff=min_cutoff,
+                beta=beta,
+            )
+        series: list[Vec3 | None] = [None] * len(frames)
+        for idx, pt in zip(present_idx, present_pts, strict=True):
+            series[idx] = pt
+        smoothed_joints[name] = series
+
+    raw_tracks: dict[str, list[tuple[int, Quat]]] = {}
+
+    def _push(bone: str, t_ms: int, q: Quat) -> None:
+        raw_tracks.setdefault(bone, []).append((t_ms, q))
+
+    prev_r_normal: Vec3 | None = None
+    prev_l_normal: Vec3 | None = None
+
+    for i, frame in enumerate(frames):
+        t_ms = min(duration_ms, rel_times[i])
+
+        # --- Right arm + hand chain ---
+        r_sh = smoothed_joints.get("rightShoulder", [None] * len(frames))[i]
+        r_el = smoothed_joints.get("rightElbow", [None] * len(frames))[i]
+        r_wr = smoothed_joints.get("rightWrist", [None] * len(frames))[i]
+        if r_sh and r_el:
+            q_ru, q_rl, q_rh, prev_r_normal = _solve_arm_chain(
+                side="right",
+                shoulder=r_sh,
+                elbow=r_el,
+                wrist=r_wr,
+                hand_points=frame.right_hand,
+                prev_plane_normal=prev_r_normal,
+            )
+            _push("rightUpperArm", t_ms, q_ru)
+            if q_rl is not None:
+                _push("rightLowerArm", t_ms, q_rl)
+            if q_rh is not None:
+                _push("rightHand", t_ms, q_rh)
+
+        # --- Left arm + hand chain ---
+        l_sh = smoothed_joints.get("leftShoulder", [None] * len(frames))[i]
+        l_el = smoothed_joints.get("leftElbow", [None] * len(frames))[i]
+        l_wr = smoothed_joints.get("leftWrist", [None] * len(frames))[i]
+        if l_sh and l_el:
+            q_lu, q_ll, q_lh, prev_l_normal = _solve_arm_chain(
+                side="left",
+                shoulder=l_sh,
+                elbow=l_el,
+                wrist=l_wr,
+                hand_points=frame.left_hand,
+                prev_plane_normal=prev_l_normal,
+            )
+            _push("leftUpperArm", t_ms, q_lu)
+            if q_ll is not None:
+                _push("leftLowerArm", t_ms, q_ll)
+            if q_lh is not None:
+                _push("leftHand", t_ms, q_lh)
+
+        # --- Head orientation (full frame from ears + nose when available, else fallback vector) ---
+        nose = smoothed_joints.get("nose", [None] * len(frames))[i]
+        l_ear = smoothed_joints.get("leftEar", [None] * len(frames))[i]
+        r_ear = smoothed_joints.get("rightEar", [None] * len(frames))[i]
+        if nose and l_ear and r_ear:
+            ear_mid = (
+                (l_ear[0] + r_ear[0]) * 0.5,
+                (l_ear[1] + r_ear[1]) * 0.5,
+                (l_ear[2] + r_ear[2]) * 0.5,
+            )
+            x_h = _unit(_sub(l_ear, r_ear))  # +X = character's left
+            z_raw = _unit(_sub(nose, ear_mid))  # +Z = forward
+            if x_h is not None and z_raw is not None:
+                y_h = _unit(_cross(z_raw, x_h))
+                if y_h is not None:
+                    z_h = _cross(x_h, y_h)
+                    _push("head", t_ms, _mat3_to_quat(x_h, y_h, z_h))
+        elif r_sh and l_sh and nose:
+            mid_sh = (
+                (r_sh[0] + l_sh[0]) * 0.5,
+                (r_sh[1] + l_sh[1]) * 0.5,
+                (r_sh[2] + l_sh[2]) * 0.5,
+            )
+            head_vec = _sub(nose, mid_sh)
+            q_head = quat_from_two_vectors((0.0, 0.85, 0.52), head_vec)
+            _push("head", t_ms, q_head)
+
+        # --- Hand finger articulation ---
+        if frame.right_hand:
+            for bone_name, q_finger in _solve_hand_fingers(frame.right_hand, "right").items():
+                _push(bone_name, t_ms, q_finger)
+        if frame.left_hand:
+            for bone_name, q_finger in _solve_hand_fingers(frame.left_hand, "left").items():
+                _push(bone_name, t_ms, q_finger)
+
+    if not raw_tracks:
+        raise ValueError("No valid upper-body or hand landmarks found to retarget")
+
+    # Apply quaternion hemisphere continuity + smoothing and emit SignClip tracks
+    bone_tracks: dict[str, list[QuaternionKeyframe]] = {}
+    for bone_name, entries in raw_tracks.items():
+        dedup: dict[int, Quat] = {}
+        for t_ms, q in entries:
+            dedup[t_ms] = q
+        ts = sorted(dedup.keys())
+        qs = [dedup[t] for t in ts]
+        if smooth and len(qs) > 2:
+            qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.5, beta=beta)
+        bone_tracks[bone_name] = [
+            QuaternionKeyframe(t_ms=t, q=q) for t, q in zip(ts, qs, strict=True)
+        ]
+
+    all_exprs = {k for f in frames for k in f.blendshapes}
+    expression_tracks: dict[str, list[ScalarKeyframe]] = {}
+    for expr_name in sorted(all_exprs):
+        peak = max((f.blendshapes.get(expr_name, 0.0) for f in frames), default=0.0)
+        if peak < expression_threshold:
+            continue
+        expr_dedup: dict[int, float] = {}
+        for i, frame in enumerate(frames):
+            t_ms = min(duration_ms, rel_times[i])
+            val = max(0.0, min(1.0, float(frame.blendshapes.get(expr_name, 0.0))))
+            expr_dedup[t_ms] = round(val, 4)
+        expression_tracks[expr_name] = [
+            ScalarKeyframe(t_ms=t, v=expr_dedup[t]) for t in sorted(expr_dedup.keys())
+        ]
+
+    return SignClip(
+        version="1.0",
+        sign_id=sequence.sign_id,
+        language=sequence.language,
+        fps=min(60, max(15, sequence.fps)),
+        duration_ms=min(10000, duration_ms),
+        license=sequence.license,
+        source=sequence.source,
+        anchor_hand=sequence.anchor_hand,
+        bone_tracks=bone_tracks,
+        expression_tracks=expression_tracks,
+    )

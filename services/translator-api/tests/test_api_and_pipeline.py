@@ -1,0 +1,312 @@
+"""Unit and API integration tests for Translator API, LLM_MODE switch, BYOK, and timing."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from sign_dsl import NonManualMarkers
+
+from app.config import ResolvedLlmConfig, Settings
+from app.main import create_app
+from app.pipeline.segmenter import clean_caption_text, segment_into_clauses
+from app.providers.llm_client import (
+    LlmClauseDraft,
+    LlmProviderError,
+    LlmScoreDraft,
+    LlmTokenDraft,
+    OpenAICompatLlmClient,
+    extract_json_payload,
+)
+
+WORKTREE_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _parse_sse(body: str) -> list[tuple[str, dict]]:
+    events: list[tuple[str, dict]] = []
+    for block in body.strip().split("\n\n"):
+        event_name = ""
+        data_line = ""
+        for line in block.splitlines():
+            if line.startswith("event:"):
+                event_name = line.split(":", 1)[1].strip()
+            elif line.startswith("data:"):
+                data_line = line.split(":", 1)[1].strip()
+        if event_name and data_line:
+            events.append((event_name, json.loads(data_line)))
+    return events
+
+
+class _RecordingLlmClient(OpenAICompatLlmClient):
+    def __init__(self, draft: LlmScoreDraft | None = None, error: LlmProviderError | None = None):
+        super().__init__()
+        self.draft = draft
+        self.error = error
+        self.seen_configs: list[ResolvedLlmConfig] = []
+
+    async def generate_score_draft(self, *, config: ResolvedLlmConfig, **_kwargs) -> LlmScoreDraft:
+        self.seen_configs.append(config)
+        if self.error is not None:
+            raise self.error
+        assert self.draft is not None
+        return self.draft
+
+
+def test_llm_mode_switch_and_byok_override() -> None:
+    settings = Settings(
+        LLM_MODE="local",
+        LOCAL_LLM_BASE_URL="http://localhost:11434/v1",
+        LOCAL_LLM_MODEL="qwen3:8b",
+        ONLINE_LLM_BASE_URL="https://api.openai.com/v1",
+        ONLINE_LLM_MODEL="gpt-4.1-mini",
+        ONLINE_LLM_API_KEY="server-key",
+        ALLOW_CLIENT_BYOK_OVERRIDE=True,
+    )
+
+    local_cfg = settings.resolve_llm_config()
+    assert local_cfg.mode == "local"
+    assert local_cfg.base_url == "http://localhost:11434/v1"
+    assert local_cfg.model == "qwen3:8b"
+
+    online_byok = settings.resolve_llm_config(
+        header_mode="online",
+        header_base_url="https://api.groq.com/openai/v1",
+        header_model="llama-3.3-70b-versatile",
+        header_api_key="user-byok-key",
+    )
+    assert online_byok.mode == "online"
+    assert online_byok.base_url == "https://api.groq.com/openai/v1"
+    assert online_byok.model == "llama-3.3-70b-versatile"
+    assert online_byok.api_key == "user-byok-key"
+
+    locked = Settings(LLM_MODE="local", ALLOW_CLIENT_BYOK_OVERRIDE=False)
+    ignored = locked.resolve_llm_config(header_mode="online", header_api_key="should-be-ignored")
+    assert ignored.mode == "local"
+    assert ignored.api_key != "should-be-ignored"
+
+
+def test_health_packs_manifest_and_clip_etag() -> None:
+    settings = Settings(PACKS_ROOT=str(WORKTREE_ROOT / "packs"))
+    app = create_app(settings=settings)
+    client = TestClient(app)
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    hdata = health.json()
+    assert hdata["status"] == "ok"
+    assert hdata["llm_mode"] == "local"
+    assert "asl-starter" in hdata["available_packs"]
+
+    packs = client.get("/v1/packs")
+    assert packs.status_code == 200
+    assert any(p["pack_id"] == "asl-starter" for p in packs.json()["packs"])
+
+    manifest = client.get("/v1/packs/asl-starter/manifest")
+    assert manifest.status_code == 200
+    assert manifest.json()["pack_id"] == "asl-starter"
+    assert client.get("/v1/packs/does-not-exist/manifest").status_code == 404
+
+    # Case-insensitive sign lookup + ETag + 304 Not Modified
+    clip_resp = client.get("/v1/packs/asl-starter/clips/hello")
+    assert clip_resp.status_code == 200
+    assert clip_resp.json()["sign_id"] == "HELLO"
+    etag = clip_resp.headers["etag"]
+    assert etag
+    assert "max-age=86400" in clip_resp.headers["cache-control"]
+
+    not_modified = client.get(
+        "/v1/packs/asl-starter/clips/HELLO",
+        headers={"If-None-Match": etag},
+    )
+    assert not_modified.status_code == 304
+
+    assert client.get("/v1/packs/asl-starter/clips/NON_EXISTENT").status_code == 404
+
+
+def test_hallucinated_sign_id_demoted_to_fingerspell_and_timing_monotonic() -> None:
+    draft = LlmScoreDraft(
+        clauses=[
+            LlmClauseDraft(
+                non_manual=NonManualMarkers(),
+                tokens=[
+                    LlmTokenDraft(kind="sign", sign_id="HELLO", locus="addressee"),
+                    LlmTokenDraft(kind="sign", sign_id="QUANTUM_FLUX", locus="center"),
+                    LlmTokenDraft(kind="sign", sign_id="GOOD", locus="center"),
+                ],
+            )
+        ]
+    )
+    stub = _RecordingLlmClient(draft=draft)
+    settings = Settings(PACKS_ROOT=str(WORKTREE_ROOT / "packs"))
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    resp = client.post(
+        "/v1/translate/stream",
+        headers={"X-LLM-Mode": "online", "X-LLM-Api-Key": "sk-test", "X-LLM-Model": "gpt-4.1-mini"},
+        json={
+            "video_id": "vid-1",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {"cue_id": "c1", "start_ms": 1000, "end_ms": 3000, "text": "Hello quantum flux good"},
+                {"cue_id": "c2", "start_ms": 3100, "end_ms": 5000, "text": "Hello again"},
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    assert stub.seen_configs[0].mode == "online"
+    assert stub.seen_configs[0].api_key == "sk-test"
+
+    events = _parse_sse(resp.text)
+    scores = [data for evt, data in events if evt == "score"]
+    assert len(scores) == 2
+
+    first_tokens = scores[0]["clauses"][0]["tokens"]
+    assert first_tokens[0]["kind"] == "sign"
+    assert first_tokens[0]["sign_id"] == "HELLO"
+    assert first_tokens[1]["kind"] == "fingerspell"
+    assert first_tokens[1]["text"] == "QUANTUMFLUX"
+    assert first_tokens[2]["kind"] == "sign"
+    assert first_tokens[2]["sign_id"] == "GOOD"
+
+    # Strict monotonic non-overlapping timestamps bounded before next cue
+    prev_end = 1000
+    for tok in first_tokens:
+        assert tok["start_ms"] >= prev_end
+        assert tok["end_ms"] > tok["start_ms"]
+        assert tok["end_ms"] <= 3100
+        prev_end = tok["end_ms"]
+
+
+def test_sse_error_event_when_fallback_disabled() -> None:
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_TIMEOUT", "Upstream model timed out"))
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        ENABLE_HEURISTIC_FALLBACK=False,
+    )
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-err",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 2000, "text": "Hello world"}],
+        },
+    )
+    assert resp.status_code == 200
+    events = _parse_sse(resp.text)
+    assert events[0][0] == "error"
+    assert events[0][1]["code"] == "LLM_TIMEOUT"
+    assert events[1][0] == "done"
+    assert events[1][1]["error_count"] == 1
+
+
+def test_heuristic_fallback_produces_valid_score_when_llm_offline() -> None:
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Connection refused"))
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        ENABLE_HEURISTIC_FALLBACK=True,
+    )
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-fallback",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {
+                    "cue_id": "c1",
+                    "start_ms": 500,
+                    "end_ms": 3500,
+                    "text": "Hello! Thank you for watching Youtube4All?",
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    events = _parse_sse(resp.text)
+    assert events[0][0] == "score"
+    score = events[0][1]
+    assert len(score["clauses"]) == 2
+    assert score["clauses"][0]["tokens"][0]["sign_id"] == "HELLO"
+    assert score["clauses"][1]["non_manual"]["sentence_type"] == "polar_question"
+    assert score["clauses"][1]["tokens"][0]["sign_id"] == "THANK_YOU"
+
+
+def test_segmenter_and_json_extractor() -> None:
+    assert clean_caption_text("[Music] Hello   world! (Applause)") == "Hello world!"
+    clauses = segment_into_clauses("Hello everyone! Do you want to learn ASL?")
+    assert clauses == ["Hello everyone!", "Do you want to learn ASL?"]
+
+    wrapped = "<think>planning...</think>\n```json\n{\"clauses\": []}\n```"
+    assert extract_json_payload(wrapped) == {"clauses": []}
+
+
+def test_x5_cors_hardening_circuit_breaker_and_immutable_clips() -> None:
+    # 1. CORS must reject https://www.youtube.com page origin and allow pinned extension ID
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        ALLOWED_EXTENSION_IDS="abcdefghijklmnop",
+        LLM_BREAKER_THRESHOLD=2,
+        LLM_BREAKER_COOLDOWN_SECONDS=30.0,
+        ENABLE_HEURISTIC_FALLBACK=True,
+    )
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Connection refused"))
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    yt_preflight = client.options(
+        "/v1/translate/stream",
+        headers={
+            "Origin": "https://www.youtube.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert yt_preflight.headers.get("access-control-allow-origin") is None
+
+    ext_preflight = client.options(
+        "/v1/translate/stream",
+        headers={
+            "Origin": "chrome-extension://abcdefghijklmnop",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert ext_preflight.headers.get("access-control-allow-origin") == "chrome-extension://abcdefghijklmnop"
+
+    # 2. Versioned clip URL (?v=1.0) returns immutable Cache-Control
+    vclip = client.get("/v1/packs/asl-starter/clips/HELLO?v=1.0")
+    assert vclip.status_code == 200
+    assert "immutable" in vclip.headers["cache-control"]
+
+    # 3. Circuit breaker opens after 2 failures: 4 cues should only hit upstream LLM twice!
+    resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-breaker",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {"cue_id": "c1", "start_ms": 0, "end_ms": 1000, "text": "Hello"},
+                {"cue_id": "c2", "start_ms": 1100, "end_ms": 2000, "text": "Thank you"},
+                {"cue_id": "c3", "start_ms": 2100, "end_ms": 3000, "text": "Good"},
+                {"cue_id": "c4", "start_ms": 3100, "end_ms": 4000, "text": "Video"},
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    events = _parse_sse(resp.text)
+    scores = [data for evt, data in events if evt == "score"]
+    assert len(scores) == 4
+    assert len(stub.seen_configs) == 2  # Breaker short-circuited cues c3 and c4!

@@ -1,0 +1,216 @@
+"""Hybrid lexical + dense semantic retriever (BM25 + RRF vector similarity).
+
+Combines three complementary signals for high-recall candidate selection before LLM prompting:
+1. Sparse BM25 over glosses, aliases, and tags.
+2. Exact token, bigram, and lightweight stem alias boosts.
+3. Dense semantic vector similarity fused via Reciprocal Rank Fusion (RRF):
+   - Always-on zero-dependency L2-normalized character 3-gram hashing vector space (handles
+     morphology, typos, and subword stems in <1ms).
+   - Optional pluggable external dense embeddings (e.g., `bge-m3` via Ollama / SSPCloud T4
+     or OpenAI `/v1/embeddings` loaded into numpy arrays).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+
+import numpy as np
+from rank_bm25 import BM25Okapi
+from sign_dsl import LexiconEntry, PackManifest
+
+_TOKEN_RE = re.compile(r"[a-z0-9']+")
+_HASH_DIM = 256
+_RRF_K = 60.0
+
+
+def _tokenize(text: str) -> list[str]:
+    return _TOKEN_RE.findall(text.lower())
+
+
+def _simple_stem(word: str) -> str:
+    """Lightweight English inflection normalizer for high-recall alias matching."""
+    if len(word) <= 3:
+        return word
+    for suffix in ("ing", "ed", "es", "s"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            return word[: -len(suffix)]
+    return word
+
+
+def char_ngram_embedding(text: str, dim: int = _HASH_DIM) -> np.ndarray:
+    """Deterministic L2-normalized character 3-gram hashed embedding for fast fuzzy recall."""
+    vec = np.zeros(dim, dtype=np.float32)
+    tokens = _tokenize(text)
+    if not tokens:
+        return vec
+
+    for tok in tokens:
+        padded = f"^{tok}$"
+        grams = [padded[i : i + 3] for i in range(max(1, len(padded) - 2))]
+        for gram in grams:
+            digest = hashlib.blake2b(gram.encode("utf-8"), digest_size=4).digest()
+            bucket = int.from_bytes(digest, "little") % dim
+            vec[bucket] += 1.0
+
+    norm = float(np.linalg.norm(vec))
+    if norm > 1e-8:
+        vec /= norm
+    return vec
+
+
+@dataclass
+class _IndexedPack:
+    entries: list[LexiconEntry]
+    bm25: BM25Okapi | None
+    alias_to_indices: dict[str, list[int]]
+    stem_to_indices: dict[str, list[int]]
+    ngram_matrix: np.ndarray  # shape: (N, _HASH_DIM)
+    external_embeddings: np.ndarray | None = None  # optional shape: (N, D) from bge-m3 / API
+
+
+class LexicalRetriever:
+    """Hybrid BM25 + dense RRF candidate retriever for modular Sign Language packs."""
+
+    def __init__(self) -> None:
+        self._indices: dict[str, _IndexedPack] = {}
+
+    def index_manifest(
+        self,
+        manifest: PackManifest,
+        *,
+        external_embeddings: np.ndarray | None = None,
+    ) -> None:
+        entries = list(manifest.signs)
+        corpus: list[list[str]] = []
+        alias_to_indices: dict[str, list[int]] = {}
+        stem_to_indices: dict[str, list[int]] = {}
+        ngram_rows: list[np.ndarray] = []
+
+        for idx, entry in enumerate(entries):
+            doc_tokens: list[str] = []
+            doc_tokens.extend(_tokenize(entry.gloss))
+            for alias in entry.aliases:
+                toks = _tokenize(alias)
+                doc_tokens.extend(toks)
+                normalized_alias = " ".join(toks)
+                if normalized_alias:
+                    alias_to_indices.setdefault(normalized_alias, []).append(idx)
+                for t in toks:
+                    stem_to_indices.setdefault(_simple_stem(t), []).append(idx)
+            for tag in entry.tags:
+                doc_tokens.extend(_tokenize(tag))
+            corpus.append(doc_tokens or [entry.sign_id.lower()])
+
+            rich_text = " ".join([entry.gloss, *entry.aliases, *entry.tags])
+            ngram_rows.append(char_ngram_embedding(rich_text))
+
+        bm25 = BM25Okapi(corpus) if corpus else None
+        ngram_matrix = (
+            np.vstack(ngram_rows) if ngram_rows else np.zeros((0, _HASH_DIM), dtype=np.float32)
+        )
+
+        norm_ext: np.ndarray | None = None
+        if external_embeddings is not None:
+            if external_embeddings.shape[0] != len(entries):
+                raise ValueError("external_embeddings row count must match manifest signs length")
+            norms = np.linalg.norm(external_embeddings, axis=1, keepdims=True)
+            norm_ext = np.divide(
+                external_embeddings.astype(np.float32),
+                np.maximum(norms, 1e-8),
+            )
+
+        self._indices[manifest.pack_id] = _IndexedPack(
+            entries=entries,
+            bm25=bm25,
+            alias_to_indices=alias_to_indices,
+            stem_to_indices=stem_to_indices,
+            ngram_matrix=ngram_matrix,
+            external_embeddings=norm_ext,
+        )
+
+    def retrieve(
+        self,
+        pack_id: str,
+        query_text: str,
+        *,
+        top_k: int = 40,
+        query_embedding: np.ndarray | None = None,
+    ) -> list[LexiconEntry]:
+        """Return up to top_k relevant LexiconEntry candidates using Hybrid BM25 + Dense RRF."""
+        indexed = self._indices.get(pack_id)
+        if indexed is None or not indexed.entries:
+            return []
+
+        n = len(indexed.entries)
+        if n <= top_k:
+            return list(indexed.entries)
+
+        tokens = _tokenize(query_text)
+        if not tokens:
+            return indexed.entries[:top_k]
+
+        # 1. Sparse BM25 + exact/bigram/stem alias boosts
+        sparse_scores = np.zeros(n, dtype=np.float64)
+        if indexed.bm25 is not None:
+            sparse_scores += np.asarray(indexed.bm25.get_scores(tokens), dtype=np.float64)
+
+        for i, tok in enumerate(tokens):
+            for idx in indexed.alias_to_indices.get(tok, ()):
+                sparse_scores[idx] += 6.0
+            for idx in indexed.stem_to_indices.get(_simple_stem(tok), ()):
+                sparse_scores[idx] += 2.5
+            if i + 1 < len(tokens):
+                bigram = f"{tok} {tokens[i + 1]}"
+                for idx in indexed.alias_to_indices.get(bigram, ()):
+                    sparse_scores[idx] += 9.0
+
+        # 2. Dense vector similarity (external bge-m3/API if supplied, else char 3-gram cosine)
+        if query_embedding is not None and indexed.external_embeddings is not None:
+            q_norm = float(np.linalg.norm(query_embedding))
+            q_vec = query_embedding.astype(np.float32) / max(q_norm, 1e-8)
+            dense_scores = indexed.external_embeddings @ q_vec
+        else:
+            q_vec = char_ngram_embedding(query_text)
+            dense_scores = indexed.ngram_matrix @ q_vec
+
+        # 3. Reciprocal Rank Fusion (RRF) combining sparse and dense rankings
+        sparse_order = np.argsort(-sparse_scores, kind="stable")
+        dense_order = np.argsort(-dense_scores, kind="stable")
+
+        rrf_scores = np.zeros(n, dtype=np.float64)
+        for rank, idx in enumerate(sparse_order):
+            weight = 1.6 if sparse_scores[idx] > 0.0 else 0.4
+            rrf_scores[idx] += weight / (_RRF_K + rank + 1)
+        for rank, idx in enumerate(dense_order):
+            weight = 1.0 if dense_scores[idx] > 0.05 else 0.2
+            rrf_scores[idx] += weight / (_RRF_K + rank + 1)
+
+        # Guarantee exact alias hits remain strongly prioritized
+        for idx in range(n):
+            if sparse_scores[idx] >= 6.0:
+                rrf_scores[idx] += 0.15
+
+        ranked_indices = sorted(
+            range(n),
+            key=lambda i: (-rrf_scores[i], indexed.entries[i].sign_id),
+        )
+        return [indexed.entries[i] for i in ranked_indices[:top_k]]
+
+    def lookup_exact_word(self, pack_id: str, phrase: str) -> LexiconEntry | None:
+        """Direct alias/stem lookup used by the deterministic fallback translator."""
+        indexed = self._indices.get(pack_id)
+        if indexed is None:
+            return None
+        norm = " ".join(_tokenize(phrase))
+        if not norm:
+            return None
+        exact = indexed.alias_to_indices.get(norm)
+        if exact:
+            return indexed.entries[exact[0]]
+        if " " not in norm:
+            stemmed = indexed.stem_to_indices.get(_simple_stem(norm))
+            if stemmed:
+                return indexed.entries[stemmed[0]]
+        return None

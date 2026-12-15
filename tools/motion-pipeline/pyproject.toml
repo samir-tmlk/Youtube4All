@@ -1,0 +1,46 @@
+[project]
+name = "youtube4all-motion-pipeline"
+version = "0.2.0"
+description = "Offline pose-to-VRM animation pipeline, biomechanical QC, and language pack builder for Youtube4All"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7,<3.0",
+    "youtube4all-sign-dsl",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9.0",
+    "ruff>=0.9,<1.0",
+    "jsonschema>=4.23,<5.0",
+]
+mediapipe = [
+    "mediapipe>=0.10.18",
+    "opencv-python-headless>=4.10",
+]
+popsign = [
+    "pyarrow>=17.0",
+]
+
+[project.scripts]
+youtube4all-extract = "motion_pipeline.extract_pose:main"
+youtube4all-build-pack = "motion_pipeline.build_pack:main"
+youtube4all-record = "motion_pipeline.record_webcam:main"
+youtube4all-import-popsign = "motion_pipeline.importers.popsign_parquet:main"
+
+[tool.uv.sources]
+youtube4all-sign-dsl = { path = "../../packages/sign-dsl/python", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/motion_pipeline"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
