@@ -1,0 +1,519 @@
+{
+  "version": "1.0",
+  "pack_id": "asl-starter",
+  "language": "ASL",
+  "display_name": "ASL Starter Pack (Original Open-Licensed Demo)",
+  "license": "CC-BY-4.0",
+  "has_fingerspelling": true,
+  "signs": [
+    {
+      "sign_id": "HELLO",
+      "gloss": "HELLO",
+      "aliases": [
+        "hi",
+        "hey",
+        "greetings",
+        "hello"
+      ],
+      "tags": [
+        "greeting",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/HELLO.signclip.json"
+    },
+    {
+      "sign_id": "THANK_YOU",
+      "gloss": "THANK YOU",
+      "aliases": [
+        "thanks",
+        "thank you",
+        "grateful",
+        "appreciate"
+      ],
+      "tags": [
+        "social",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/THANK_YOU.signclip.json"
+    },
+    {
+      "sign_id": "PLEASE",
+      "gloss": "PLEASE",
+      "aliases": [
+        "please",
+        "kindly"
+      ],
+      "tags": [
+        "social",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/PLEASE.signclip.json"
+    },
+    {
+      "sign_id": "SORRY",
+      "gloss": "SORRY",
+      "aliases": [
+        "sorry",
+        "apologize",
+        "excuse"
+      ],
+      "tags": [
+        "social",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/SORRY.signclip.json"
+    },
+    {
+      "sign_id": "WELCOME",
+      "gloss": "WELCOME",
+      "aliases": [
+        "welcome",
+        "invite"
+      ],
+      "tags": [
+        "greeting",
+        "core"
+      ],
+      "duration_ms": 850,
+      "clip_path": "clips/WELCOME.signclip.json"
+    },
+    {
+      "sign_id": "GOODBYE",
+      "gloss": "GOODBYE",
+      "aliases": [
+        "bye",
+        "goodbye",
+        "farewell",
+        "see you"
+      ],
+      "tags": [
+        "greeting",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/GOODBYE.signclip.json"
+    },
+    {
+      "sign_id": "I",
+      "gloss": "I",
+      "aliases": [
+        "i",
+        "me",
+        "my",
+        "myself"
+      ],
+      "tags": [
+        "pronoun",
+        "core"
+      ],
+      "duration_ms": 450,
+      "clip_path": "clips/I.signclip.json"
+    },
+    {
+      "sign_id": "YOU",
+      "gloss": "YOU",
+      "aliases": [
+        "you",
+        "your",
+        "yourself"
+      ],
+      "tags": [
+        "pronoun",
+        "core"
+      ],
+      "duration_ms": 450,
+      "clip_path": "clips/YOU.signclip.json"
+    },
+    {
+      "sign_id": "WE",
+      "gloss": "WE",
+      "aliases": [
+        "we",
+        "us",
+        "our",
+        "ourselves"
+      ],
+      "tags": [
+        "pronoun",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/WE.signclip.json"
+    },
+    {
+      "sign_id": "THEY",
+      "gloss": "THEY",
+      "aliases": [
+        "they",
+        "them",
+        "their",
+        "those"
+      ],
+      "tags": [
+        "pronoun",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/THEY.signclip.json"
+    },
+    {
+      "sign_id": "WANT",
+      "gloss": "WANT",
+      "aliases": [
+        "want",
+        "desire",
+        "wish",
+        "would like"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/WANT.signclip.json"
+    },
+    {
+      "sign_id": "NEED",
+      "gloss": "NEED",
+      "aliases": [
+        "need",
+        "must",
+        "require",
+        "necessary"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/NEED.signclip.json"
+    },
+    {
+      "sign_id": "LIKE",
+      "gloss": "LIKE",
+      "aliases": [
+        "like",
+        "enjoy",
+        "prefer"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/LIKE.signclip.json"
+    },
+    {
+      "sign_id": "LOVE",
+      "gloss": "LOVE",
+      "aliases": [
+        "love",
+        "adore"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/LOVE.signclip.json"
+    },
+    {
+      "sign_id": "KNOW",
+      "gloss": "KNOW",
+      "aliases": [
+        "know",
+        "aware",
+        "familiar"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/KNOW.signclip.json"
+    },
+    {
+      "sign_id": "UNDERSTAND",
+      "gloss": "UNDERSTAND",
+      "aliases": [
+        "understand",
+        "comprehend",
+        "get it",
+        "got it"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/UNDERSTAND.signclip.json"
+    },
+    {
+      "sign_id": "LEARN",
+      "gloss": "LEARN",
+      "aliases": [
+        "learn",
+        "study",
+        "education"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/LEARN.signclip.json"
+    },
+    {
+      "sign_id": "BUILD",
+      "gloss": "BUILD",
+      "aliases": [
+        "build",
+        "create",
+        "construct",
+        "develop"
+      ],
+      "tags": [
+        "verb",
+        "tech",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/BUILD.signclip.json"
+    },
+    {
+      "sign_id": "WATCH",
+      "gloss": "WATCH",
+      "aliases": [
+        "watch",
+        "look",
+        "view",
+        "observe"
+      ],
+      "tags": [
+        "verb",
+        "media",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/WATCH.signclip.json"
+    },
+    {
+      "sign_id": "SEE",
+      "gloss": "SEE",
+      "aliases": [
+        "see",
+        "saw",
+        "notice",
+        "visual"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/SEE.signclip.json"
+    },
+    {
+      "sign_id": "HELP",
+      "gloss": "HELP",
+      "aliases": [
+        "help",
+        "assist",
+        "support",
+        "aid"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/HELP.signclip.json"
+    },
+    {
+      "sign_id": "GO",
+      "gloss": "GO",
+      "aliases": [
+        "go",
+        "move",
+        "leave",
+        "proceed"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/GO.signclip.json"
+    },
+    {
+      "sign_id": "MAKE",
+      "gloss": "MAKE",
+      "aliases": [
+        "make",
+        "produce",
+        "craft"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/MAKE.signclip.json"
+    },
+    {
+      "sign_id": "YES",
+      "gloss": "YES",
+      "aliases": [
+        "yes",
+        "yeah",
+        "yep",
+        "correct",
+        "right",
+        "agree"
+      ],
+      "tags": [
+        "response",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/YES.signclip.json"
+    },
+    {
+      "sign_id": "NO",
+      "gloss": "NO",
+      "aliases": [
+        "no",
+        "not",
+        "never",
+        "nope",
+        "don't",
+        "cannot"
+      ],
+      "tags": [
+        "response",
+        "negation",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/NO.signclip.json"
+    },
+    {
+      "sign_id": "GOOD",
+      "gloss": "GOOD",
+      "aliases": [
+        "good",
+        "great",
+        "nice",
+        "awesome",
+        "well",
+        "fine"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/GOOD.signclip.json"
+    },
+    {
+      "sign_id": "BAD",
+      "gloss": "BAD",
+      "aliases": [
+        "bad",
+        "poor",
+        "wrong",
+        "terrible",
+        "broken"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/BAD.signclip.json"
+    },
+    {
+      "sign_id": "WHAT",
+      "gloss": "WHAT",
+      "aliases": [
+        "what",
+        "which"
+      ],
+      "tags": [
+        "question",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/WHAT.signclip.json"
+    },
+    {
+      "sign_id": "WHY",
+      "gloss": "WHY",
+      "aliases": [
+        "why",
+        "reason"
+      ],
+      "tags": [
+        "question",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/WHY.signclip.json"
+    },
+    {
+      "sign_id": "HOW",
+      "gloss": "HOW",
+      "aliases": [
+        "how",
+        "method",
+        "way"
+      ],
+      "tags": [
+        "question",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/HOW.signclip.json"
+    },
+    {
+      "sign_id": "TODAY",
+      "gloss": "TODAY",
+      "aliases": [
+        "today",
+        "now",
+        "currently",
+        "present"
+      ],
+      "tags": [
+        "time",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/TODAY.signclip.json"
+    },
+    {
+      "sign_id": "VIDEO",
+      "gloss": "VIDEO",
+      "aliases": [
+        "video",
+        "youtube",
+        "channel",
+        "episode",
+        "clip",
+        "film",
+        "movie"
+      ],
+      "tags": [
+        "media",
+        "youtube",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/VIDEO.signclip.json"
+    }
+  ]
+}

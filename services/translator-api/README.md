@@ -2,7 +2,23 @@
 
 **Owner:** Track B (Antigravity) — Worktree `.worktrees/backend`
 
-Responsibilities:
-- Implements `docs/API_CONTRACT.md` (`/health`, `/v1/packs`, `/v1/packs/{id}/manifest`, `/v1/packs/{id}/clips/{sign_id}`, `/v1/translate/stream` SSE)
-- Unified OpenAI-compatible LLM client with single `LLM_MODE=local|online` switch + per-request BYOK header override
-- Clause segmentation, hybrid lexical retrieval (BM25 + FAISS/embeddings), strict Pydantic v2 `SignScore` validation, and cue timestamp alignment
+Implements [docs/API_CONTRACT.md](../../docs/API_CONTRACT.md) v1.0.
+
+## Quickstart (macOS / Linux)
+
+```bash
+cd services/translator-api
+uv sync --dev
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8787 --reload
+```
+
+Toggle inference backend via a single variable in root `.env`:
+- `LLM_MODE=local` (Ollama / MLX on macOS, or SSH-tunneled SSPCloud T4 vLLM)
+- `LLM_MODE=online` (OpenAI, Gemini OpenAI-compat, Groq, OpenRouter)
+
+## Verification
+
+```bash
+uv run pytest -v
+uv run ruff check .
+```

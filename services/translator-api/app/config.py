@@ -1,0 +1,118 @@
+"""Configuration for Youtube4All Translator API with single LLM_MODE=local|online switch."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sign_dsl import LlmMode
+
+
+@dataclass(frozen=True)
+class ResolvedLlmConfig:
+    """Effective runtime LLM endpoint after resolving LLM_MODE and optional BYOK headers."""
+
+    mode: LlmMode
+    base_url: str
+    model: str
+    api_key: str
+
+
+class Settings(BaseSettings):
+    """Service configuration loaded from environment variables or root .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=("../../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Single toggle between local and online LLM inference
+    llm_mode: LlmMode = Field(default="local", alias="LLM_MODE")
+
+    # Local mode (Ollama / MLX on macOS, or SSH-tunneled vLLM on SSPCloud T4)
+    local_llm_base_url: str = Field(
+        default="http://localhost:11434/v1",
+        alias="LOCAL_LLM_BASE_URL",
+    )
+    local_llm_model: str = Field(default="qwen3:8b", alias="LOCAL_LLM_MODEL")
+    local_llm_api_key: str = Field(default="local-not-required", alias="LOCAL_LLM_API_KEY")
+
+    # Online mode (OpenAI, Gemini OpenAI-compat, Groq, OpenRouter, etc.)
+    online_llm_base_url: str = Field(
+        default="https://api.openai.com/v1",
+        alias="ONLINE_LLM_BASE_URL",
+    )
+    online_llm_model: str = Field(default="gpt-4.1-mini", alias="ONLINE_LLM_MODEL")
+    online_llm_api_key: str = Field(default="", alias="ONLINE_LLM_API_KEY")
+
+    # Allow per-request BYOK header overrides from the Chrome extension
+    allow_client_byok_override: bool = Field(
+        default=True,
+        alias="ALLOW_CLIENT_BYOK_OVERRIDE",
+    )
+
+    # Fallback to deterministic rule-based translation if upstream LLM is unreachable
+    enable_heuristic_fallback: bool = Field(
+        default=True,
+        alias="ENABLE_HEURISTIC_FALLBACK",
+    )
+
+    llm_timeout_seconds: float = Field(default=25.0, alias="LLM_TIMEOUT_SECONDS")
+
+    # Language packs & API server
+    default_pack_id: str = Field(default="asl-starter", alias="DEFAULT_PACK_ID")
+    packs_root: str = Field(default="../../packs", alias="PACKS_ROOT")
+    api_host: str = Field(default="127.0.0.1", alias="API_HOST")
+    api_port: int = Field(default=8787, alias="API_PORT")
+    cors_origins: str = Field(
+        default="http://localhost:*,chrome-extension://*,https://www.youtube.com",
+        alias="CORS_ORIGINS",
+    )
+    log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+
+    def resolve_packs_root(self) -> Path:
+        raw = Path(self.packs_root)
+        if raw.is_absolute():
+            return raw
+        service_dir = Path(__file__).resolve().parents[1]
+        return (service_dir / raw).resolve()
+
+    def resolve_llm_config(
+        self,
+        *,
+        header_mode: str | None = None,
+        header_base_url: str | None = None,
+        header_model: str | None = None,
+        header_api_key: str | None = None,
+    ) -> ResolvedLlmConfig:
+        """Resolve effective LLM settings, applying BYOK headers only if allowed."""
+        mode: LlmMode = self.llm_mode
+        if self.allow_client_byok_override and header_mode in ("local", "online"):
+            mode = header_mode  # type: ignore[assignment]
+
+        if mode == "local":
+            base_url = self.local_llm_base_url
+            model = self.local_llm_model
+            api_key = self.local_llm_api_key or "local-not-required"
+        else:
+            base_url = self.online_llm_base_url
+            model = self.online_llm_model
+            api_key = self.online_llm_api_key
+
+        if self.allow_client_byok_override:
+            if header_base_url:
+                base_url = header_base_url.strip()
+            if header_model:
+                model = header_model.strip()
+            if header_api_key:
+                api_key = header_api_key.strip()
+
+        return ResolvedLlmConfig(
+            mode=mode,
+            base_url=base_url,
+            model=model,
+            api_key=api_key,
+        )

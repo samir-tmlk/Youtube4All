@@ -1,0 +1,204 @@
+"""Deterministic timing aligner and schema-safety sanitizer for SignScore outputs.
+
+Enforces docs/API_CONTRACT.md invariants:
+1. Every token with kind == 'sign' MUST reference a sign_id present in the active PackManifest.
+   Unknown sign_ids are automatically converted into 'fingerspell' tokens.
+2. Every token satisfies cue_start_ms <= start_ms < end_ms <= effective_end_ms
+   (where effective_end_ms <= cue_end_ms + 400ms and never overlaps next_cue_start_ms).
+3. Tokens across all clauses in a cue are strictly ordered and non-overlapping.
+"""
+
+from __future__ import annotations
+
+import re
+
+from sign_dsl import (
+    CaptionCue,
+    LexiconEntry,
+    NonManualMarkers,
+    SignClause,
+    SignLanguageCode,
+    SignScore,
+    SignToken,
+)
+
+from app.providers.llm_client import LlmScoreDraft, LlmTokenDraft
+
+_ALNUM_RE = re.compile(r"[^A-Z0-9]+")
+_MIN_TOKEN_MS = 120
+_DEFAULT_GAP_MS = 40
+_DEFAULT_PAUSE_MS = 220
+_MS_PER_FINGERSPELL_CHAR = 155
+_MAX_OVERRUN_MS = 400
+
+
+def sanitize_fingerspell_text(raw: str) -> str:
+    """Normalize fingerspell text to uppercase alphanumeric characters (1..48 chars)."""
+    cleaned = _ALNUM_RE.sub("", raw.upper())
+    return cleaned[:48]
+
+
+def _normalize_draft_token(
+    tok: LlmTokenDraft,
+    entries_by_id: dict[str, LexiconEntry],
+) -> tuple[LlmTokenDraft, int] | None:
+    """Sanitize a single draft token and estimate its natural duration in ms."""
+    if tok.kind == "sign":
+        norm_id = (tok.sign_id or "").strip().upper().replace("-", "_").replace(" ", "_")
+        if norm_id in entries_by_id:
+            entry = entries_by_id[norm_id]
+            clean_tok = LlmTokenDraft(
+                kind="sign",
+                sign_id=entry.sign_id,
+                text=None,
+                locus=tok.locus,
+                dominant_hand=tok.dominant_hand,
+            )
+            return clean_tok, entry.duration_ms
+        # Demote unknown/hallucinated sign_id to fingerspelling
+        fallback_text = sanitize_fingerspell_text(tok.text or norm_id.replace("_", ""))
+        if not fallback_text:
+            return None
+        clean_tok = LlmTokenDraft(
+            kind="fingerspell",
+            sign_id=None,
+            text=fallback_text,
+            locus=tok.locus,
+            dominant_hand=tok.dominant_hand,
+        )
+        return clean_tok, max(300, len(fallback_text) * _MS_PER_FINGERSPELL_CHAR)
+
+    if tok.kind == "fingerspell":
+        cleaned = sanitize_fingerspell_text(tok.text or tok.sign_id or "")
+        if not cleaned:
+            return None
+        clean_tok = LlmTokenDraft(
+            kind="fingerspell",
+            sign_id=None,
+            text=cleaned,
+            locus=tok.locus,
+            dominant_hand=tok.dominant_hand,
+        )
+        return clean_tok, max(300, len(cleaned) * _MS_PER_FINGERSPELL_CHAR)
+
+    # kind == "pause"
+    return (
+        LlmTokenDraft(
+            kind="pause",
+            sign_id=None,
+            text=None,
+            locus=tok.locus,
+            dominant_hand=tok.dominant_hand,
+        ),
+        _DEFAULT_PAUSE_MS,
+    )
+
+
+def align_draft_to_cue(
+    *,
+    draft: LlmScoreDraft,
+    cue: CaptionCue,
+    target_language: SignLanguageCode,
+    entries_by_id: dict[str, LexiconEntry],
+    next_cue_start_ms: int | None = None,
+) -> SignScore:
+    """Convert an untimed LlmScoreDraft into a contract-valid, time-aligned SignScore."""
+    cue_start = cue.start_ms
+    cue_end = max(cue.end_ms, cue_start + _MIN_TOKEN_MS)
+
+    # Allow slight natural overflow up to +400ms only if it doesn't overlap the next cue
+    max_end = cue_end + _MAX_OVERRUN_MS
+    if next_cue_start_ms is not None:
+        max_end = min(max_end, max(cue_end, next_cue_start_ms))
+
+    # 1. Sanitize tokens across clauses
+    sanitized_clauses: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]] = []
+    for clause in draft.clauses:
+        clean_tokens: list[tuple[LlmTokenDraft, int]] = []
+        for raw_tok in clause.tokens:
+            norm = _normalize_draft_token(raw_tok, entries_by_id)
+            if norm is not None:
+                clean_tokens.append(norm)
+        if clean_tokens:
+            sanitized_clauses.append((clause.non_manual, clean_tokens))
+
+    # Ensure at least one valid clause/token even for punctuation-only cues
+    if not sanitized_clauses:
+        fallback_word = sanitize_fingerspell_text(cue.text)
+        if fallback_word:
+            fallback_tok = (
+                LlmTokenDraft(kind="fingerspell", text=fallback_word[:16], locus="center"),
+                max(300, len(fallback_word[:16]) * _MS_PER_FINGERSPELL_CHAR),
+            )
+        else:
+            fallback_tok = (
+                LlmTokenDraft(kind="pause", locus="center"),
+                cue_end - cue_start,
+            )
+        sanitized_clauses.append((NonManualMarkers(), [fallback_tok]))
+
+    # 2. Compute total natural duration and allocate window
+    flat_durations = [dur for _, toks in sanitized_clauses for _, dur in toks]
+    token_count = len(flat_durations)
+    total_natural_ms = sum(flat_durations)
+
+    cue_window_ms = cue_end - cue_start
+    # Use cue_end normally; extend up to max_end only when natural speech is tight
+    if total_natural_ms > cue_window_ms and max_end > cue_end:
+        available_end = min(max_end, cue_start + total_natural_ms)
+    else:
+        available_end = cue_end
+
+    available_ms = max(1, available_end - cue_start)
+    gap_ms = _DEFAULT_GAP_MS if available_ms >= token_count * (_MIN_TOKEN_MS + _DEFAULT_GAP_MS) else 0
+    total_gaps_ms = gap_ms * max(0, token_count - 1)
+    usable_ms = max(token_count, available_ms - total_gaps_ms)
+
+    # 3. Assign non-overlapping proportional intervals + realistic speed_scale
+    scale = usable_ms / max(1, total_natural_ms)
+    cursor_ms = cue_start
+    built_clauses: list[SignClause] = []
+    remaining_tokens = token_count
+
+    for non_manual, clause_toks in sanitized_clauses:
+        timed_tokens: list[SignToken] = []
+        for draft_tok, natural_dur in clause_toks:
+            remaining_tokens -= 1
+            if remaining_tokens == 0:
+                end_ms = max(cursor_ms + 1, available_end)
+            else:
+                alloc = max(1, round(natural_dur * scale))
+                # Guarantee at least 1ms for every remaining token + gaps
+                latest_allowed_end = available_end - remaining_tokens * (1 + gap_ms)
+                end_ms = min(latest_allowed_end, cursor_ms + alloc)
+                end_ms = max(cursor_ms + 1, end_ms)
+
+            actual_dur = end_ms - cursor_ms
+            speed_scale = round(min(2.0, max(0.5, natural_dur / max(1, actual_dur))), 2)
+
+            timed_tokens.append(
+                SignToken(
+                    kind=draft_tok.kind,
+                    sign_id=draft_tok.sign_id if draft_tok.kind == "sign" else None,
+                    text=draft_tok.text if draft_tok.kind == "fingerspell" else None,
+                    start_ms=cursor_ms,
+                    end_ms=end_ms,
+                    locus=draft_tok.locus,
+                    dominant_hand=draft_tok.dominant_hand,
+                    speed_scale=speed_scale,
+                )
+            )
+            cursor_ms = min(available_end, end_ms + gap_ms)
+
+        built_clauses.append(SignClause(non_manual=non_manual, tokens=timed_tokens))
+
+    effective_cue_end = max(cue_end, built_clauses[-1].tokens[-1].end_ms)
+    return SignScore(
+        version="1.0",
+        language=target_language,
+        cue_id=cue.cue_id,
+        cue_start_ms=cue_start,
+        cue_end_ms=effective_cue_end,
+        source_text=cue.text,
+        clauses=built_clauses,
+    )

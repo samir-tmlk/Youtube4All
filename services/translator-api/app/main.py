@@ -1,0 +1,227 @@
+"""FastAPI entrypoint for the Youtube4All Translator API (docs/API_CONTRACT.md v1.0)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from sign_dsl import (
+    HealthResponse,
+    PackManifest,
+    PacksListResponse,
+    SseDonePayload,
+    SseErrorPayload,
+    TranslateStreamRequest,
+)
+
+from app import __version__
+from app.config import Settings
+from app.packs.registry import PackRegistry
+from app.pipeline.retriever import LexicalRetriever
+from app.pipeline.translator import TranslationPipeline
+from app.providers.llm_client import LlmProviderError, OpenAICompatLlmClient
+
+logger = logging.getLogger(__name__)
+
+
+def _format_sse(event: str, payload_json: str) -> str:
+    return f"event: {event}\ndata: {payload_json}\n\n"
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    llm_client: OpenAICompatLlmClient | None = None,
+) -> FastAPI:
+    """Create and wire a configured FastAPI application instance."""
+    cfg = settings or Settings()
+    logging.basicConfig(level=getattr(logging, cfg.log_level.upper(), logging.INFO))
+
+    registry = PackRegistry(cfg.resolve_packs_root())
+    retriever = LexicalRetriever()
+    client = llm_client or OpenAICompatLlmClient(timeout_seconds=cfg.llm_timeout_seconds)
+    pipeline = TranslationPipeline(settings=cfg, retriever=retriever, llm_client=client)
+
+    def _reload_packs() -> None:
+        registry.load_all()
+        for pack_id in registry.list_pack_ids():
+            pack = registry.get_pack(pack_id)
+            if pack is not None:
+                retriever.index_manifest(pack.manifest)
+
+    _reload_packs()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if not registry.list_pack_ids():
+            _reload_packs()
+        yield
+
+    app = FastAPI(
+        title="Youtube4All Translator API",
+        version=__version__,
+        description="Neuro-symbolic Sign Language translation API streaming SignScore DSL over SSE.",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"^(chrome-extension://.*|https://www\.youtube\.com|http://(localhost|127\.0\.0\.1)(:\d+)?)$",
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=[
+            "Content-Type",
+            "Accept",
+            "If-None-Match",
+            "X-LLM-Mode",
+            "X-LLM-Base-Url",
+            "X-LLM-Model",
+            "X-LLM-Api-Key",
+        ],
+        expose_headers=["ETag"],
+    )
+
+    # Expose internals on app.state for testing and diagnostics
+    app.state.settings = cfg
+    app.state.registry = registry
+    app.state.retriever = retriever
+    app.state.pipeline = pipeline
+
+    @app.get("/health", response_model=HealthResponse)
+    async def health() -> HealthResponse:
+        resolved = cfg.resolve_llm_config()
+        return HealthResponse(
+            status="ok",
+            version=__version__,
+            llm_mode=resolved.mode,
+            active_model=resolved.model,
+            default_pack_id=cfg.default_pack_id,
+            available_packs=registry.list_pack_ids(),
+        )
+
+    @app.get("/v1/packs", response_model=PacksListResponse)
+    async def list_packs() -> PacksListResponse:
+        return PacksListResponse(packs=registry.list_summaries())
+
+    @app.get("/v1/packs/{pack_id}/manifest", response_model=PackManifest)
+    async def get_pack_manifest(pack_id: str) -> PackManifest:
+        pack = registry.get_pack(pack_id)
+        if pack is None:
+            raise HTTPException(status_code=404, detail=f"Pack '{pack_id}' not found")
+        return pack.manifest
+
+    @app.get("/v1/packs/{pack_id}/clips/{sign_id}")
+    async def get_sign_clip(
+        pack_id: str,
+        sign_id: str,
+        if_none_match: str | None = Header(default=None, alias="If-None-Match"),
+    ) -> Response:
+        loaded_clip = registry.get_clip(pack_id, sign_id)
+        if loaded_clip is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Clip '{sign_id}' not found in pack '{pack_id}'",
+            )
+
+        headers = {
+            "ETag": loaded_clip.etag,
+            "Cache-Control": "public, max-age=86400",
+        }
+        if if_none_match and if_none_match.strip() == loaded_clip.etag:
+            return Response(status_code=304, headers=headers)
+
+        return Response(
+            content=loaded_clip.raw_json,
+            media_type="application/json",
+            headers=headers,
+        )
+
+    @app.post("/v1/translate/stream")
+    async def translate_stream(
+        request: TranslateStreamRequest,
+        x_llm_mode: str | None = Header(default=None, alias="X-LLM-Mode"),
+        x_llm_base_url: str | None = Header(default=None, alias="X-LLM-Base-Url"),
+        x_llm_model: str | None = Header(default=None, alias="X-LLM-Model"),
+        x_llm_api_key: str | None = Header(default=None, alias="X-LLM-Api-Key"),
+    ) -> StreamingResponse:
+        pack = registry.get_pack(request.pack_id)
+        if pack is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Language pack '{request.pack_id}' not found",
+            )
+
+        llm_config = cfg.resolve_llm_config(
+            header_mode=x_llm_mode,
+            header_base_url=x_llm_base_url,
+            header_model=x_llm_model,
+            header_api_key=x_llm_api_key,
+        )
+
+        # Sort cues chronologically so lookahead next_cue_start_ms bounds are accurate
+        ordered_cues = sorted(request.cues, key=lambda c: (c.start_ms, c.end_ms))
+
+        async def event_generator() -> AsyncIterator[str]:
+            started = time.perf_counter()
+            translated_count = 0
+            error_count = 0
+
+            for idx, cue in enumerate(ordered_cues):
+                next_start = ordered_cues[idx + 1].start_ms if idx + 1 < len(ordered_cues) else None
+                try:
+                    score = await pipeline.translate_cue(
+                        cue=cue,
+                        pack=pack,
+                        source_language=request.source_language,
+                        target_language=request.target_language,
+                        llm_config=llm_config,
+                        next_cue_start_ms=next_start,
+                    )
+                    translated_count += 1
+                    yield _format_sse("score", score.model_dump_json(exclude_none=True))
+                except LlmProviderError as exc:
+                    error_count += 1
+                    err_payload = SseErrorPayload(
+                        cue_id=cue.cue_id,
+                        code=exc.code,
+                        message=exc.message,
+                    )
+                    yield _format_sse("error", err_payload.model_dump_json())
+                except Exception as exc:
+                    logger.exception("Unexpected error translating cue '%s'", cue.cue_id)
+                    error_count += 1
+                    err_payload = SseErrorPayload(
+                        cue_id=cue.cue_id,
+                        code="INTERNAL_ERROR",
+                        message=str(exc),
+                    )
+                    yield _format_sse("error", err_payload.model_dump_json())
+
+            elapsed_ms = int((time.perf_counter() - started) * 1000)
+            done = SseDonePayload(
+                translated_count=translated_count,
+                error_count=error_count,
+                elapsed_ms=elapsed_ms,
+            )
+            yield _format_sse("done", json.dumps(done.model_dump(mode="json")))
+
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    return app
+
+
+app = create_app()
