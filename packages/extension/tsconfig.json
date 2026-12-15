@@ -1,0 +1,17 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "types": ["vitest/globals"],
+    "paths": {
+      "@sign-dsl/*": ["../sign-dsl/*"],
+      "@avatars/*": ["../../packs/asl-starter/avatars/*"],
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src", "tests", ".wxt/wxt.d.ts", "wxt.config.ts", "vitest.config.ts"]
+}

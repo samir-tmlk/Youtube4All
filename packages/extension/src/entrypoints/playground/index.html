@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Youtube4All playground</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Youtube4All playground</h1>
+      <p>Backend-free end-to-end harness: captions → (mock or live) translator → MotionScheduler → VRM engine, on a simulated video clock.</p>
+    </header>
+
+    <main>
+      <section class="player-col">
+        <div id="player" class="player" aria-label="Simulated video player">
+          <div class="caption" id="caption" aria-live="polite"></div>
+        </div>
+        <div class="transport">
+          <button type="button" id="play" aria-label="Play">▶</button>
+          <input type="range" id="seek" min="0" max="60000" step="10" value="0" aria-label="Seek" />
+          <span id="time" class="mono">0.00 s</span>
+          <select id="rate" aria-label="Playback rate">
+            <option value="0.5">0.5×</option>
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="side-col">
+        <label>
+          Captions — one cue per line, optional <code>start-end</code> seconds prefix
+          <textarea id="cues" rows="7" spellcheck="false"></textarea>
+        </label>
+        <div class="row">
+          <button type="button" id="golden">Golden fixture</button>
+          <button type="button" id="translate" class="primary">Translate &amp; play</button>
+        </div>
+        <div class="row">
+          <label class="inline">
+            Source
+            <select id="mode">
+              <option value="mock">Mock</option>
+              <option value="live">Live backend</option>
+            </select>
+          </label>
+          <label class="inline">
+            Skin
+            <select id="skin"></select>
+          </label>
+          <label class="inline">
+            Interp.
+            <select id="interp">
+              <option value="hermite">Hermite</option>
+              <option value="slerp">SLERP</option>
+            </select>
+          </label>
+        </div>
+        <output id="status" class="mono"></output>
+        <h2>Gloss timeline</h2>
+        <ol id="timeline" class="timeline mono"></ol>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
