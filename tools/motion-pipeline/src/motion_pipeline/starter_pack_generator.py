@@ -36,10 +36,17 @@ def _deg(x: float, y: float, z: float) -> tuple[float, float, float]:
 def _bone_track(
     keyframes: list[tuple[int, tuple[float, float, float]]],
 ) -> list[QuaternionKeyframe]:
-    return [
-        QuaternionKeyframe(t_ms=t, q=euler_xyz_to_quat(rx, ry, rz))
-        for t, (rx, ry, rz) in keyframes
-    ]
+    """Emit VRM 1.0 normalized bone quaternions (+Z forward, +X character left, +Y up).
+
+    Specs are authored in intuitive viewer-facing Euler coordinates and mapped into
+    VRM 1.0 normalized humanoid space via the 180-deg Y-axis basis change
+    (x, y, z, w) -> (-x, y, -z, w).
+    """
+    out: list[QuaternionKeyframe] = []
+    for t, (rx, ry, rz) in keyframes:
+        qx, qy, qz, qw = euler_xyz_to_quat(rx, ry, rz)
+        out.append(QuaternionKeyframe(t_ms=t, q=(-qx, qy, -qz, qw)))
+    return out
 
 
 def _finger_curl_tracks(

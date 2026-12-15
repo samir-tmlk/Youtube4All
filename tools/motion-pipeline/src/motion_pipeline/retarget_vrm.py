@@ -172,8 +172,9 @@ def _solve_hand_fingers(
         return {}
 
     wrist = hand_points[0]
-    curl_axis: Vec3 = (0.0, 0.0, -1.0) if side == "right" else (0.0, 0.0, 1.0)
-    thumb_axis: Vec3 = (0.0, -1.0, 0.0) if side == "right" else (0.0, 1.0, 0.0)
+    # VRM 1.0 T-pose: right fingers point -X, palm faces -Y -> flexion is +Z (left is -Z)
+    curl_axis: Vec3 = (0.0, 0.0, 1.0) if side == "right" else (0.0, 0.0, -1.0)
+    thumb_axis: Vec3 = (0.0, 1.0, 0.0) if side == "right" else (0.0, -1.0, 0.0)
 
     out: dict[str, Quat] = {}
     for finger, (i0, i1, i2, i3) in HAND_FINGER_CHAINS.items():
