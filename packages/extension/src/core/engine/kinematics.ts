@@ -132,11 +132,19 @@ export function swingArmForward(
   const palm = palmPosition(side, rotations);
   const reach = vSub(palm, shoulderJoint.position);
   let axis = vCross(reach, [0, 0, 1]);
-  if (vLength(axis) < 1e-6) {
-    // Reach already points straight forward/backward: swing about the X axis.
+  const sinLen = vLength(axis);
+  // Never swing past straight-forward: cap the swing at the angle between the
+  // reach and +Z. Near that direction the axis degenerates and flips, and the
+  // cap fades the swing to zero there, which keeps the motion continuous.
+  const toForward = Math.atan2(sinLen, reach[2]);
+  let effective = Math.sign(angle) * Math.min(Math.abs(angle), toForward);
+  if (sinLen < 1e-6) {
+    if (reach[2] > 0) return [...upperLocal] as Quat;
+    // Reach points straight backward: swing about the X axis.
     axis = [1, 0, 0];
+    effective = angle;
   }
-  const worldSwing = fromAxisAngle(vNormalize(axis), angle);
+  const worldSwing = fromAxisAngle(vNormalize(axis), effective);
   // newLocal = P^-1 * R * P * local  (apply the swing in world space).
   return normalize(
     multiply(conjugate(parentRot), multiply(worldSwing, multiply(parentRot, upperLocal))),

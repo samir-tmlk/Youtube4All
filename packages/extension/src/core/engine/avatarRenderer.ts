@@ -10,6 +10,7 @@ import {
   WebGLRenderer,
 } from "three";
 import type { AvatarRig } from "./avatarRig";
+import { CANONICAL_EYE_HEIGHT, fitSigningSpace } from "./signingSpace";
 import { ExpressionMapper } from "./expressionMapper";
 import type { Pose } from "./pose";
 
@@ -20,7 +21,8 @@ export interface RendererOptions {
 
 export class AvatarRenderer {
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(28, 1, 0.05, 20);
+  readonly camera = new PerspectiveCamera(30, 1, 0.05, 30);
+  private eyeHeight = CANONICAL_EYE_HEIGHT;
   private readonly renderer: WebGLRenderer;
   private rig: AvatarRig | null = null;
   private mapper = new ExpressionMapper([]);
@@ -47,7 +49,7 @@ export class AvatarRenderer {
     const rim = new DirectionalLight(0x99bbff, 0.8);
     rim.position.set(-1.5, 1.8, -1.5);
     this.scene.add(hemi, key, rim);
-    this.frame(1.65);
+    this.frame();
   }
 
   get avatar(): AvatarRig | null {
@@ -65,14 +67,19 @@ export class AvatarRenderer {
     this.mapper = new ExpressionMapper(rig.expressionNames);
     this.touchedBones.clear();
     this.touchedExpressions.clear();
-    this.frame(rig.eyeHeight);
+    this.eyeHeight = rig.eyeHeight;
+    this.frame();
   }
 
-  /** Frames the upper body (waist to just above the head). */
-  private frame(eyeHeight: number): void {
-    const targetY = eyeHeight * 0.8;
-    this.camera.position.set(0, targetY + 0.05, 2.25);
-    this.camera.lookAt(0, targetY, 0);
+  /**
+   * Frames the whole ASL signing space (scaled to the avatar) for the current
+   * aspect ratio, so wide signs never leave a narrow or portrait overlay.
+   */
+  private frame(): void {
+    const f = fitSigningSpace(this.camera.fov, this.camera.aspect, this.eyeHeight);
+    this.camera.position.set(...f.position);
+    this.camera.lookAt(...f.target);
+    this.camera.updateProjectionMatrix();
   }
 
   applyPose(pose: Pose): void {
@@ -103,7 +110,7 @@ export class AvatarRenderer {
     if (width <= 0 || height <= 0) return;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    this.frame();
   }
 
   render(deltaSeconds: number): void {

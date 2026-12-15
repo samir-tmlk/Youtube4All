@@ -42,6 +42,7 @@ import { fingerspellFrame, normalizeFingerspellText, relaxedHandBones } from "./
 import { resolveTorsoCollision, swingArmForward, worldTransform } from "./kinematics";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
+import { constrainToSigningSpace } from "./signingSpace";
 import { type StrokeWindow, resolveStroke } from "./stroke";
 import { type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
 
@@ -322,6 +323,7 @@ export class MotionScheduler {
       const breath = fromEuler(0.012 * Math.sin((2 * Math.PI * t) / 4200), 0, 0);
       pose.bones.upperChest = multiply(pose.bones.upperChest ?? IDENTITY, breath);
     }
+    constrainToSigningSpace(pose.bones);
     resolveTorsoCollision("right", pose.bones);
     resolveTorsoCollision("left", pose.bones);
     return pose;

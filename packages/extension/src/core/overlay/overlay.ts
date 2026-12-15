@@ -20,7 +20,11 @@ export interface RelRect {
   h: number;
 }
 
-export const DEFAULT_RECT: RelRect = { x: 0.7, y: 0.08, w: 0.27, h: 0.62 };
+/**
+ * Default placement: top-right, near-square on a 16:9 player (aspect ~0.96) so
+ * the full signing space fits without shrinking the avatar.
+ */
+export const DEFAULT_RECT: RelRect = { x: 0.71, y: 0.06, w: 0.27, h: 0.5 };
 export const MIN_SIZE_PX = 120;
 
 /** Clamps a rect (in px) inside `bounds`, honoring a minimum size. */
