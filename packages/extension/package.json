@@ -1,0 +1,32 @@
+{
+  "name": "@youtube4all/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Youtube4All Chrome Extension (MV3): YouTube caption capture, Shadow DOM overlay and Three.js / VRM 1.0 sign language avatar engine",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "npm run typecheck && npm run test && npm run build"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.6.1",
+    "@youtube4all/sign-dsl": "*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "ajv": "8.20.0",
+    "happy-dom": "21.0.4",
+    "typescript": "5.9.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "wxt": "0.21.5"
+  }
+}

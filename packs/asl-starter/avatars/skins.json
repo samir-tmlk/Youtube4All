@@ -1,0 +1,20 @@
+{
+  "version": "1.0",
+  "default_skin_id": "mannequin",
+  "skins": [
+    {
+      "skin_id": "mannequin",
+      "display_name": "Procedural Mannequin (built-in)",
+      "kind": "procedural",
+      "license": "CC0-1.0",
+      "author": "Youtube4All contributors"
+    },
+    {
+      "skin_id": "mannequin-contrast",
+      "display_name": "Procedural Mannequin (high contrast)",
+      "kind": "procedural",
+      "license": "CC0-1.0",
+      "author": "Youtube4All contributors"
+    }
+  ]
+}

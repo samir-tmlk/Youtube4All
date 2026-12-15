@@ -1,0 +1,158 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --fg: #1b1f24;
+  --muted: #59636e;
+  --line: #d6dbe1;
+  --accent: #2f6fde;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216;
+    --panel: #171b21;
+    --fg: #e6eaef;
+    --muted: #9aa5b1;
+    --line: #2d333b;
+    --accent: #6ea3ff;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 16px;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+header h1 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+header p {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 16px;
+}
+@media (max-width: 860px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 30%, #34465e, #0d1117 70%);
+}
+.caption {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  transform: translateX(-50%);
+  max-width: 80%;
+  padding: 3px 8px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-size: 16px;
+  border-radius: 3px;
+  text-align: center;
+}
+.caption:empty {
+  display: none;
+}
+.transport,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+#seek {
+  flex: 1;
+  min-width: 120px;
+}
+.side-col {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+label.inline {
+  flex: 1;
+  min-width: 80px;
+}
+textarea,
+input,
+select,
+button {
+  font: inherit;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+button {
+  cursor: pointer;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+output {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  min-height: 1.4em;
+}
+h2 {
+  font-size: 13px;
+  margin: 12px 0 4px;
+}
+.timeline {
+  margin: 0;
+  padding-left: 20px;
+  max-height: 260px;
+  overflow: auto;
+}
+.timeline li[data-active] {
+  color: var(--accent);
+  font-weight: 700;
+}
+.timeline li[data-fallback]::after {
+  content: " (no clip → fingerspelled)";
+  color: var(--muted);
+  font-weight: 400;
+}
