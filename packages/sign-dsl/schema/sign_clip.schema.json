@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://youtube4all.dev/schemas/sign_clip.v1.json",
+  "title": "SignClip",
+  "description": "Atomic 3D VRM 1.0 normalized skeletal and facial animation clip for a single sign or fingerspelling letter.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "sign_id",
+    "language",
+    "fps",
+    "duration_ms",
+    "license",
+    "bone_tracks"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "sign_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_]+$"
+    },
+    "language": {
+      "type": "string",
+      "enum": ["ASL", "LSF", "BSL", "DGS", "ISL"]
+    },
+    "fps": {
+      "type": "integer",
+      "minimum": 15,
+      "maximum": 60
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 10000
+    },
+    "license": {
+      "type": "string",
+      "minLength": 2
+    },
+    "source": {
+      "type": "string",
+      "enum": ["procedural", "mocap_mediapipe", "mocap_smplerx_wilor", "blender_authored"]
+    },
+    "anchor_hand": {
+      "type": "string",
+      "enum": ["right", "left", "both"],
+      "default": "right"
+    },
+    "bone_tracks": {
+      "type": "object",
+      "description": "Map of VRM 1.0 Humanoid bone names (camelCase, e.g. 'rightUpperArm', 'rightIndexProximal') to quaternion keyframe arrays.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/QuaternionTrack"
+      }
+    },
+    "expression_tracks": {
+      "type": "object",
+      "description": "Optional map of ARKit 52 blendshape names or VRM 1.0 preset names to scalar keyframe tracks (0.0..1.0).",
+      "additionalProperties": {
+        "$ref": "#/$defs/ScalarTrack"
+      }
+    }
+  },
+  "$defs": {
+    "QuaternionKeyframe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["t_ms", "q"],
+      "properties": {
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "q": {
+          "type": "array",
+          "description": "Normalized quaternion [x, y, z, w] in VRM 1.0 normalized bone space.",
+          "prefixItems": [
+            { "type": "number", "minimum": -1.01, "maximum": 1.01 },
+            { "type": "number", "minimum": -1.01, "maximum": 1.01 },
+            { "type": "number", "minimum": -1.01, "maximum": 1.01 },
+            { "type": "number", "minimum": -1.01, "maximum": 1.01 }
+          ],
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "QuaternionTrack": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/QuaternionKeyframe"
+      }
+    },
+    "ScalarKeyframe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["t_ms", "v"],
+      "properties": {
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "v": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        }
+      }
+    },
+    "ScalarTrack": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/ScalarKeyframe"
+      }
+    }
+  }
+}

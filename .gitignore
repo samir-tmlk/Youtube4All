@@ -1,0 +1,57 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local Git Worktrees (parallel agent isolation)
+.worktrees/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Node / TypeScript / Extension builds
+node_modules/
+dist/
+build/
+.output/
+.wxt/
+*.tsbuildinfo
+npm-debug.log*
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# ML Models, Third-Party Non-Commercial Datasets & Large Artifacts
+# NEVER commit non-commercial datasets (WLASL, ASL Citizen, How2Sign, SMPL-X weights)
+datasets/
+checkpoints/
+weights/
+models_cache/
+*.pkl
+*.npz
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.faiss
+*.mp4
+*.mkv
+*.webm
+*.wav
+*.mp3
+
+# Logs
+logs/
+*.log

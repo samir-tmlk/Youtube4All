@@ -1,0 +1,70 @@
+{
+  "version": "1.0",
+  "language": "ASL",
+  "cue_id": "cue-0001",
+  "cue_start_ms": 1000,
+  "cue_end_ms": 4200,
+  "source_text": "Hello! Do you want to learn Youtube4All?",
+  "clauses": [
+    {
+      "non_manual": {
+        "sentence_type": "exclamation",
+        "eyebrows": "raised",
+        "head_motion": "nod",
+        "negation": false,
+        "intensity": 0.7,
+        "mouth_morpheme": "neutral"
+      },
+      "tokens": [
+        {
+          "kind": "sign",
+          "sign_id": "HELLO",
+          "start_ms": 1000,
+          "end_ms": 1750,
+          "locus": "addressee",
+          "dominant_hand": "right",
+          "speed_scale": 1.0
+        }
+      ]
+    },
+    {
+      "non_manual": {
+        "sentence_type": "polar_question",
+        "eyebrows": "raised",
+        "head_motion": "tilt_forward",
+        "negation": false,
+        "intensity": 0.8,
+        "mouth_morpheme": "neutral"
+      },
+      "tokens": [
+        {
+          "kind": "sign",
+          "sign_id": "YOU",
+          "start_ms": 1800,
+          "end_ms": 2250,
+          "locus": "addressee",
+          "dominant_hand": "right",
+          "speed_scale": 1.0
+        },
+        {
+          "kind": "sign",
+          "sign_id": "WANT",
+          "start_ms": 2300,
+          "end_ms": 2950,
+          "locus": "center",
+          "dominant_hand": "both",
+          "speed_scale": 1.0
+        },
+        {
+          "kind": "fingerspell",
+          "text": "YOUTUBE",
+          "start_ms": 3000,
+          "end_ms": 4200,
+          "locus": "right_near",
+          "dominant_hand": "right",
+          "speed_scale": 1.0
+        }
+      ]
+    }
+  ]
+}

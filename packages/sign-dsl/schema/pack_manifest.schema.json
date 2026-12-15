@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://youtube4all.dev/schemas/pack_manifest.v1.json",
+  "title": "PackManifest",
+  "description": "Metadata and searchable lexicon catalog for a modular Sign Language pack.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "pack_id",
+    "language",
+    "display_name",
+    "license",
+    "has_fingerspelling",
+    "signs"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "language": {
+      "type": "string",
+      "enum": ["ASL", "LSF", "BSL", "DGS", "ISL"]
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "license": {
+      "type": "string",
+      "minLength": 2
+    },
+    "has_fingerspelling": {
+      "type": "boolean"
+    },
+    "signs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LexiconEntry"
+      }
+    }
+  },
+  "$defs": {
+    "LexiconEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sign_id", "gloss", "aliases", "duration_ms", "clip_path"],
+      "properties": {
+        "sign_id": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_]+$"
+        },
+        "gloss": {
+          "type": "string",
+          "minLength": 1
+        },
+        "aliases": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 100
+        },
+        "clip_path": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

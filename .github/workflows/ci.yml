@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  contracts:
+    name: Validate Frozen Sign DSL Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate JSON Schemas & Golden Fixtures
+        run: npm run validate:contracts
+
+  backend:
+    name: Translator API & Motion Pipeline (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Run translator-api tests (when present)
+        run: |
+          if [ -f services/translator-api/pyproject.toml ]; then
+            cd services/translator-api
+            uv sync --dev
+            uv run pytest
+          else
+            echo "services/translator-api not initialized yet; skipping."
+          fi
+
+  extension:
+    name: Chrome Extension & 3D Engine (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build & test extension (when present)
+        run: |
+          if [ -f packages/extension/package.json ]; then
+            npm install
+            npm --workspace packages/extension run build
+            npm --workspace packages/extension test --if-present
+          else
+            echo "packages/extension not initialized yet; skipping."
+          fi

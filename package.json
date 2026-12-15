@@ -1,0 +1,16 @@
+{
+  "name": "youtube4all",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source neuro-symbolic 3D Sign Language avatar overlay for YouTube",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "validate:contracts": "node packages/sign-dsl/scripts/validate_fixtures.mjs",
+    "test:contracts": "npm run validate:contracts"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

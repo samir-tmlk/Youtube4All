@@ -1,0 +1,14 @@
+{
+  "video_id": "demo-video-001",
+  "pack_id": "asl-starter",
+  "source_language": "en",
+  "target_language": "ASL",
+  "cues": [
+    {
+      "cue_id": "cue-0001",
+      "start_ms": 1000,
+      "end_ms": 4200,
+      "text": "Hello! Do you want to learn Youtube4All?"
+    }
+  ]
+}

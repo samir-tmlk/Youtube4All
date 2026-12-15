@@ -1,0 +1,72 @@
+# Youtube4All
+
+> Open-source **neuro-symbolic 3D Sign Language avatar overlay** for YouTube (starting with **ASL**, modular for other sign languages).
+
+Youtube4All combines a **Chrome Extension (Manifest V3)** rendering a lightweight, swappable **VRM 1.0 3D avatar** directly on top of the YouTube player with a **FastAPI translation pipeline** that converts YouTube captions into a strictly typed **SignScore JSON DSL** via either a **local LLM** (Ollama / MLX / vLLM) or an **online API** (BYOK).
+
+---
+
+## Important Linguistic & Accessibility Disclaimer
+
+Sign languages (such as ASL and LSF) are full, rich visual-spatial natural languages with their own grammar, classifiers, role-shifting, and non-manual markers.
+
+Youtube4All is an **experimental, open-source assistive & research project**. While our neuro-symbolic architecture models clause structure, spatial loci, facial non-manual markers, and fingerspelling fallback, **it does not replace qualified Deaf or hearing sign language interpreters**. We warmly welcome feedback and collaboration from Deaf signers, interpreters, and linguists.
+
+---
+
+## Architecture Overview
+
+```text
+YouTube Captions (Extension MAIN-world hook)
+        │
+        ▼
+FastAPI Translator API (LLM_MODE=local | online, SSE streaming)
+  ├── Clause Segmenter (lookahead window)
+  ├── Hybrid Lexical Retriever (BM25 + FAISS / embeddings)
+  └── Constrained LLM Translator -> Strict SignScore JSON DSL
+        │
+        ▼
+Chrome Extension MV3 (Shadow DOM Overlay + IndexedDB Cache)
+  ├── Three.js + @pixiv/three-vrm 1.0 (multi-skin + ARKit 52 fallback)
+  ├── Deterministic 2-Bone IK (spatial loci) & SLERP/Hermite Motion Scheduler
+  └── Built-in A–Z / 0–9 Fingerspeller fallback
+```
+
+### Repository Layout
+
+| Path | Description |
+| :--- | :--- |
+| `packages/sign-dsl/` | **Frozen shared contract**: JSON Schemas (`SignScore`, `SignClip`, `PackManifest`), TypeScript types, Pydantic v2 models, and golden fixtures. |
+| `packages/extension/` | Chrome Extension (Manifest V3, TypeScript, Vite/WXT, Three.js + `@pixiv/three-vrm`). |
+| `services/translator-api/` | FastAPI SSE translation service with unified `LLM_MODE=local\|online` client and lexical retriever. |
+| `tools/motion-pipeline/` | Offline video/webcam-to-VRM animation clip pipeline (MediaPipe fast mode + SMPLer-X/WiLoR GPU mode + biomechanical QC). |
+| `packs/asl-starter/` | Original open-licensed starter ASL pack (fingerspelling + starter signs + VRM skin config). |
+| `infra/sspcloud/` | Deployment & batch processing scripts tuned for NVIDIA T4 (16 GB VRAM, FP16/AWQ). |
+| `docs/` | API contract, multi-agent collaboration protocol, and checkpoint sync board. |
+
+---
+
+## Quick Configuration (`local` vs `online`)
+
+Copy `.env.example` to `.env` and toggle a single environment variable:
+
+```bash
+cp .env.example .env
+```
+
+- **`LLM_MODE=local`**: Runs against local Ollama (`http://localhost:11434/v1`), LM Studio, MLX, or an SSH-tunneled vLLM instance on a remote GPU (e.g., SSPCloud T4).
+- **`LLM_MODE=online`**: Runs against any OpenAI-compatible cloud provider (OpenAI, Gemini OpenAI-compat, Groq, OpenRouter) using your own API key.
+
+---
+
+## Licensing & Dataset Policy
+
+- **Source Code**: Licensed under the [MIT License](LICENSE).
+- **Original Starter Assets** (`packs/asl-starter/`): Original clips and manifests are released under permissive open licenses (CC0 / CC-BY-4.0).
+- **Third-Party Research Datasets**: Academic datasets such as WLASL, ASL Citizen, How2Sign, and SMPL-X weights carry non-commercial licenses and are **never committed** to this repository. Optional importer scripts in `tools/motion-pipeline/` are strictly opt-in for researchers who separately accept those licenses.
+
+---
+
+## Development & Multi-Agent Workflow
+
+See [docs/AGENT_PROTOCOL.md](docs/AGENT_PROTOCOL.md) and [docs/API_CONTRACT.md](docs/API_CONTRACT.md) for the contract-first parallel development workflow.
