@@ -45,8 +45,10 @@ player. **Mock Mode is the default**, so no backend is needed.
 ```
 YouTube page
  ├─ youtube-main.content.ts (MAIN world, document_start)
- │    hooks fetch/XHR /api/timedtext ──postMessage──┐
- └─ youtube.content.ts (isolated world)             ▼
+ │    caption bridge: hooks fetch/XHR /api/timedtext, buffers tracks,
+ │    replays them / activates a track via the player ◀─request─┐
+ │                                     ──postMessage (track)──┐ │
+ └─ youtube.content.ts (isolated world)                       ▼ │
       YoutubeSignController ── timedtext.ts parsers (json3 / srv3 / srv1 / VTT)
         │                   └─ DomCaptionObserver (fallback: .ytp-caption-segment)
         ├─ TranslationQueue ──Port──▶ background.ts ─▶ TranslationService
@@ -60,6 +62,18 @@ YouTube page
              └─ SkinRegistry: procedural mannequin | VRM 1.0 (bundled or by URL)
            inside SignOverlay (Shadow DOM in #movie_player) synced by VideoClock
 ```
+
+### Captions on live YouTube
+- YouTube gates timedtext behind a proof-of-origin token: a direct `baseUrl` fetch returns
+  `200` with an empty body. Only the player's own requests (which carry `pot`) deliver cues,
+  so the extension never fetches captions itself.
+- The MAIN-world bridge captures every timedtext response and buffers it per video. When
+  the isolated controller asks for the current video, the bridge replays a buffered track.
+  Otherwise (CC off) it selects the preferred track through the player API (manual over
+  ASR, then auto-translation), lets the player fetch it, then restores the user's CC state.
+- The controller retries the request while no track is installed and shows explicit
+  statuses ("no captions on this video", "captions unavailable · turn on CC").
+- Shorts (`/shorts/`) are out of scope.
 
 Translation runs in the service worker (extension origin + host permissions), which avoids
 page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0.1`.
@@ -89,6 +103,11 @@ page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0
   - the hand's world orientation is preserved;
   - elbow flexion is limited to 150°, reach is clamped, and targets are projected out of the
     torso.
+- **Signing space:** after loci, palms are softly limited (a C1-continuous knee) to the ASL
+  signing space. Lateral excess becomes forward reach, through the IK.
+- **Framing:** the camera distance is solved in closed form from the FOV and aspect ratio so
+  the signing-space box always fits, at any overlay size. The box is scaled to the avatar
+  and recomputed on resize.
 
 ### Clip delivery (live mode)
 - The service worker fetches the pack manifest (for the version and sign list, with a 10 min
@@ -105,19 +124,22 @@ copied to `avatars/` in the bundle. The default procedural mannequin (CC0) needs
 See `packs/asl-starter/avatars/README.md` to add open-licensed VRM files.
 
 ## Testing
-148 unit tests cover:
+162 unit tests cover:
 - **Math & motion:** quaternion math, clip sampling, kinematics plus golden-pose parity with
   the shared conventions, all 36 handshapes, scheduler continuity (1 ms sampling), torso
   avoidance, non-manuals, handedness.
 - **Strokes & IK:** stroke windows, including detection on all 64 starter-pack clips, and
   two-bone IK (reach, joint limits, the straight-arm singularity, orientation preservation,
-  loci).
+  loci), and the signing-space envelope (all 64 clips × 5 loci stay bounded under the
+  18 rad/s QC speed limit, and every palm and elbow projects on screen at aspect ratios
+  0.5–1.78).
 - **Avatar:** the expression mapper and the skin registry.
 - **Network & cache:** SSE framing (arbitrary chunk splits, CRLF), the translator client, and
   the IndexedDB clip cache with versioning, LRU, deduplication and manifest TTL.
 - **Mock mode:** the mock translator, validated with Ajv against the frozen JSON Schemas and
   the contract's timing invariants.
-- **Captions:** timedtext parsing and the MAIN world hook.
+- **Captions:** timedtext parsing, the MAIN-world hook, and the caption bridge (replay,
+  activation and restore, track choice, error statuses).
 - **UI:** the Shadow DOM overlay, the video clock, the translation queue, settings
   sanitization, and the side-panel debugger and health views (rendering is XSS-safe).
 
