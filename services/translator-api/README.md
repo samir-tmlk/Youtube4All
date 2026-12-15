@@ -16,9 +16,21 @@ Toggle inference backend via a single variable in root `.env`:
 - `LLM_MODE=local` (Ollama / MLX on macOS, or SSH-tunneled SSPCloud T4 vLLM)
 - `LLM_MODE=online` (OpenAI, Gemini OpenAI-compat, Groq, OpenRouter)
 
-## Verification
+Optional dense semantic embeddings (e.g., `bge-m3` on Ollama or `text-embedding-3-small` online) with automatic `.npz` disk cache:
+- `ENABLE_DENSE_EMBEDDINGS=true`
+- `LOCAL_EMBEDDING_MODEL=bge-m3`
+
+## Docker
+
+```bash
+# Run from repository root
+docker compose -f infra/sspcloud/docker-compose.backend.yml up --build
+```
+
+## Verification & Benchmarks
 
 ```bash
 uv run pytest -v
 uv run ruff check .
+uv run python scripts/benchmark_translator.py --mode heuristic
 ```

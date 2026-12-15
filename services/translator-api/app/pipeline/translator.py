@@ -17,6 +17,7 @@ from app.packs.registry import LoadedPack
 from app.pipeline.retriever import LexicalRetriever
 from app.pipeline.segmenter import clean_caption_text, segment_into_clauses
 from app.pipeline.timing import align_draft_to_cue, sanitize_fingerspell_text
+from app.providers.embeddings_client import OpenAICompatEmbeddingClient
 from app.providers.llm_client import (
     LlmClauseDraft,
     LlmProviderError,
@@ -191,10 +192,12 @@ class TranslationPipeline:
         settings: Settings,
         retriever: LexicalRetriever,
         llm_client: OpenAICompatLlmClient,
+        embedding_client: OpenAICompatEmbeddingClient | None = None,
     ) -> None:
         self._settings = settings
         self._retriever = retriever
         self._llm_client = llm_client
+        self._embedding_client = embedding_client
 
     async def translate_cue(
         self,
@@ -225,7 +228,19 @@ class TranslationPipeline:
             )
 
         clauses_hint = segment_into_clauses(cleaned)
-        candidates = self._retriever.retrieve(pack.manifest.pack_id, cleaned, top_k=40)
+        query_embedding = None
+        emb_cfg = self._settings.resolve_embedding_config()
+        if emb_cfg.enabled and self._embedding_client is not None:
+            query_embedding = await self._embedding_client.embed_query(
+                config=emb_cfg,
+                text=cleaned,
+            )
+        candidates = self._retriever.retrieve(
+            pack.manifest.pack_id,
+            cleaned,
+            top_k=40,
+            query_embedding=query_embedding,
+        )
 
         try:
             draft = await self._llm_client.generate_score_draft(

@@ -10,6 +10,7 @@ This module enforces:
 
 from __future__ import annotations
 
+import csv
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -75,5 +76,56 @@ def load_wlasl_index(
                 break  # Pick first available local reference video per gloss
         if limit is not None and len(items) >= limit:
             break
+
+    return items
+
+
+def load_asl_citizen_index(
+    split_csv_path: Path,
+    videos_dir: Path,
+    *,
+    output_dir: Path,
+    accept_non_commercial_license: bool = False,
+    limit: int | None = None,
+) -> list[ResearchVideoItem]:
+    """Parse a locally downloaded ASL Citizen CSV split for non-commercial research use.
+
+    ASL Citizen CSV columns typically include `Video file` and `Gloss`.
+    """
+    if not accept_non_commercial_license:
+        raise PermissionError(
+            "ASL Citizen is licensed under the Microsoft Research License Terms (non-commercial). "
+            "Pass accept_non_commercial_license=True only if you have accepted those terms."
+        )
+    _ensure_gitignored_output(output_dir)
+
+    items: list[ResearchVideoItem] = []
+    seen_signs: set[str] = set()
+
+    with split_csv_path.open("r", encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh)
+        for row in reader:
+            gloss = (row.get("Gloss") or row.get("gloss") or "").strip()
+            video_file = (row.get("Video file") or row.get("video_file") or "").strip()
+            if not gloss or not video_file:
+                continue
+            sign_id = gloss.upper().replace("-", "_").replace(" ", "_")
+            if sign_id in seen_signs:
+                continue
+            candidate = videos_dir / video_file
+            if candidate.is_file():
+                seen_signs.add(sign_id)
+                items.append(
+                    ResearchVideoItem(
+                        sign_id=sign_id,
+                        gloss=gloss,
+                        video_id=Path(video_file).stem,
+                        video_path=candidate,
+                        dataset_name="ASL_CITIZEN",
+                        license_notice="Microsoft Research License (Non-Commercial Only)",
+                    )
+                )
+            if limit is not None and len(items) >= limit:
+                break
 
     return items

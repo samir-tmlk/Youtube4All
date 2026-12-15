@@ -20,6 +20,17 @@ class ResolvedLlmConfig:
     api_key: str
 
 
+@dataclass(frozen=True)
+class ResolvedEmbeddingConfig:
+    """Effective runtime embedding endpoint aligned with LLM_MODE."""
+
+    enabled: bool
+    mode: LlmMode
+    base_url: str
+    model: str
+    api_key: str
+
+
 class Settings(BaseSettings):
     """Service configuration loaded from environment variables or root .env."""
 
@@ -58,6 +69,24 @@ class Settings(BaseSettings):
     enable_heuristic_fallback: bool = Field(
         default=True,
         alias="ENABLE_HEURISTIC_FALLBACK",
+    )
+
+    # Optional dense embeddings (e.g. Ollama bge-m3 or OpenAI text-embedding-3-small)
+    enable_dense_embeddings: bool = Field(
+        default=False,
+        alias="ENABLE_DENSE_EMBEDDINGS",
+    )
+    local_embedding_model: str = Field(
+        default="bge-m3",
+        alias="LOCAL_EMBEDDING_MODEL",
+    )
+    online_embedding_model: str = Field(
+        default="text-embedding-3-small",
+        alias="ONLINE_EMBEDDING_MODEL",
+    )
+    embeddings_cache_dir: str = Field(
+        default=".cache/embeddings",
+        alias="EMBEDDINGS_CACHE_DIR",
     )
 
     llm_timeout_seconds: float = Field(default=25.0, alias="LLM_TIMEOUT_SECONDS")
@@ -115,4 +144,28 @@ class Settings(BaseSettings):
             base_url=base_url,
             model=model,
             api_key=api_key,
+        )
+
+    def resolve_embeddings_cache_dir(self) -> Path:
+        raw = Path(self.embeddings_cache_dir)
+        if raw.is_absolute():
+            return raw
+        service_dir = Path(__file__).resolve().parents[1]
+        return (service_dir / raw).resolve()
+
+    def resolve_embedding_config(self) -> ResolvedEmbeddingConfig:
+        if self.llm_mode == "local":
+            return ResolvedEmbeddingConfig(
+                enabled=self.enable_dense_embeddings,
+                mode="local",
+                base_url=self.local_llm_base_url,
+                model=self.local_embedding_model,
+                api_key=self.local_llm_api_key or "local-not-required",
+            )
+        return ResolvedEmbeddingConfig(
+            enabled=self.enable_dense_embeddings and bool(self.online_llm_api_key),
+            mode="online",
+            base_url=self.online_llm_base_url,
+            model=self.online_embedding_model,
+            api_key=self.online_llm_api_key,
         )

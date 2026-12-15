@@ -25,6 +25,7 @@ from app.config import Settings
 from app.packs.registry import PackRegistry
 from app.pipeline.retriever import LexicalRetriever
 from app.pipeline.translator import TranslationPipeline
+from app.providers.embeddings_client import OpenAICompatEmbeddingClient
 from app.providers.llm_client import LlmProviderError, OpenAICompatLlmClient
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,7 @@ def create_app(
     *,
     settings: Settings | None = None,
     llm_client: OpenAICompatLlmClient | None = None,
+    embedding_client: OpenAICompatEmbeddingClient | None = None,
 ) -> FastAPI:
     """Create and wire a configured FastAPI application instance."""
     cfg = settings or Settings()
@@ -46,7 +48,13 @@ def create_app(
     registry = PackRegistry(cfg.resolve_packs_root())
     retriever = LexicalRetriever()
     client = llm_client or OpenAICompatLlmClient(timeout_seconds=cfg.llm_timeout_seconds)
-    pipeline = TranslationPipeline(settings=cfg, retriever=retriever, llm_client=client)
+    emb_client = embedding_client or OpenAICompatEmbeddingClient()
+    pipeline = TranslationPipeline(
+        settings=cfg,
+        retriever=retriever,
+        llm_client=client,
+        embedding_client=emb_client,
+    )
 
     def _reload_packs() -> None:
         registry.load_all()
@@ -61,6 +69,20 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if not registry.list_pack_ids():
             _reload_packs()
+        emb_cfg = cfg.resolve_embedding_config()
+        if emb_cfg.enabled:
+            cache_dir = cfg.resolve_embeddings_cache_dir()
+            for pack_id in registry.list_pack_ids():
+                pack = registry.get_pack(pack_id)
+                if pack is None:
+                    continue
+                matrix = await emb_client.load_or_build_pack_embeddings(
+                    manifest=pack.manifest,
+                    config=emb_cfg,
+                    cache_dir=cache_dir,
+                )
+                if matrix is not None:
+                    retriever.index_manifest(pack.manifest, external_embeddings=matrix)
         yield
 
     app = FastAPI(

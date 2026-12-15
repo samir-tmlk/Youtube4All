@@ -1,0 +1,19 @@
+services:
+  translator-api:
+    build:
+      context: ../..
+      dockerfile: services/translator-api/Dockerfile
+    ports:
+      - "8787:8787"
+    environment:
+      LLM_MODE: "${LLM_MODE:-local}"
+      LOCAL_LLM_BASE_URL: "${LOCAL_LLM_BASE_URL:-http://host.docker.internal:11434/v1}"
+      LOCAL_LLM_MODEL: "${LOCAL_LLM_MODEL:-qwen3:8b}"
+      ONLINE_LLM_BASE_URL: "${ONLINE_LLM_BASE_URL:-https://api.openai.com/v1}"
+      ONLINE_LLM_MODEL: "${ONLINE_LLM_MODEL:-gpt-4.1-mini}"
+      ONLINE_LLM_API_KEY: "${ONLINE_LLM_API_KEY:-}"
+      ENABLE_DENSE_EMBEDDINGS: "${ENABLE_DENSE_EMBEDDINGS:-false}"
+      LOCAL_EMBEDDING_MODEL: "${LOCAL_EMBEDDING_MODEL:-bge-m3}"
+      ALLOW_CLIENT_BYOK_OVERRIDE: "${ALLOW_CLIENT_BYOK_OVERRIDE:-true}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
