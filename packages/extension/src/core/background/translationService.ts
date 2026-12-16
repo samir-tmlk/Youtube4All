@@ -8,7 +8,7 @@ import {
   type ClientConfig,
   type TranslateHandlers,
   getHealth,
-  getPackManifest,
+  getPackManifestWithRevision,
   getSignClip,
   streamTranslate,
 } from "../api/translatorClient";
@@ -176,9 +176,11 @@ export class TranslationService {
       info: Promise.resolve(null),
       expiresAt: Infinity, // while in flight
     };
-    entry.info = getPackManifest(this.config(s), packId)
-      .then((m): PackInfo => {
-        const version = String(m.version);
+    entry.info = getPackManifestWithRevision(this.config(s), packId)
+      .then(({ manifest: m, revision }): PackInfo => {
+        // Cache key and `?v=`: the content revision busts immutable caches on
+        // any clip change, even when the schema `version` stays "1.0" (X-9).
+        const version = revision ? `${m.version}+${revision}` : String(m.version);
         const previous = this.knownVersions.get(scope);
         this.knownVersions.set(scope, version);
         if (previous !== version) void this.persistent.evictOtherVersions(scope, version).catch(() => 0);

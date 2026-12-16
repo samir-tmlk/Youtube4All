@@ -165,6 +165,27 @@ export function getPackManifest(config: ClientConfig, packId: string, signal?: A
   return getJson(config, `/v1/packs/${encodeURIComponent(packId)}/manifest`, signal);
 }
 
+const REVISION_RE = /^[A-Za-z0-9._-]{1,64}$/;
+
+/**
+ * Pack manifest plus its content revision: the API's `X-Pack-Revision` header
+ * (a hash over the manifest and every clip), or null when absent/invalid.
+ * `manifest.version` is the frozen DSL schema version ("1.0"), so it cannot
+ * signal clip content changes on its own.
+ */
+export async function getPackManifestWithRevision(
+  config: ClientConfig,
+  packId: string,
+  signal?: AbortSignal,
+): Promise<{ manifest: PackManifest; revision: string | null }> {
+  const path = `/v1/packs/${encodeURIComponent(packId)}/manifest`;
+  const doFetch = config.fetch ?? fetch;
+  const res = await doFetch(joinUrl(config.baseUrl, path), { headers: { Accept: "application/json" }, signal });
+  if (!res.ok) throw new TranslatorHttpError(`GET ${path} failed with HTTP ${res.status}`, res.status);
+  const header = res.headers.get("X-Pack-Revision")?.trim() ?? "";
+  return { manifest: (await res.json()) as PackManifest, revision: REVISION_RE.test(header) ? header : null };
+}
+
 /**
  * GET a sign clip. Passing the pack `version` requests the immutable,
  * version-pinned URL (`?v=`), which the API serves with long-lived caching.

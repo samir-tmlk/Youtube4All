@@ -61,7 +61,7 @@ function liveSettings(): ExtensionSettings {
   return { ...DEFAULT_SETTINGS, mode: "live", backendUrl: "http://127.0.0.1:8787/" };
 }
 
-function fakeBackend(version: { v: string }, signs = ["HELLO", "YOU"]) {
+function fakeBackend(version: { v: string; rev?: string }, signs = ["HELLO", "YOU"]) {
   const calls: string[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -77,7 +77,7 @@ function fakeBackend(version: { v: string }, signs = ["HELLO", "YOU"]) {
           has_fingerspelling: true,
           signs: signs.map((s) => ({ sign_id: s, gloss: s, aliases: [], tags: [], duration_ms: 750, clip_path: `clips/${s}.json` })),
         }),
-        { status: 200 },
+        { status: 200, headers: version.rev ? { "X-Pack-Revision": version.rev } : {} },
       );
     }
     const m = /\/clips\/([A-Z_]+)/.exec(url);
@@ -99,6 +99,33 @@ describe("TranslationService clip caching (live mode)", () => {
     await service.getClip("asl-starter", "HELLO");
     expect(calls.filter((u) => u.includes("/clips/"))).toHaveLength(1);
     expect(calls.filter((u) => u.endsWith("/manifest"))).toHaveLength(1);
+  });
+
+  it("keys caches on the X-Pack-Revision content hash, so clip changes bust stale immutable caches (X-9)", async () => {
+    const persistent = new IdbClipCache(new IDBFactory());
+    const scope = "http://127.0.0.1:8787|asl-starter";
+    let now = 0;
+    const version = { v: "1.0", rev: "a1b2c3d4e5f6" };
+    const { fetchImpl, calls } = fakeBackend(version);
+    const service = new TranslationService(async () => liveSettings(), fetchImpl, { persistentCache: persistent, now: () => now });
+    await service.getClip("asl-starter", "YOU");
+    expect(calls.filter((u) => u.includes("/clips/"))).toEqual([
+      "http://127.0.0.1:8787/v1/packs/asl-starter/clips/YOU?v=1.0%2Ba1b2c3d4e5f6",
+    ]);
+    await vi.waitFor(async () => expect(await persistent.get(scope, "1.0+a1b2c3d4e5f6", "YOU")).toBeDefined());
+
+    // Track B regenerates clips: same schema version, new revision.
+    version.rev = "ffffeeee0000";
+    now += 11 * 60_000;
+    await service.getClip("asl-starter", "YOU");
+    expect(calls.filter((u) => u.includes("/clips/")).at(-1)).toBe("http://127.0.0.1:8787/v1/packs/asl-starter/clips/YOU?v=1.0%2Bffffeeee0000");
+    await vi.waitFor(async () => expect(await persistent.get(scope, "1.0+a1b2c3d4e5f6", "YOU")).toBeUndefined());
+  });
+
+  it("ignores a malformed X-Pack-Revision header", async () => {
+    const { fetchImpl, calls } = fakeBackend({ v: "1.0", rev: "../../x y" });
+    await new TranslationService(async () => liveSettings(), fetchImpl).getClip("asl-starter", "YOU");
+    expect(calls.filter((u) => u.includes("/clips/"))).toEqual(["http://127.0.0.1:8787/v1/packs/asl-starter/clips/YOU?v=1.0"]);
   });
 
   it("rejects signs missing from the manifest without a clip request", async () => {
