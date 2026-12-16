@@ -65,6 +65,48 @@ _POSE_INDEX_MAP: dict[int, str] = {
 _REQUIRED_POSE_JOINTS = ("leftShoulder", "rightShoulder", "rightElbow", "rightWrist")
 _TARGET_SHOULDER_WIDTH_M = 0.36
 
+# Common English conversational aliases for high-frequency PopSign ASL glosses
+_POPSIGN_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "HELLO": ("hi", "hey", "greetings"),
+    "THANKYOU": ("thank you", "thanks", "grateful"),
+    "PLEASE": ("kindly",),
+    "SORRY": ("apologize", "excuse me"),
+    "YES": ("yeah", "yep", "correct", "agree"),
+    "NO": ("nope", "not", "never"),
+    "GOOD": ("great", "nice", "awesome", "fine", "well"),
+    "BAD": ("poor", "terrible", "wrong"),
+    "HAPPY": ("glad", "joy", "excited"),
+    "SAD": ("unhappy", "upset"),
+    "LOVE": ("adore",),
+    "LIKE": ("enjoy", "prefer"),
+    "LOOK": ("watch", "see", "view"),
+    "LISTEN": ("hear", "audio", "sound"),
+    "READ": ("book", "text", "article"),
+    "FINISH": ("done", "complete", "end", "already"),
+    "WAIT": ("hold on", "pause", "stay"),
+    "GO": ("leave", "move", "walk"),
+    "COME": ("arrive", "approach"),
+    "MAKE": ("create", "build"),
+    "THINK": ("idea", "believe", "consider"),
+    "FRIEND": ("buddy", "partner", "pal"),
+    "HOME": ("house",),
+    "WATER": ("drink",),
+    "FOOD": ("eat", "meal"),
+    "TIME": ("clock", "hour"),
+    "NOW": ("today", "currently"),
+    "TOMORROW": ("next day",),
+    "YESTERDAY": ("last day",),
+    "ALL": ("everyone", "every", "everything"),
+    "MORE": ("extra", "plus", "additional"),
+    "WHO": ("person",),
+    "WHERE": ("place", "location"),
+    "WHY": ("reason",),
+    "WHAT": ("which",),
+    "HOW": ("way", "method"),
+    "TV": ("video", "television", "screen"),
+    "CALLONPHONE": ("call", "phone"),
+}
+
 
 @dataclass(frozen=True)
 class PopSignRow:
@@ -398,14 +440,16 @@ def build_popsign_pack(
 
         rel_clip_path = f"clips/{clip.sign_id}.signclip.json"
         (output_pack_dir / rel_clip_path).write_text(
-            json.dumps(clip.model_dump(mode="json"), indent=2) + "\n",
+            json.dumps(clip.model_dump(mode="json", exclude_none=True), indent=2) + "\n",
             encoding="utf-8",
         )
+        base_alias = sign_name.lower().replace("_", " ")
+        aliases = sorted({base_alias, *_POPSIGN_SYNONYMS.get(clip.sign_id, ())})
         entries.append(
             LexiconEntry(
                 sign_id=clip.sign_id,
                 gloss=sign_name.upper(),
-                aliases=[sign_name.lower()],
+                aliases=aliases,
                 tags=["popsign", "asl", "deaf-native"],
                 duration_ms=clip.duration_ms,
                 clip_path=rel_clip_path,

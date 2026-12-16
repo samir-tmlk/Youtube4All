@@ -20,6 +20,7 @@ mediapipe = [
 ]
 popsign = [
     "pyarrow>=17.0",
+    "kaggle>=1.6",
 ]
 
 [project.scripts]
@@ -27,6 +28,7 @@ youtube4all-extract = "motion_pipeline.extract_pose:main"
 youtube4all-build-pack = "motion_pipeline.build_pack:main"
 youtube4all-record = "motion_pipeline.record_webcam:main"
 youtube4all-import-popsign = "motion_pipeline.importers.popsign_parquet:main"
+youtube4all-fetch-popsign = "motion_pipeline.importers.fetch_popsign:main"
 
 [tool.uv.sources]
 youtube4all-sign-dsl = { path = "../../packages/sign-dsl/python", editable = true }

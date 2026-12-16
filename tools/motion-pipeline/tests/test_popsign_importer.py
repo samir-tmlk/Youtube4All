@@ -8,6 +8,7 @@ from pathlib import Path
 import jsonschema
 
 from motion_pipeline.biomechanical_qc import validate_sign_clip
+from motion_pipeline.importers.fetch_popsign import select_stratified_paths
 from motion_pipeline.importers.popsign_parquet import (
     PopSignRow,
     build_popsign_pack,
@@ -157,3 +158,48 @@ def test_build_popsign_pack_emits_manifest_and_attribution(
 
     manifest_json = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     jsonschema.validate(instance=manifest_json, schema=PACK_MANIFEST_SCHEMA)
+
+
+def test_select_stratified_paths_prefers_distinct_participants(tmp_path: Path) -> None:
+    csv_path = tmp_path / "train.csv"
+    csv_path.write_text(
+        "path,participant_id,sequence_id,sign\n"
+        "p/1.parquet,10,1,hello\n"
+        "p/2.parquet,10,2,hello\n"
+        "p/3.parquet,20,3,hello\n"
+        "p/4.parquet,30,4,hello\n"
+        "p/5.parquet,10,5,water\n",
+        encoding="utf-8",
+    )
+    plan = select_stratified_paths(csv_path, samples_per_sign=3)
+    assert set(plan["hello"]) == {"p/1.parquet", "p/3.parquet", "p/4.parquet"}
+    assert plan["water"] == ["p/5.parquet"]
+
+
+def test_real_pyarrow_parquet_roundtrip_into_vrm_clip(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from motion_pipeline.importers.popsign_parquet import read_popsign_parquet_rows
+
+    rows = _make_synthetic_popsign_rows(num_frames=18, include_hands=True)
+    table = pa.table(
+        {
+            "frame": [r.frame for r in rows],
+            "row_id": [f"{r.frame}-{r.landmark_type}-{r.landmark_index}" for r in rows],
+            "type": [r.landmark_type for r in rows],
+            "landmark_index": [r.landmark_index for r in rows],
+            "x": [r.x for r in rows],
+            "y": [r.y for r in rows],
+            "z": [r.z for r in rows],
+        }
+    )
+    pq_path = tmp_path / "sample.parquet"
+    pq.write_table(table, pq_path)
+
+    loaded_rows = read_popsign_parquet_rows(pq_path)
+    assert len(loaded_rows) == len(rows)
+    seq, _ = rows_to_pose_sequence(loaded_rows, sign_id="DRINK")
+    clip = retarget_pose_sequence_to_vrm(seq)
+    assert validate_sign_clip(clip).passed
+    jsonschema.validate(instance=clip.model_dump(mode="json", exclude_none=True), schema=SIGN_CLIP_SCHEMA)
