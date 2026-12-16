@@ -2,270 +2,472 @@
   "version": "1.0",
   "pack_id": "asl-starter",
   "language": "ASL",
-  "display_name": "ASL Starter Pack (Original Open-Licensed Demo)",
+  "display_name": "ASL Core + PopSign Pack (224 signs, CC-BY-4.0)",
   "license": "CC-BY-4.0",
   "has_fingerspelling": true,
   "signs": [
     {
-      "sign_id": "HELLO",
-      "gloss": "HELLO",
+      "sign_id": "AFTER",
+      "gloss": "AFTER",
       "aliases": [
-        "hi",
-        "hey",
-        "greetings",
-        "hello"
+        "after"
       ],
       "tags": [
-        "greeting",
-        "core"
+        "asl",
+        "deaf-native",
+        "popsign"
       ],
-      "duration_ms": 750,
-      "clip_path": "clips/HELLO.signclip.json"
+      "duration_ms": 1100,
+      "clip_path": "clips/AFTER.signclip.json"
     },
     {
-      "sign_id": "THANK_YOU",
-      "gloss": "THANK YOU",
+      "sign_id": "AIRPLANE",
+      "gloss": "AIRPLANE",
       "aliases": [
-        "thanks",
-        "thank you",
-        "grateful",
-        "appreciate"
+        "airplane"
       ],
       "tags": [
-        "social",
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2500,
+      "clip_path": "clips/AIRPLANE.signclip.json"
+    },
+    {
+      "sign_id": "ALL",
+      "gloss": "ALL",
+      "aliases": [
+        "all",
+        "every",
+        "everyone",
+        "everything",
+        "full",
+        "whole"
+      ],
+      "tags": [
+        "asl",
+        "core",
+        "deaf-native",
+        "popsign",
+        "quantifier"
+      ],
+      "duration_ms": 1067,
+      "clip_path": "clips/ALL.signclip.json"
+    },
+    {
+      "sign_id": "ALLIGATOR",
+      "gloss": "ALLIGATOR",
+      "aliases": [
+        "alligator"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/ALLIGATOR.signclip.json"
+    },
+    {
+      "sign_id": "ANIMAL",
+      "gloss": "ANIMAL",
+      "aliases": [
+        "animal"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1067,
+      "clip_path": "clips/ANIMAL.signclip.json"
+    },
+    {
+      "sign_id": "ANOTHER",
+      "gloss": "ANOTHER",
+      "aliases": [
+        "another"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1200,
+      "clip_path": "clips/ANOTHER.signclip.json"
+    },
+    {
+      "sign_id": "ANSWER",
+      "gloss": "ANSWER",
+      "aliases": [
+        "answer",
+        "reply",
+        "respond",
+        "solution"
+      ],
+      "tags": [
+        "discourse",
         "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/ANSWER.signclip.json"
+    },
+    {
+      "sign_id": "ANY",
+      "gloss": "ANY",
+      "aliases": [
+        "any"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/ANY.signclip.json"
+    },
+    {
+      "sign_id": "APPLE",
+      "gloss": "APPLE",
+      "aliases": [
+        "apple"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 367,
+      "clip_path": "clips/APPLE.signclip.json"
+    },
+    {
+      "sign_id": "ARM",
+      "gloss": "ARM",
+      "aliases": [
+        "arm"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 733,
+      "clip_path": "clips/ARM.signclip.json"
+    },
+    {
+      "sign_id": "AUNT",
+      "gloss": "AUNT",
+      "aliases": [
+        "aunt"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 633,
+      "clip_path": "clips/AUNT.signclip.json"
+    },
+    {
+      "sign_id": "AWAKE",
+      "gloss": "AWAKE",
+      "aliases": [
+        "awake"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 233,
+      "clip_path": "clips/AWAKE.signclip.json"
+    },
+    {
+      "sign_id": "BACKYARD",
+      "gloss": "BACKYARD",
+      "aliases": [
+        "backyard"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1167,
+      "clip_path": "clips/BACKYARD.signclip.json"
+    },
+    {
+      "sign_id": "BAD",
+      "gloss": "BAD",
+      "aliases": [
+        "bad",
+        "broken",
+        "poor",
+        "terrible",
+        "wrong"
+      ],
+      "tags": [
+        "adjective",
+        "asl",
+        "core",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1567,
+      "clip_path": "clips/BAD.signclip.json"
+    },
+    {
+      "sign_id": "BALLOON",
+      "gloss": "BALLOON",
+      "aliases": [
+        "balloon"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2000,
+      "clip_path": "clips/BALLOON.signclip.json"
+    },
+    {
+      "sign_id": "BATH",
+      "gloss": "BATH",
+      "aliases": [
+        "bath"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1200,
+      "clip_path": "clips/BATH.signclip.json"
+    },
+    {
+      "sign_id": "BECAUSE",
+      "gloss": "BECAUSE",
+      "aliases": [
+        "because"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 433,
+      "clip_path": "clips/BECAUSE.signclip.json"
+    },
+    {
+      "sign_id": "BED",
+      "gloss": "BED",
+      "aliases": [
+        "bed"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 533,
+      "clip_path": "clips/BED.signclip.json"
+    },
+    {
+      "sign_id": "BEDROOM",
+      "gloss": "BEDROOM",
+      "aliases": [
+        "bedroom"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 733,
+      "clip_path": "clips/BEDROOM.signclip.json"
+    },
+    {
+      "sign_id": "BEE",
+      "gloss": "BEE",
+      "aliases": [
+        "bee"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1067,
+      "clip_path": "clips/BEE.signclip.json"
+    },
+    {
+      "sign_id": "BEFORE",
+      "gloss": "BEFORE",
+      "aliases": [
+        "before"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 7400,
+      "clip_path": "clips/BEFORE.signclip.json"
+    },
+    {
+      "sign_id": "BESIDE",
+      "gloss": "BESIDE",
+      "aliases": [
+        "beside"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 667,
+      "clip_path": "clips/BESIDE.signclip.json"
+    },
+    {
+      "sign_id": "BETTER",
+      "gloss": "BETTER",
+      "aliases": [
+        "better"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 400,
+      "clip_path": "clips/BETTER.signclip.json"
+    },
+    {
+      "sign_id": "BIRD",
+      "gloss": "BIRD",
+      "aliases": [
+        "bird"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 433,
+      "clip_path": "clips/BIRD.signclip.json"
+    },
+    {
+      "sign_id": "BLACK",
+      "gloss": "BLACK",
+      "aliases": [
+        "black"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1833,
+      "clip_path": "clips/BLACK.signclip.json"
+    },
+    {
+      "sign_id": "BLOW",
+      "gloss": "BLOW",
+      "aliases": [
+        "blow"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 733,
+      "clip_path": "clips/BLOW.signclip.json"
+    },
+    {
+      "sign_id": "BLUE",
+      "gloss": "BLUE",
+      "aliases": [
+        "blue"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 500,
+      "clip_path": "clips/BLUE.signclip.json"
+    },
+    {
+      "sign_id": "BOAT",
+      "gloss": "BOAT",
+      "aliases": [
+        "boat"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1000,
+      "clip_path": "clips/BOAT.signclip.json"
+    },
+    {
+      "sign_id": "BOOK",
+      "gloss": "BOOK",
+      "aliases": [
+        "book"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
       ],
       "duration_ms": 700,
-      "clip_path": "clips/THANK_YOU.signclip.json"
+      "clip_path": "clips/BOOK.signclip.json"
     },
     {
-      "sign_id": "PLEASE",
-      "gloss": "PLEASE",
+      "sign_id": "BROTHER",
+      "gloss": "BROTHER",
       "aliases": [
-        "please",
-        "kindly"
+        "brother"
       ],
       "tags": [
-        "social",
-        "core"
+        "asl",
+        "deaf-native",
+        "popsign"
       ],
-      "duration_ms": 800,
-      "clip_path": "clips/PLEASE.signclip.json"
+      "duration_ms": 2067,
+      "clip_path": "clips/BROTHER.signclip.json"
     },
     {
-      "sign_id": "SORRY",
-      "gloss": "SORRY",
+      "sign_id": "BROWN",
+      "gloss": "BROWN",
       "aliases": [
-        "sorry",
-        "apologize",
-        "excuse"
+        "brown"
       ],
       "tags": [
-        "social",
-        "core"
+        "asl",
+        "deaf-native",
+        "popsign"
       ],
-      "duration_ms": 800,
-      "clip_path": "clips/SORRY.signclip.json"
+      "duration_ms": 500,
+      "clip_path": "clips/BROWN.signclip.json"
     },
     {
-      "sign_id": "WELCOME",
-      "gloss": "WELCOME",
+      "sign_id": "BUG",
+      "gloss": "BUG",
       "aliases": [
-        "welcome",
-        "invite"
+        "bug"
       ],
       "tags": [
-        "greeting",
-        "core"
+        "asl",
+        "deaf-native",
+        "popsign"
       ],
-      "duration_ms": 850,
-      "clip_path": "clips/WELCOME.signclip.json"
-    },
-    {
-      "sign_id": "GOODBYE",
-      "gloss": "GOODBYE",
-      "aliases": [
-        "bye",
-        "goodbye",
-        "farewell",
-        "see you"
-      ],
-      "tags": [
-        "greeting",
-        "core"
-      ],
-      "duration_ms": 750,
-      "clip_path": "clips/GOODBYE.signclip.json"
-    },
-    {
-      "sign_id": "I",
-      "gloss": "I",
-      "aliases": [
-        "i",
-        "me",
-        "my",
-        "myself"
-      ],
-      "tags": [
-        "pronoun",
-        "core"
-      ],
-      "duration_ms": 450,
-      "clip_path": "clips/I.signclip.json"
-    },
-    {
-      "sign_id": "YOU",
-      "gloss": "YOU",
-      "aliases": [
-        "you",
-        "your",
-        "yourself"
-      ],
-      "tags": [
-        "pronoun",
-        "core"
-      ],
-      "duration_ms": 450,
-      "clip_path": "clips/YOU.signclip.json"
-    },
-    {
-      "sign_id": "WE",
-      "gloss": "WE",
-      "aliases": [
-        "we",
-        "us",
-        "our",
-        "ourselves"
-      ],
-      "tags": [
-        "pronoun",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/WE.signclip.json"
-    },
-    {
-      "sign_id": "THEY",
-      "gloss": "THEY",
-      "aliases": [
-        "they",
-        "them",
-        "their",
-        "those"
-      ],
-      "tags": [
-        "pronoun",
-        "core"
-      ],
-      "duration_ms": 600,
-      "clip_path": "clips/THEY.signclip.json"
-    },
-    {
-      "sign_id": "WANT",
-      "gloss": "WANT",
-      "aliases": [
-        "want",
-        "desire",
-        "wish",
-        "would like"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/WANT.signclip.json"
-    },
-    {
-      "sign_id": "NEED",
-      "gloss": "NEED",
-      "aliases": [
-        "need",
-        "must",
-        "require",
-        "necessary"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 600,
-      "clip_path": "clips/NEED.signclip.json"
-    },
-    {
-      "sign_id": "LIKE",
-      "gloss": "LIKE",
-      "aliases": [
-        "like",
-        "enjoy",
-        "prefer"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/LIKE.signclip.json"
-    },
-    {
-      "sign_id": "LOVE",
-      "gloss": "LOVE",
-      "aliases": [
-        "love",
-        "adore"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 750,
-      "clip_path": "clips/LOVE.signclip.json"
-    },
-    {
-      "sign_id": "KNOW",
-      "gloss": "KNOW",
-      "aliases": [
-        "know",
-        "aware",
-        "familiar"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 550,
-      "clip_path": "clips/KNOW.signclip.json"
-    },
-    {
-      "sign_id": "UNDERSTAND",
-      "gloss": "UNDERSTAND",
-      "aliases": [
-        "understand",
-        "comprehend",
-        "get it",
-        "got it"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 600,
-      "clip_path": "clips/UNDERSTAND.signclip.json"
-    },
-    {
-      "sign_id": "LEARN",
-      "gloss": "LEARN",
-      "aliases": [
-        "learn",
-        "study",
-        "education"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 800,
-      "clip_path": "clips/LEARN.signclip.json"
+      "duration_ms": 1367,
+      "clip_path": "clips/BUG.signclip.json"
     },
     {
       "sign_id": "BUILD",
@@ -285,121 +487,1019 @@
       "clip_path": "clips/BUILD.signclip.json"
     },
     {
-      "sign_id": "WATCH",
-      "gloss": "WATCH",
+      "sign_id": "BYE",
+      "gloss": "BYE",
       "aliases": [
-        "watch",
-        "look",
-        "view",
-        "observe"
+        "bye"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 6467,
+      "clip_path": "clips/BYE.signclip.json"
+    },
+    {
+      "sign_id": "CALLONPHONE",
+      "gloss": "CALLONPHONE",
+      "aliases": [
+        "call",
+        "callonphone",
+        "phone"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 467,
+      "clip_path": "clips/CALLONPHONE.signclip.json"
+    },
+    {
+      "sign_id": "CAN",
+      "gloss": "CAN",
+      "aliases": [
+        "can"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/CAN.signclip.json"
+    },
+    {
+      "sign_id": "CAR",
+      "gloss": "CAR",
+      "aliases": [
+        "car"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 500,
+      "clip_path": "clips/CAR.signclip.json"
+    },
+    {
+      "sign_id": "CARROT",
+      "gloss": "CARROT",
+      "aliases": [
+        "carrot"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 500,
+      "clip_path": "clips/CARROT.signclip.json"
+    },
+    {
+      "sign_id": "CAT",
+      "gloss": "CAT",
+      "aliases": [
+        "cat"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 733,
+      "clip_path": "clips/CAT.signclip.json"
+    },
+    {
+      "sign_id": "CEREAL",
+      "gloss": "CEREAL",
+      "aliases": [
+        "cereal"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2400,
+      "clip_path": "clips/CEREAL.signclip.json"
+    },
+    {
+      "sign_id": "CHAIR",
+      "gloss": "CHAIR",
+      "aliases": [
+        "chair"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2767,
+      "clip_path": "clips/CHAIR.signclip.json"
+    },
+    {
+      "sign_id": "CHEEK",
+      "gloss": "CHEEK",
+      "aliases": [
+        "cheek"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1100,
+      "clip_path": "clips/CHEEK.signclip.json"
+    },
+    {
+      "sign_id": "CHILD",
+      "gloss": "CHILD",
+      "aliases": [
+        "child"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 200,
+      "clip_path": "clips/CHILD.signclip.json"
+    },
+    {
+      "sign_id": "CHIN",
+      "gloss": "CHIN",
+      "aliases": [
+        "chin"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 267,
+      "clip_path": "clips/CHIN.signclip.json"
+    },
+    {
+      "sign_id": "CHOCOLATE",
+      "gloss": "CHOCOLATE",
+      "aliases": [
+        "chocolate"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 8400,
+      "clip_path": "clips/CHOCOLATE.signclip.json"
+    },
+    {
+      "sign_id": "CLEAN",
+      "gloss": "CLEAN",
+      "aliases": [
+        "clean"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 3300,
+      "clip_path": "clips/CLEAN.signclip.json"
+    },
+    {
+      "sign_id": "CLOSE",
+      "gloss": "CLOSE",
+      "aliases": [
+        "close"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 500,
+      "clip_path": "clips/CLOSE.signclip.json"
+    },
+    {
+      "sign_id": "CLOSET",
+      "gloss": "CLOSET",
+      "aliases": [
+        "closet"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2433,
+      "clip_path": "clips/CLOSET.signclip.json"
+    },
+    {
+      "sign_id": "CLOUD",
+      "gloss": "CLOUD",
+      "aliases": [
+        "cloud"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 3467,
+      "clip_path": "clips/CLOUD.signclip.json"
+    },
+    {
+      "sign_id": "CLOWN",
+      "gloss": "CLOWN",
+      "aliases": [
+        "clown"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 300,
+      "clip_path": "clips/CLOWN.signclip.json"
+    },
+    {
+      "sign_id": "CODE",
+      "gloss": "CODE",
+      "aliases": [
+        "code",
+        "program",
+        "software",
+        "programming",
+        "python",
+        "javascript",
+        "api"
+      ],
+      "tags": [
+        "tech",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/CODE.signclip.json"
+    },
+    {
+      "sign_id": "COMPUTER",
+      "gloss": "COMPUTER",
+      "aliases": [
+        "computer",
+        "laptop",
+        "mac",
+        "pc",
+        "machine",
+        "hardware",
+        "gpu"
+      ],
+      "tags": [
+        "tech",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/COMPUTER.signclip.json"
+    },
+    {
+      "sign_id": "COW",
+      "gloss": "COW",
+      "aliases": [
+        "cow"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 767,
+      "clip_path": "clips/COW.signclip.json"
+    },
+    {
+      "sign_id": "COWBOY",
+      "gloss": "COWBOY",
+      "aliases": [
+        "cowboy"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 5933,
+      "clip_path": "clips/COWBOY.signclip.json"
+    },
+    {
+      "sign_id": "CRY",
+      "gloss": "CRY",
+      "aliases": [
+        "cry"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 233,
+      "clip_path": "clips/CRY.signclip.json"
+    },
+    {
+      "sign_id": "CUT",
+      "gloss": "CUT",
+      "aliases": [
+        "cut"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 400,
+      "clip_path": "clips/CUT.signclip.json"
+    },
+    {
+      "sign_id": "CUTE",
+      "gloss": "CUTE",
+      "aliases": [
+        "cute"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1200,
+      "clip_path": "clips/CUTE.signclip.json"
+    },
+    {
+      "sign_id": "DAD",
+      "gloss": "DAD",
+      "aliases": [
+        "dad"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 433,
+      "clip_path": "clips/DAD.signclip.json"
+    },
+    {
+      "sign_id": "DANCE",
+      "gloss": "DANCE",
+      "aliases": [
+        "dance"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1467,
+      "clip_path": "clips/DANCE.signclip.json"
+    },
+    {
+      "sign_id": "DIRTY",
+      "gloss": "DIRTY",
+      "aliases": [
+        "dirty"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 567,
+      "clip_path": "clips/DIRTY.signclip.json"
+    },
+    {
+      "sign_id": "DOG",
+      "gloss": "DOG",
+      "aliases": [
+        "dog"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1900,
+      "clip_path": "clips/DOG.signclip.json"
+    },
+    {
+      "sign_id": "DOLL",
+      "gloss": "DOLL",
+      "aliases": [
+        "doll"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 767,
+      "clip_path": "clips/DOLL.signclip.json"
+    },
+    {
+      "sign_id": "DONKEY",
+      "gloss": "DONKEY",
+      "aliases": [
+        "donkey"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1100,
+      "clip_path": "clips/DONKEY.signclip.json"
+    },
+    {
+      "sign_id": "DOWN",
+      "gloss": "DOWN",
+      "aliases": [
+        "down"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 200,
+      "clip_path": "clips/DOWN.signclip.json"
+    },
+    {
+      "sign_id": "DRAWER",
+      "gloss": "DRAWER",
+      "aliases": [
+        "drawer"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1967,
+      "clip_path": "clips/DRAWER.signclip.json"
+    },
+    {
+      "sign_id": "DRINK",
+      "gloss": "DRINK",
+      "aliases": [
+        "drink"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 333,
+      "clip_path": "clips/DRINK.signclip.json"
+    },
+    {
+      "sign_id": "DROP",
+      "gloss": "DROP",
+      "aliases": [
+        "drop"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/DROP.signclip.json"
+    },
+    {
+      "sign_id": "DRY",
+      "gloss": "DRY",
+      "aliases": [
+        "dry"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 733,
+      "clip_path": "clips/DRY.signclip.json"
+    },
+    {
+      "sign_id": "DRYER",
+      "gloss": "DRYER",
+      "aliases": [
+        "dryer"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1033,
+      "clip_path": "clips/DRYER.signclip.json"
+    },
+    {
+      "sign_id": "DUCK",
+      "gloss": "DUCK",
+      "aliases": [
+        "duck"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 967,
+      "clip_path": "clips/DUCK.signclip.json"
+    },
+    {
+      "sign_id": "EAR",
+      "gloss": "EAR",
+      "aliases": [
+        "ear"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2367,
+      "clip_path": "clips/EAR.signclip.json"
+    },
+    {
+      "sign_id": "EASY",
+      "gloss": "EASY",
+      "aliases": [
+        "easy",
+        "simple",
+        "effortless",
+        "basic",
+        "light"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/EASY.signclip.json"
+    },
+    {
+      "sign_id": "ELEPHANT",
+      "gloss": "ELEPHANT",
+      "aliases": [
+        "elephant"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/ELEPHANT.signclip.json"
+    },
+    {
+      "sign_id": "EMPTY",
+      "gloss": "EMPTY",
+      "aliases": [
+        "empty"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 233,
+      "clip_path": "clips/EMPTY.signclip.json"
+    },
+    {
+      "sign_id": "EVERY",
+      "gloss": "EVERY",
+      "aliases": [
+        "every"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 467,
+      "clip_path": "clips/EVERY.signclip.json"
+    },
+    {
+      "sign_id": "EYE",
+      "gloss": "EYE",
+      "aliases": [
+        "eye"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 467,
+      "clip_path": "clips/EYE.signclip.json"
+    },
+    {
+      "sign_id": "FACE",
+      "gloss": "FACE",
+      "aliases": [
+        "face"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 533,
+      "clip_path": "clips/FACE.signclip.json"
+    },
+    {
+      "sign_id": "FALL",
+      "gloss": "FALL",
+      "aliases": [
+        "fall"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 333,
+      "clip_path": "clips/FALL.signclip.json"
+    },
+    {
+      "sign_id": "FARM",
+      "gloss": "FARM",
+      "aliases": [
+        "farm"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 767,
+      "clip_path": "clips/FARM.signclip.json"
+    },
+    {
+      "sign_id": "FAST",
+      "gloss": "FAST",
+      "aliases": [
+        "fast"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 833,
+      "clip_path": "clips/FAST.signclip.json"
+    },
+    {
+      "sign_id": "FEEL",
+      "gloss": "FEEL",
+      "aliases": [
+        "feel",
+        "emotion",
+        "sense",
+        "feeling"
       ],
       "tags": [
         "verb",
-        "media",
         "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/FEEL.signclip.json"
+    },
+    {
+      "sign_id": "FEET",
+      "gloss": "FEET",
+      "aliases": [
+        "feet"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1400,
+      "clip_path": "clips/FEET.signclip.json"
+    },
+    {
+      "sign_id": "FIND",
+      "gloss": "FIND",
+      "aliases": [
+        "find"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 567,
+      "clip_path": "clips/FIND.signclip.json"
+    },
+    {
+      "sign_id": "FINE",
+      "gloss": "FINE",
+      "aliases": [
+        "fine"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
       ],
       "duration_ms": 600,
-      "clip_path": "clips/WATCH.signclip.json"
+      "clip_path": "clips/FINE.signclip.json"
     },
     {
-      "sign_id": "SEE",
-      "gloss": "SEE",
+      "sign_id": "FINGER",
+      "gloss": "FINGER",
       "aliases": [
-        "see",
-        "saw",
-        "notice",
-        "visual"
+        "finger"
       ],
       "tags": [
-        "verb",
-        "core"
+        "asl",
+        "deaf-native",
+        "popsign"
       ],
-      "duration_ms": 550,
-      "clip_path": "clips/SEE.signclip.json"
+      "duration_ms": 433,
+      "clip_path": "clips/FINGER.signclip.json"
     },
     {
-      "sign_id": "HELP",
-      "gloss": "HELP",
+      "sign_id": "FINISH",
+      "gloss": "FINISH",
       "aliases": [
-        "help",
-        "assist",
-        "support",
-        "aid"
+        "already",
+        "complete",
+        "done",
+        "end",
+        "finish"
       ],
       "tags": [
-        "verb",
+        "asl",
+        "core",
+        "deaf-native",
+        "popsign",
+        "time",
+        "verb"
+      ],
+      "duration_ms": 833,
+      "clip_path": "clips/FINISH.signclip.json"
+    },
+    {
+      "sign_id": "FIREMAN",
+      "gloss": "FIREMAN",
+      "aliases": [
+        "fireman"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 533,
+      "clip_path": "clips/FIREMAN.signclip.json"
+    },
+    {
+      "sign_id": "FIRST",
+      "gloss": "FIRST",
+      "aliases": [
+        "first"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 867,
+      "clip_path": "clips/FIRST.signclip.json"
+    },
+    {
+      "sign_id": "FISH",
+      "gloss": "FISH",
+      "aliases": [
+        "fish"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 900,
+      "clip_path": "clips/FISH.signclip.json"
+    },
+    {
+      "sign_id": "FLAG",
+      "gloss": "FLAG",
+      "aliases": [
+        "flag"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1800,
+      "clip_path": "clips/FLAG.signclip.json"
+    },
+    {
+      "sign_id": "FLOWER",
+      "gloss": "FLOWER",
+      "aliases": [
+        "flower"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 767,
+      "clip_path": "clips/FLOWER.signclip.json"
+    },
+    {
+      "sign_id": "FOOD",
+      "gloss": "FOOD",
+      "aliases": [
+        "eat",
+        "food",
+        "meal"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1033,
+      "clip_path": "clips/FOOD.signclip.json"
+    },
+    {
+      "sign_id": "FOR",
+      "gloss": "FOR",
+      "aliases": [
+        "for"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 567,
+      "clip_path": "clips/FOR.signclip.json"
+    },
+    {
+      "sign_id": "FRENCHFRIES",
+      "gloss": "FRENCHFRIES",
+      "aliases": [
+        "frenchfries"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/FRENCHFRIES.signclip.json"
+    },
+    {
+      "sign_id": "FRIEND",
+      "gloss": "FRIEND",
+      "aliases": [
+        "friend",
+        "buddy",
+        "partner",
+        "team",
+        "colleague"
+      ],
+      "tags": [
+        "social",
         "core"
       ],
       "duration_ms": 700,
-      "clip_path": "clips/HELP.signclip.json"
+      "clip_path": "clips/FRIEND.signclip.json"
+    },
+    {
+      "sign_id": "FROG",
+      "gloss": "FROG",
+      "aliases": [
+        "frog"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 500,
+      "clip_path": "clips/FROG.signclip.json"
+    },
+    {
+      "sign_id": "GARBAGE",
+      "gloss": "GARBAGE",
+      "aliases": [
+        "garbage"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1433,
+      "clip_path": "clips/GARBAGE.signclip.json"
+    },
+    {
+      "sign_id": "GIFT",
+      "gloss": "GIFT",
+      "aliases": [
+        "gift"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 967,
+      "clip_path": "clips/GIFT.signclip.json"
+    },
+    {
+      "sign_id": "GIRAFFE",
+      "gloss": "GIRAFFE",
+      "aliases": [
+        "giraffe"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/GIRAFFE.signclip.json"
+    },
+    {
+      "sign_id": "GIRL",
+      "gloss": "GIRL",
+      "aliases": [
+        "girl"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/GIRL.signclip.json"
+    },
+    {
+      "sign_id": "GIVE",
+      "gloss": "GIVE",
+      "aliases": [
+        "give"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1700,
+      "clip_path": "clips/GIVE.signclip.json"
+    },
+    {
+      "sign_id": "GLASSWINDOW",
+      "gloss": "GLASSWINDOW",
+      "aliases": [
+        "glasswindow"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/GLASSWINDOW.signclip.json"
     },
     {
       "sign_id": "GO",
       "gloss": "GO",
       "aliases": [
         "go",
-        "move",
         "leave",
-        "proceed"
+        "move",
+        "proceed",
+        "walk"
       ],
       "tags": [
-        "verb",
-        "core"
+        "asl",
+        "core",
+        "deaf-native",
+        "popsign",
+        "verb"
       ],
-      "duration_ms": 600,
+      "duration_ms": 767,
       "clip_path": "clips/GO.signclip.json"
-    },
-    {
-      "sign_id": "MAKE",
-      "gloss": "MAKE",
-      "aliases": [
-        "make",
-        "produce",
-        "craft"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 700,
-      "clip_path": "clips/MAKE.signclip.json"
-    },
-    {
-      "sign_id": "YES",
-      "gloss": "YES",
-      "aliases": [
-        "yes",
-        "yeah",
-        "yep",
-        "correct",
-        "right",
-        "agree"
-      ],
-      "tags": [
-        "response",
-        "core"
-      ],
-      "duration_ms": 550,
-      "clip_path": "clips/YES.signclip.json"
-    },
-    {
-      "sign_id": "NO",
-      "gloss": "NO",
-      "aliases": [
-        "no",
-        "not",
-        "never",
-        "nope",
-        "don't",
-        "cannot"
-      ],
-      "tags": [
-        "response",
-        "negation",
-        "core"
-      ],
-      "duration_ms": 550,
-      "clip_path": "clips/NO.signclip.json"
     },
     {
       "sign_id": "GOOD",
@@ -420,21 +1520,1723 @@
       "clip_path": "clips/GOOD.signclip.json"
     },
     {
-      "sign_id": "BAD",
-      "gloss": "BAD",
+      "sign_id": "GOODBYE",
+      "gloss": "GOODBYE",
       "aliases": [
-        "bad",
-        "poor",
-        "wrong",
-        "terrible",
-        "broken"
+        "bye",
+        "goodbye",
+        "farewell",
+        "see you"
+      ],
+      "tags": [
+        "greeting",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/GOODBYE.signclip.json"
+    },
+    {
+      "sign_id": "GOOSE",
+      "gloss": "GOOSE",
+      "aliases": [
+        "goose"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 433,
+      "clip_path": "clips/GOOSE.signclip.json"
+    },
+    {
+      "sign_id": "GRANDMA",
+      "gloss": "GRANDMA",
+      "aliases": [
+        "grandma"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 467,
+      "clip_path": "clips/GRANDMA.signclip.json"
+    },
+    {
+      "sign_id": "GRANDPA",
+      "gloss": "GRANDPA",
+      "aliases": [
+        "grandpa"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 400,
+      "clip_path": "clips/GRANDPA.signclip.json"
+    },
+    {
+      "sign_id": "GRASS",
+      "gloss": "GRASS",
+      "aliases": [
+        "grass"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 900,
+      "clip_path": "clips/GRASS.signclip.json"
+    },
+    {
+      "sign_id": "GREEN",
+      "gloss": "GREEN",
+      "aliases": [
+        "green"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 533,
+      "clip_path": "clips/GREEN.signclip.json"
+    },
+    {
+      "sign_id": "GUM",
+      "gloss": "GUM",
+      "aliases": [
+        "gum"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/GUM.signclip.json"
+    },
+    {
+      "sign_id": "HAIR",
+      "gloss": "HAIR",
+      "aliases": [
+        "hair"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1433,
+      "clip_path": "clips/HAIR.signclip.json"
+    },
+    {
+      "sign_id": "HAPPY",
+      "gloss": "HAPPY",
+      "aliases": [
+        "cheerful",
+        "excited",
+        "glad",
+        "happy",
+        "joy"
+      ],
+      "tags": [
+        "asl",
+        "core",
+        "deaf-native",
+        "emotion",
+        "popsign"
+      ],
+      "duration_ms": 433,
+      "clip_path": "clips/HAPPY.signclip.json"
+    },
+    {
+      "sign_id": "HARD",
+      "gloss": "HARD",
+      "aliases": [
+        "hard",
+        "difficult",
+        "complex",
+        "tough",
+        "challenge"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/HARD.signclip.json"
+    },
+    {
+      "sign_id": "HAT",
+      "gloss": "HAT",
+      "aliases": [
+        "hat"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1567,
+      "clip_path": "clips/HAT.signclip.json"
+    },
+    {
+      "sign_id": "HATE",
+      "gloss": "HATE",
+      "aliases": [
+        "hate"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 667,
+      "clip_path": "clips/HATE.signclip.json"
+    },
+    {
+      "sign_id": "HAVE",
+      "gloss": "HAVE",
+      "aliases": [
+        "have"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/HAVE.signclip.json"
+    },
+    {
+      "sign_id": "HAVETO",
+      "gloss": "HAVETO",
+      "aliases": [
+        "haveto"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 533,
+      "clip_path": "clips/HAVETO.signclip.json"
+    },
+    {
+      "sign_id": "HEAD",
+      "gloss": "HEAD",
+      "aliases": [
+        "head"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2767,
+      "clip_path": "clips/HEAD.signclip.json"
+    },
+    {
+      "sign_id": "HEAR",
+      "gloss": "HEAR",
+      "aliases": [
+        "hear"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2467,
+      "clip_path": "clips/HEAR.signclip.json"
+    },
+    {
+      "sign_id": "HELICOPTER",
+      "gloss": "HELICOPTER",
+      "aliases": [
+        "helicopter"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 567,
+      "clip_path": "clips/HELICOPTER.signclip.json"
+    },
+    {
+      "sign_id": "HELLO",
+      "gloss": "HELLO",
+      "aliases": [
+        "greetings",
+        "hello",
+        "hey",
+        "hi"
+      ],
+      "tags": [
+        "asl",
+        "core",
+        "deaf-native",
+        "greeting",
+        "popsign"
+      ],
+      "duration_ms": 233,
+      "clip_path": "clips/HELLO.signclip.json"
+    },
+    {
+      "sign_id": "HELP",
+      "gloss": "HELP",
+      "aliases": [
+        "help",
+        "assist",
+        "support",
+        "aid"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/HELP.signclip.json"
+    },
+    {
+      "sign_id": "HEN",
+      "gloss": "HEN",
+      "aliases": [
+        "hen"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/HEN.signclip.json"
+    },
+    {
+      "sign_id": "HERE",
+      "gloss": "HERE",
+      "aliases": [
+        "here",
+        "local",
+        "this place"
+      ],
+      "tags": [
+        "location",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/HERE.signclip.json"
+    },
+    {
+      "sign_id": "HESHEIT",
+      "gloss": "HESHEIT",
+      "aliases": [
+        "hesheit"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 300,
+      "clip_path": "clips/HESHEIT.signclip.json"
+    },
+    {
+      "sign_id": "HIDE",
+      "gloss": "HIDE",
+      "aliases": [
+        "hide"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/HIDE.signclip.json"
+    },
+    {
+      "sign_id": "HIGH",
+      "gloss": "HIGH",
+      "aliases": [
+        "high"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 767,
+      "clip_path": "clips/HIGH.signclip.json"
+    },
+    {
+      "sign_id": "HOME",
+      "gloss": "HOME",
+      "aliases": [
+        "home",
+        "house"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 367,
+      "clip_path": "clips/HOME.signclip.json"
+    },
+    {
+      "sign_id": "HORSE",
+      "gloss": "HORSE",
+      "aliases": [
+        "horse"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 633,
+      "clip_path": "clips/HORSE.signclip.json"
+    },
+    {
+      "sign_id": "HOT",
+      "gloss": "HOT",
+      "aliases": [
+        "hot"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 400,
+      "clip_path": "clips/HOT.signclip.json"
+    },
+    {
+      "sign_id": "HOW",
+      "gloss": "HOW",
+      "aliases": [
+        "how",
+        "method",
+        "way"
+      ],
+      "tags": [
+        "question",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/HOW.signclip.json"
+    },
+    {
+      "sign_id": "HUNGRY",
+      "gloss": "HUNGRY",
+      "aliases": [
+        "hungry"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/HUNGRY.signclip.json"
+    },
+    {
+      "sign_id": "I",
+      "gloss": "I",
+      "aliases": [
+        "i",
+        "me",
+        "my",
+        "myself"
+      ],
+      "tags": [
+        "pronoun",
+        "core"
+      ],
+      "duration_ms": 450,
+      "clip_path": "clips/I.signclip.json"
+    },
+    {
+      "sign_id": "ICECREAM",
+      "gloss": "ICECREAM",
+      "aliases": [
+        "icecream"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/ICECREAM.signclip.json"
+    },
+    {
+      "sign_id": "IF",
+      "gloss": "IF",
+      "aliases": [
+        "if"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 767,
+      "clip_path": "clips/IF.signclip.json"
+    },
+    {
+      "sign_id": "IMPORTANT",
+      "gloss": "IMPORTANT",
+      "aliases": [
+        "important",
+        "key",
+        "crucial",
+        "essential",
+        "valuable",
+        "worth"
+      ],
+      "tags": [
+        "adjective",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/IMPORTANT.signclip.json"
+    },
+    {
+      "sign_id": "INTO",
+      "gloss": "INTO",
+      "aliases": [
+        "into"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/INTO.signclip.json"
+    },
+    {
+      "sign_id": "JACKET",
+      "gloss": "JACKET",
+      "aliases": [
+        "jacket"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2100,
+      "clip_path": "clips/JACKET.signclip.json"
+    },
+    {
+      "sign_id": "JEANS",
+      "gloss": "JEANS",
+      "aliases": [
+        "jeans"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1033,
+      "clip_path": "clips/JEANS.signclip.json"
+    },
+    {
+      "sign_id": "JUMP",
+      "gloss": "JUMP",
+      "aliases": [
+        "jump"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 433,
+      "clip_path": "clips/JUMP.signclip.json"
+    },
+    {
+      "sign_id": "KISS",
+      "gloss": "KISS",
+      "aliases": [
+        "kiss"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1733,
+      "clip_path": "clips/KISS.signclip.json"
+    },
+    {
+      "sign_id": "KITTY",
+      "gloss": "KITTY",
+      "aliases": [
+        "kitty"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1467,
+      "clip_path": "clips/KITTY.signclip.json"
+    },
+    {
+      "sign_id": "KNOW",
+      "gloss": "KNOW",
+      "aliases": [
+        "know",
+        "aware",
+        "familiar"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/KNOW.signclip.json"
+    },
+    {
+      "sign_id": "LAMP",
+      "gloss": "LAMP",
+      "aliases": [
+        "lamp"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 267,
+      "clip_path": "clips/LAMP.signclip.json"
+    },
+    {
+      "sign_id": "LATER",
+      "gloss": "LATER",
+      "aliases": [
+        "later"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1667,
+      "clip_path": "clips/LATER.signclip.json"
+    },
+    {
+      "sign_id": "LEARN",
+      "gloss": "LEARN",
+      "aliases": [
+        "learn",
+        "study",
+        "education"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/LEARN.signclip.json"
+    },
+    {
+      "sign_id": "LIKE",
+      "gloss": "LIKE",
+      "aliases": [
+        "enjoy",
+        "like",
+        "prefer"
+      ],
+      "tags": [
+        "asl",
+        "core",
+        "deaf-native",
+        "popsign",
+        "verb"
+      ],
+      "duration_ms": 1133,
+      "clip_path": "clips/LIKE.signclip.json"
+    },
+    {
+      "sign_id": "LION",
+      "gloss": "LION",
+      "aliases": [
+        "lion"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 733,
+      "clip_path": "clips/LION.signclip.json"
+    },
+    {
+      "sign_id": "LIPS",
+      "gloss": "LIPS",
+      "aliases": [
+        "lips"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1433,
+      "clip_path": "clips/LIPS.signclip.json"
+    },
+    {
+      "sign_id": "LISTEN",
+      "gloss": "LISTEN",
+      "aliases": [
+        "audio",
+        "hear",
+        "listen",
+        "sound"
+      ],
+      "tags": [
+        "asl",
+        "communication",
+        "core",
+        "deaf-native",
+        "popsign",
+        "verb"
+      ],
+      "duration_ms": 733,
+      "clip_path": "clips/LISTEN.signclip.json"
+    },
+    {
+      "sign_id": "LOOK",
+      "gloss": "LOOK",
+      "aliases": [
+        "look",
+        "see",
+        "view",
+        "watch"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1033,
+      "clip_path": "clips/LOOK.signclip.json"
+    },
+    {
+      "sign_id": "LOUD",
+      "gloss": "LOUD",
+      "aliases": [
+        "loud"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 400,
+      "clip_path": "clips/LOUD.signclip.json"
+    },
+    {
+      "sign_id": "LOVE",
+      "gloss": "LOVE",
+      "aliases": [
+        "love",
+        "adore"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/LOVE.signclip.json"
+    },
+    {
+      "sign_id": "MAD",
+      "gloss": "MAD",
+      "aliases": [
+        "mad"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 300,
+      "clip_path": "clips/MAD.signclip.json"
+    },
+    {
+      "sign_id": "MAKE",
+      "gloss": "MAKE",
+      "aliases": [
+        "build",
+        "craft",
+        "create",
+        "make",
+        "produce"
+      ],
+      "tags": [
+        "asl",
+        "core",
+        "deaf-native",
+        "popsign",
+        "verb"
+      ],
+      "duration_ms": 833,
+      "clip_path": "clips/MAKE.signclip.json"
+    },
+    {
+      "sign_id": "MAN",
+      "gloss": "MAN",
+      "aliases": [
+        "man"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 367,
+      "clip_path": "clips/MAN.signclip.json"
+    },
+    {
+      "sign_id": "MANY",
+      "gloss": "MANY",
+      "aliases": [
+        "many"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1967,
+      "clip_path": "clips/MANY.signclip.json"
+    },
+    {
+      "sign_id": "MILK",
+      "gloss": "MILK",
+      "aliases": [
+        "milk"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 333,
+      "clip_path": "clips/MILK.signclip.json"
+    },
+    {
+      "sign_id": "MINEMY",
+      "gloss": "MINEMY",
+      "aliases": [
+        "minemy"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 733,
+      "clip_path": "clips/MINEMY.signclip.json"
+    },
+    {
+      "sign_id": "MITTEN",
+      "gloss": "MITTEN",
+      "aliases": [
+        "mitten"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1400,
+      "clip_path": "clips/MITTEN.signclip.json"
+    },
+    {
+      "sign_id": "MOM",
+      "gloss": "MOM",
+      "aliases": [
+        "mom"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 333,
+      "clip_path": "clips/MOM.signclip.json"
+    },
+    {
+      "sign_id": "MOON",
+      "gloss": "MOON",
+      "aliases": [
+        "moon"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 667,
+      "clip_path": "clips/MOON.signclip.json"
+    },
+    {
+      "sign_id": "MORE",
+      "gloss": "MORE",
+      "aliases": [
+        "more",
+        "extra",
+        "additional",
+        "increase",
+        "plus"
+      ],
+      "tags": [
+        "quantifier",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/MORE.signclip.json"
+    },
+    {
+      "sign_id": "MORNING",
+      "gloss": "MORNING",
+      "aliases": [
+        "morning"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 167,
+      "clip_path": "clips/MORNING.signclip.json"
+    },
+    {
+      "sign_id": "MOUSE",
+      "gloss": "MOUSE",
+      "aliases": [
+        "mouse"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2133,
+      "clip_path": "clips/MOUSE.signclip.json"
+    },
+    {
+      "sign_id": "MOUTH",
+      "gloss": "MOUTH",
+      "aliases": [
+        "mouth"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1167,
+      "clip_path": "clips/MOUTH.signclip.json"
+    },
+    {
+      "sign_id": "MUSIC",
+      "gloss": "MUSIC",
+      "aliases": [
+        "music",
+        "song",
+        "melody",
+        "sing",
+        "band"
+      ],
+      "tags": [
+        "media",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/MUSIC.signclip.json"
+    },
+    {
+      "sign_id": "NAP",
+      "gloss": "NAP",
+      "aliases": [
+        "nap"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1300,
+      "clip_path": "clips/NAP.signclip.json"
+    },
+    {
+      "sign_id": "NAPKIN",
+      "gloss": "NAPKIN",
+      "aliases": [
+        "napkin"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 933,
+      "clip_path": "clips/NAPKIN.signclip.json"
+    },
+    {
+      "sign_id": "NEED",
+      "gloss": "NEED",
+      "aliases": [
+        "need",
+        "must",
+        "require",
+        "necessary"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/NEED.signclip.json"
+    },
+    {
+      "sign_id": "NEW",
+      "gloss": "NEW",
+      "aliases": [
+        "new",
+        "fresh",
+        "latest",
+        "recent",
+        "modern"
       ],
       "tags": [
         "adjective",
         "core"
       ],
       "duration_ms": 650,
-      "clip_path": "clips/BAD.signclip.json"
+      "clip_path": "clips/NEW.signclip.json"
+    },
+    {
+      "sign_id": "NIGHT",
+      "gloss": "NIGHT",
+      "aliases": [
+        "night"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 867,
+      "clip_path": "clips/NIGHT.signclip.json"
+    },
+    {
+      "sign_id": "NO",
+      "gloss": "NO",
+      "aliases": [
+        "cannot",
+        "don't",
+        "never",
+        "no",
+        "nope",
+        "not"
+      ],
+      "tags": [
+        "asl",
+        "core",
+        "deaf-native",
+        "negation",
+        "popsign",
+        "response"
+      ],
+      "duration_ms": 1500,
+      "clip_path": "clips/NO.signclip.json"
+    },
+    {
+      "sign_id": "NOISY",
+      "gloss": "NOISY",
+      "aliases": [
+        "noisy"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 500,
+      "clip_path": "clips/NOISY.signclip.json"
+    },
+    {
+      "sign_id": "NOSE",
+      "gloss": "NOSE",
+      "aliases": [
+        "nose"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 533,
+      "clip_path": "clips/NOSE.signclip.json"
+    },
+    {
+      "sign_id": "NOT",
+      "gloss": "NOT",
+      "aliases": [
+        "not"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1700,
+      "clip_path": "clips/NOT.signclip.json"
+    },
+    {
+      "sign_id": "NOW",
+      "gloss": "NOW",
+      "aliases": [
+        "currently",
+        "now",
+        "today"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 433,
+      "clip_path": "clips/NOW.signclip.json"
+    },
+    {
+      "sign_id": "NUTS",
+      "gloss": "NUTS",
+      "aliases": [
+        "nuts"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 567,
+      "clip_path": "clips/NUTS.signclip.json"
+    },
+    {
+      "sign_id": "OLD",
+      "gloss": "OLD",
+      "aliases": [
+        "age",
+        "ancient",
+        "legacy",
+        "old",
+        "previous"
+      ],
+      "tags": [
+        "adjective",
+        "asl",
+        "core",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 2233,
+      "clip_path": "clips/OLD.signclip.json"
+    },
+    {
+      "sign_id": "ON",
+      "gloss": "ON",
+      "aliases": [
+        "on"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 333,
+      "clip_path": "clips/ON.signclip.json"
+    },
+    {
+      "sign_id": "OPEN",
+      "gloss": "OPEN",
+      "aliases": [
+        "open"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 567,
+      "clip_path": "clips/OPEN.signclip.json"
+    },
+    {
+      "sign_id": "ORANGE",
+      "gloss": "ORANGE",
+      "aliases": [
+        "orange"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 367,
+      "clip_path": "clips/ORANGE.signclip.json"
+    },
+    {
+      "sign_id": "OUTSIDE",
+      "gloss": "OUTSIDE",
+      "aliases": [
+        "outside"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 633,
+      "clip_path": "clips/OUTSIDE.signclip.json"
+    },
+    {
+      "sign_id": "OWIE",
+      "gloss": "OWIE",
+      "aliases": [
+        "owie"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 567,
+      "clip_path": "clips/OWIE.signclip.json"
+    },
+    {
+      "sign_id": "OWL",
+      "gloss": "OWL",
+      "aliases": [
+        "owl"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 3300,
+      "clip_path": "clips/OWL.signclip.json"
+    },
+    {
+      "sign_id": "PAJAMAS",
+      "gloss": "PAJAMAS",
+      "aliases": [
+        "pajamas"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 967,
+      "clip_path": "clips/PAJAMAS.signclip.json"
+    },
+    {
+      "sign_id": "PEN",
+      "gloss": "PEN",
+      "aliases": [
+        "pen"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 1333,
+      "clip_path": "clips/PEN.signclip.json"
+    },
+    {
+      "sign_id": "PENCIL",
+      "gloss": "PENCIL",
+      "aliases": [
+        "pencil"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 400,
+      "clip_path": "clips/PENCIL.signclip.json"
+    },
+    {
+      "sign_id": "PENNY",
+      "gloss": "PENNY",
+      "aliases": [
+        "penny"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 3333,
+      "clip_path": "clips/PENNY.signclip.json"
+    },
+    {
+      "sign_id": "PEOPLE",
+      "gloss": "PEOPLE",
+      "aliases": [
+        "people",
+        "community",
+        "users",
+        "audience",
+        "everyone"
+      ],
+      "tags": [
+        "noun",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/PEOPLE.signclip.json"
+    },
+    {
+      "sign_id": "PERSON",
+      "gloss": "PERSON",
+      "aliases": [
+        "person"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 200,
+      "clip_path": "clips/PERSON.signclip.json"
+    },
+    {
+      "sign_id": "PIG",
+      "gloss": "PIG",
+      "aliases": [
+        "pig"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 433,
+      "clip_path": "clips/PIG.signclip.json"
+    },
+    {
+      "sign_id": "PLAY",
+      "gloss": "PLAY",
+      "aliases": [
+        "play",
+        "game",
+        "fun",
+        "enjoyment"
+      ],
+      "tags": [
+        "verb",
+        "media",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/PLAY.signclip.json"
+    },
+    {
+      "sign_id": "PLEASE",
+      "gloss": "PLEASE",
+      "aliases": [
+        "please",
+        "kindly"
+      ],
+      "tags": [
+        "social",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/PLEASE.signclip.json"
+    },
+    {
+      "sign_id": "QUESTION",
+      "gloss": "QUESTION",
+      "aliases": [
+        "question",
+        "ask",
+        "inquire",
+        "query"
+      ],
+      "tags": [
+        "discourse",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/QUESTION.signclip.json"
+    },
+    {
+      "sign_id": "READ",
+      "gloss": "READ",
+      "aliases": [
+        "read",
+        "article",
+        "text",
+        "document",
+        "caption",
+        "subtitle"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/READ.signclip.json"
+    },
+    {
+      "sign_id": "SAD",
+      "gloss": "SAD",
+      "aliases": [
+        "sad",
+        "unhappy",
+        "disappointed",
+        "upset"
+      ],
+      "tags": [
+        "emotion",
+        "core"
+      ],
+      "duration_ms": 750,
+      "clip_path": "clips/SAD.signclip.json"
+    },
+    {
+      "sign_id": "SEE",
+      "gloss": "SEE",
+      "aliases": [
+        "see",
+        "saw",
+        "notice",
+        "visual"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/SEE.signclip.json"
+    },
+    {
+      "sign_id": "SORRY",
+      "gloss": "SORRY",
+      "aliases": [
+        "sorry",
+        "apologize",
+        "excuse"
+      ],
+      "tags": [
+        "social",
+        "core"
+      ],
+      "duration_ms": 800,
+      "clip_path": "clips/SORRY.signclip.json"
+    },
+    {
+      "sign_id": "SPEAK",
+      "gloss": "SPEAK",
+      "aliases": [
+        "speak",
+        "talk",
+        "say",
+        "tell",
+        "voice",
+        "explain"
+      ],
+      "tags": [
+        "verb",
+        "communication",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/SPEAK.signclip.json"
+    },
+    {
+      "sign_id": "START",
+      "gloss": "START",
+      "aliases": [
+        "start",
+        "begin",
+        "launch",
+        "open",
+        "initiate"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/START.signclip.json"
+    },
+    {
+      "sign_id": "STOP",
+      "gloss": "STOP",
+      "aliases": [
+        "stop",
+        "halt",
+        "quit",
+        "cancel",
+        "block"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/STOP.signclip.json"
+    },
+    {
+      "sign_id": "THANK_YOU",
+      "gloss": "THANK YOU",
+      "aliases": [
+        "thanks",
+        "thank you",
+        "grateful",
+        "appreciate"
+      ],
+      "tags": [
+        "social",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/THANK_YOU.signclip.json"
+    },
+    {
+      "sign_id": "THERE",
+      "gloss": "THERE",
+      "aliases": [
+        "there",
+        "remote",
+        "over there",
+        "that place"
+      ],
+      "tags": [
+        "location",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/THERE.signclip.json"
+    },
+    {
+      "sign_id": "THEY",
+      "gloss": "THEY",
+      "aliases": [
+        "they",
+        "them",
+        "their",
+        "those"
+      ],
+      "tags": [
+        "pronoun",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/THEY.signclip.json"
+    },
+    {
+      "sign_id": "THINK",
+      "gloss": "THINK",
+      "aliases": [
+        "think",
+        "idea",
+        "consider",
+        "believe",
+        "thought"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/THINK.signclip.json"
+    },
+    {
+      "sign_id": "TIME",
+      "gloss": "TIME",
+      "aliases": [
+        "time",
+        "clock",
+        "hour",
+        "minute",
+        "schedule"
+      ],
+      "tags": [
+        "time",
+        "core"
+      ],
+      "duration_ms": 550,
+      "clip_path": "clips/TIME.signclip.json"
+    },
+    {
+      "sign_id": "TODAY",
+      "gloss": "TODAY",
+      "aliases": [
+        "today",
+        "now",
+        "currently",
+        "present"
+      ],
+      "tags": [
+        "time",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/TODAY.signclip.json"
+    },
+    {
+      "sign_id": "TV",
+      "gloss": "TV",
+      "aliases": [
+        "screen",
+        "television",
+        "tv",
+        "video"
+      ],
+      "tags": [
+        "asl",
+        "deaf-native",
+        "popsign"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/TV.signclip.json"
+    },
+    {
+      "sign_id": "UNDERSTAND",
+      "gloss": "UNDERSTAND",
+      "aliases": [
+        "understand",
+        "comprehend",
+        "get it",
+        "got it"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/UNDERSTAND.signclip.json"
+    },
+    {
+      "sign_id": "VIDEO",
+      "gloss": "VIDEO",
+      "aliases": [
+        "video",
+        "youtube",
+        "channel",
+        "episode",
+        "clip",
+        "film",
+        "movie"
+      ],
+      "tags": [
+        "media",
+        "youtube",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/VIDEO.signclip.json"
+    },
+    {
+      "sign_id": "WAIT",
+      "gloss": "WAIT",
+      "aliases": [
+        "wait",
+        "hold on",
+        "pause",
+        "stay"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 700,
+      "clip_path": "clips/WAIT.signclip.json"
+    },
+    {
+      "sign_id": "WANT",
+      "gloss": "WANT",
+      "aliases": [
+        "want",
+        "desire",
+        "wish",
+        "would like"
+      ],
+      "tags": [
+        "verb",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/WANT.signclip.json"
+    },
+    {
+      "sign_id": "WATCH",
+      "gloss": "WATCH",
+      "aliases": [
+        "watch",
+        "look",
+        "view",
+        "observe"
+      ],
+      "tags": [
+        "verb",
+        "media",
+        "core"
+      ],
+      "duration_ms": 600,
+      "clip_path": "clips/WATCH.signclip.json"
+    },
+    {
+      "sign_id": "WE",
+      "gloss": "WE",
+      "aliases": [
+        "we",
+        "us",
+        "our",
+        "ourselves"
+      ],
+      "tags": [
+        "pronoun",
+        "core"
+      ],
+      "duration_ms": 650,
+      "clip_path": "clips/WE.signclip.json"
+    },
+    {
+      "sign_id": "WELCOME",
+      "gloss": "WELCOME",
+      "aliases": [
+        "welcome",
+        "invite"
+      ],
+      "tags": [
+        "greeting",
+        "core"
+      ],
+      "duration_ms": 850,
+      "clip_path": "clips/WELCOME.signclip.json"
     },
     {
       "sign_id": "WHAT",
@@ -465,313 +3267,6 @@
       "clip_path": "clips/WHY.signclip.json"
     },
     {
-      "sign_id": "HOW",
-      "gloss": "HOW",
-      "aliases": [
-        "how",
-        "method",
-        "way"
-      ],
-      "tags": [
-        "question",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/HOW.signclip.json"
-    },
-    {
-      "sign_id": "TODAY",
-      "gloss": "TODAY",
-      "aliases": [
-        "today",
-        "now",
-        "currently",
-        "present"
-      ],
-      "tags": [
-        "time",
-        "core"
-      ],
-      "duration_ms": 600,
-      "clip_path": "clips/TODAY.signclip.json"
-    },
-    {
-      "sign_id": "VIDEO",
-      "gloss": "VIDEO",
-      "aliases": [
-        "video",
-        "youtube",
-        "channel",
-        "episode",
-        "clip",
-        "film",
-        "movie"
-      ],
-      "tags": [
-        "media",
-        "youtube",
-        "core"
-      ],
-      "duration_ms": 700,
-      "clip_path": "clips/VIDEO.signclip.json"
-    },
-    {
-      "sign_id": "TIME",
-      "gloss": "TIME",
-      "aliases": [
-        "time",
-        "clock",
-        "hour",
-        "minute",
-        "schedule"
-      ],
-      "tags": [
-        "time",
-        "core"
-      ],
-      "duration_ms": 550,
-      "clip_path": "clips/TIME.signclip.json"
-    },
-    {
-      "sign_id": "START",
-      "gloss": "START",
-      "aliases": [
-        "start",
-        "begin",
-        "launch",
-        "open",
-        "initiate"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/START.signclip.json"
-    },
-    {
-      "sign_id": "FINISH",
-      "gloss": "FINISH",
-      "aliases": [
-        "finish",
-        "done",
-        "complete",
-        "end",
-        "already"
-      ],
-      "tags": [
-        "verb",
-        "time",
-        "core"
-      ],
-      "duration_ms": 600,
-      "clip_path": "clips/FINISH.signclip.json"
-    },
-    {
-      "sign_id": "WAIT",
-      "gloss": "WAIT",
-      "aliases": [
-        "wait",
-        "hold on",
-        "pause",
-        "stay"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 700,
-      "clip_path": "clips/WAIT.signclip.json"
-    },
-    {
-      "sign_id": "NEW",
-      "gloss": "NEW",
-      "aliases": [
-        "new",
-        "fresh",
-        "latest",
-        "recent",
-        "modern"
-      ],
-      "tags": [
-        "adjective",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/NEW.signclip.json"
-    },
-    {
-      "sign_id": "OLD",
-      "gloss": "OLD",
-      "aliases": [
-        "old",
-        "age",
-        "ancient",
-        "previous",
-        "legacy"
-      ],
-      "tags": [
-        "adjective",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/OLD.signclip.json"
-    },
-    {
-      "sign_id": "IMPORTANT",
-      "gloss": "IMPORTANT",
-      "aliases": [
-        "important",
-        "key",
-        "crucial",
-        "essential",
-        "valuable",
-        "worth"
-      ],
-      "tags": [
-        "adjective",
-        "core"
-      ],
-      "duration_ms": 750,
-      "clip_path": "clips/IMPORTANT.signclip.json"
-    },
-    {
-      "sign_id": "QUESTION",
-      "gloss": "QUESTION",
-      "aliases": [
-        "question",
-        "ask",
-        "inquire",
-        "query"
-      ],
-      "tags": [
-        "discourse",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/QUESTION.signclip.json"
-    },
-    {
-      "sign_id": "ANSWER",
-      "gloss": "ANSWER",
-      "aliases": [
-        "answer",
-        "reply",
-        "respond",
-        "solution"
-      ],
-      "tags": [
-        "discourse",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/ANSWER.signclip.json"
-    },
-    {
-      "sign_id": "THINK",
-      "gloss": "THINK",
-      "aliases": [
-        "think",
-        "idea",
-        "consider",
-        "believe",
-        "thought"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 600,
-      "clip_path": "clips/THINK.signclip.json"
-    },
-    {
-      "sign_id": "FEEL",
-      "gloss": "FEEL",
-      "aliases": [
-        "feel",
-        "emotion",
-        "sense",
-        "feeling"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/FEEL.signclip.json"
-    },
-    {
-      "sign_id": "SPEAK",
-      "gloss": "SPEAK",
-      "aliases": [
-        "speak",
-        "talk",
-        "say",
-        "tell",
-        "voice",
-        "explain"
-      ],
-      "tags": [
-        "verb",
-        "communication",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/SPEAK.signclip.json"
-    },
-    {
-      "sign_id": "LISTEN",
-      "gloss": "LISTEN",
-      "aliases": [
-        "listen",
-        "hear",
-        "audio",
-        "sound"
-      ],
-      "tags": [
-        "verb",
-        "communication",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/LISTEN.signclip.json"
-    },
-    {
-      "sign_id": "READ",
-      "gloss": "READ",
-      "aliases": [
-        "read",
-        "article",
-        "text",
-        "document",
-        "caption",
-        "subtitle"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 700,
-      "clip_path": "clips/READ.signclip.json"
-    },
-    {
-      "sign_id": "WRITE",
-      "gloss": "WRITE",
-      "aliases": [
-        "write",
-        "note",
-        "author",
-        "type",
-        "script"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 750,
-      "clip_path": "clips/WRITE.signclip.json"
-    },
-    {
       "sign_id": "WORK",
       "gloss": "WORK",
       "aliases": [
@@ -787,123 +3282,6 @@
       ],
       "duration_ms": 700,
       "clip_path": "clips/WORK.signclip.json"
-    },
-    {
-      "sign_id": "PLAY",
-      "gloss": "PLAY",
-      "aliases": [
-        "play",
-        "game",
-        "fun",
-        "enjoyment"
-      ],
-      "tags": [
-        "verb",
-        "media",
-        "core"
-      ],
-      "duration_ms": 700,
-      "clip_path": "clips/PLAY.signclip.json"
-    },
-    {
-      "sign_id": "STOP",
-      "gloss": "STOP",
-      "aliases": [
-        "stop",
-        "halt",
-        "quit",
-        "cancel",
-        "block"
-      ],
-      "tags": [
-        "verb",
-        "core"
-      ],
-      "duration_ms": 550,
-      "clip_path": "clips/STOP.signclip.json"
-    },
-    {
-      "sign_id": "MORE",
-      "gloss": "MORE",
-      "aliases": [
-        "more",
-        "extra",
-        "additional",
-        "increase",
-        "plus"
-      ],
-      "tags": [
-        "quantifier",
-        "core"
-      ],
-      "duration_ms": 600,
-      "clip_path": "clips/MORE.signclip.json"
-    },
-    {
-      "sign_id": "ALL",
-      "gloss": "ALL",
-      "aliases": [
-        "all",
-        "every",
-        "everyone",
-        "everything",
-        "whole",
-        "full"
-      ],
-      "tags": [
-        "quantifier",
-        "core"
-      ],
-      "duration_ms": 750,
-      "clip_path": "clips/ALL.signclip.json"
-    },
-    {
-      "sign_id": "HERE",
-      "gloss": "HERE",
-      "aliases": [
-        "here",
-        "local",
-        "this place"
-      ],
-      "tags": [
-        "location",
-        "core"
-      ],
-      "duration_ms": 600,
-      "clip_path": "clips/HERE.signclip.json"
-    },
-    {
-      "sign_id": "THERE",
-      "gloss": "THERE",
-      "aliases": [
-        "there",
-        "remote",
-        "over there",
-        "that place"
-      ],
-      "tags": [
-        "location",
-        "core"
-      ],
-      "duration_ms": 550,
-      "clip_path": "clips/THERE.signclip.json"
-    },
-    {
-      "sign_id": "PEOPLE",
-      "gloss": "PEOPLE",
-      "aliases": [
-        "people",
-        "community",
-        "users",
-        "audience",
-        "everyone"
-      ],
-      "tags": [
-        "noun",
-        "core"
-      ],
-      "duration_ms": 750,
-      "clip_path": "clips/PEOPLE.signclip.json"
     },
     {
       "sign_id": "WORLD",
@@ -923,143 +3301,54 @@
       "clip_path": "clips/WORLD.signclip.json"
     },
     {
-      "sign_id": "COMPUTER",
-      "gloss": "COMPUTER",
+      "sign_id": "WRITE",
+      "gloss": "WRITE",
       "aliases": [
-        "computer",
-        "laptop",
-        "mac",
-        "pc",
-        "machine",
-        "hardware",
-        "gpu"
+        "write",
+        "note",
+        "author",
+        "type",
+        "script"
       ],
       "tags": [
-        "tech",
+        "verb",
         "core"
       ],
       "duration_ms": 750,
-      "clip_path": "clips/COMPUTER.signclip.json"
+      "clip_path": "clips/WRITE.signclip.json"
     },
     {
-      "sign_id": "CODE",
-      "gloss": "CODE",
+      "sign_id": "YES",
+      "gloss": "YES",
       "aliases": [
-        "code",
-        "program",
-        "software",
-        "programming",
-        "python",
-        "javascript",
-        "api"
+        "yes",
+        "yeah",
+        "yep",
+        "correct",
+        "right",
+        "agree"
       ],
       "tags": [
-        "tech",
+        "response",
         "core"
       ],
-      "duration_ms": 750,
-      "clip_path": "clips/CODE.signclip.json"
+      "duration_ms": 550,
+      "clip_path": "clips/YES.signclip.json"
     },
     {
-      "sign_id": "MUSIC",
-      "gloss": "MUSIC",
+      "sign_id": "YOU",
+      "gloss": "YOU",
       "aliases": [
-        "music",
-        "song",
-        "melody",
-        "sing",
-        "band"
+        "you",
+        "your",
+        "yourself"
       ],
       "tags": [
-        "media",
+        "pronoun",
         "core"
       ],
-      "duration_ms": 800,
-      "clip_path": "clips/MUSIC.signclip.json"
-    },
-    {
-      "sign_id": "FRIEND",
-      "gloss": "FRIEND",
-      "aliases": [
-        "friend",
-        "buddy",
-        "partner",
-        "team",
-        "colleague"
-      ],
-      "tags": [
-        "social",
-        "core"
-      ],
-      "duration_ms": 700,
-      "clip_path": "clips/FRIEND.signclip.json"
-    },
-    {
-      "sign_id": "HAPPY",
-      "gloss": "HAPPY",
-      "aliases": [
-        "happy",
-        "glad",
-        "excited",
-        "joy",
-        "cheerful"
-      ],
-      "tags": [
-        "emotion",
-        "core"
-      ],
-      "duration_ms": 700,
-      "clip_path": "clips/HAPPY.signclip.json"
-    },
-    {
-      "sign_id": "SAD",
-      "gloss": "SAD",
-      "aliases": [
-        "sad",
-        "unhappy",
-        "disappointed",
-        "upset"
-      ],
-      "tags": [
-        "emotion",
-        "core"
-      ],
-      "duration_ms": 750,
-      "clip_path": "clips/SAD.signclip.json"
-    },
-    {
-      "sign_id": "EASY",
-      "gloss": "EASY",
-      "aliases": [
-        "easy",
-        "simple",
-        "effortless",
-        "basic",
-        "light"
-      ],
-      "tags": [
-        "adjective",
-        "core"
-      ],
-      "duration_ms": 650,
-      "clip_path": "clips/EASY.signclip.json"
-    },
-    {
-      "sign_id": "HARD",
-      "gloss": "HARD",
-      "aliases": [
-        "hard",
-        "difficult",
-        "complex",
-        "tough",
-        "challenge"
-      ],
-      "tags": [
-        "adjective",
-        "core"
-      ],
-      "duration_ms": 700,
-      "clip_path": "clips/HARD.signclip.json"
+      "duration_ms": 450,
+      "clip_path": "clips/YOU.signclip.json"
     }
   ]
 }

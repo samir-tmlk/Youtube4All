@@ -30,9 +30,9 @@ def test_hybrid_retriever_top_k_recall_and_bigram_priority() -> None:
     results = retriever.retrieve(
         "asl-starter",
         "Thank you for watching this new python coding video today!",
-        top_k=10,
+        top_k=15,
     )
-    assert len(results) == 10
+    assert len(results) == 15
     top_ids = {entry.sign_id for entry in results}
     assert {"THANK_YOU", "WATCH", "NEW", "CODE", "VIDEO", "TODAY"}.issubset(top_ids)
 

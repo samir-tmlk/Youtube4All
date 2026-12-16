@@ -25,7 +25,7 @@ from .popsign_parquet import build_popsign_pack
 
 
 def _resolve_kaggle_bin() -> str:
-    venv_kaggle = Path(sys.executable).resolve().parent / "kaggle"
+    venv_kaggle = Path(sys.executable).parent / "kaggle"
     if venv_kaggle.is_file():
         return str(venv_kaggle)
     found = shutil.which("kaggle")
@@ -61,12 +61,23 @@ def _run_kaggle_download(
         err = (proc.stderr or proc.stdout).strip()
         raise RuntimeError(f"kaggle download failed for '{remote_file}': {err}")
 
-    expected = dest_dir / Path(remote_file).name
-    zipped = dest_dir / f"{Path(remote_file).name}.zip"
+    expected = dest_dir / remote_file
+    zipped = Path(f"{expected}.zip")
     if zipped.is_file():
         with zipfile.ZipFile(zipped, "r") as zf:
-            zf.extractall(dest_dir)
+            zf.extractall(expected.parent)
         zipped.unlink(missing_ok=True)
+    if not expected.is_file():
+        # Fallback if kaggle placed the file directly in dest_dir without subdirs
+        flat = dest_dir / Path(remote_file).name
+        flat_zip = dest_dir / f"{Path(remote_file).name}.zip"
+        if flat_zip.is_file():
+            with zipfile.ZipFile(flat_zip, "r") as zf:
+                zf.extractall(expected.parent)
+            flat_zip.unlink(missing_ok=True)
+        elif flat.is_file() and flat != expected:
+            expected.parent.mkdir(parents=True, exist_ok=True)
+            flat.rename(expected)
     if not expected.is_file():
         raise FileNotFoundError(f"Expected downloaded file not found: {expected}")
     return expected
@@ -147,12 +158,11 @@ def fetch_and_build_popsign_pack(
     )
 
     def _download_one(rel_path: str) -> str | None:
-        target_parent = (dataset_root / rel_path).parent
         try:
             _run_kaggle_download(
                 competition="asl-signs",
                 remote_file=rel_path,
-                dest_dir=target_parent,
+                dest_dir=dataset_root,
             )
             return None
         except Exception as exc:  # noqa: BLE001

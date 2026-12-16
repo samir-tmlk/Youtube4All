@@ -77,6 +77,86 @@ def build_pack_manifest(
     return manifest, reports
 
 
+def merge_pack_into_target(
+    *,
+    source_pack_dir: Path,
+    target_pack_dir: Path,
+    prefer_source: bool = True,
+    compact_json: bool = True,
+) -> PackManifest:
+    """Merge validated clips from source_pack_dir into target_pack_dir (preserving Attribution).
+
+    When prefer_source=True, authentic mocap signs from source_pack_dir upgrade matching
+    procedural signs in target_pack_dir while preserving union of aliases and tags.
+    """
+    src_manifest = PackManifest.model_validate_json(
+        (source_pack_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    tgt_manifest = PackManifest.model_validate_json(
+        (target_pack_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+
+    merged_entries: dict[str, LexiconEntry] = {e.sign_id: e for e in tgt_manifest.signs}
+    tgt_clips_dir = target_pack_dir / "clips"
+    tgt_clips_dir.mkdir(parents=True, exist_ok=True)
+
+    for src_entry in src_manifest.signs:
+        src_clip_path = source_pack_dir / src_entry.clip_path
+        if not src_clip_path.is_file():
+            continue
+        clip = SignClip.model_validate_json(src_clip_path.read_text(encoding="utf-8"))
+        qc = validate_sign_clip(clip)
+        if not qc.passed:
+            continue
+
+        existing = merged_entries.get(src_entry.sign_id)
+        if existing is None or prefer_source:
+            rel_path = f"clips/{clip.sign_id}.signclip.json"
+            payload = clip.model_dump(mode="json", exclude_none=True)
+            serialized = (
+                json.dumps(payload, separators=(",", ":"))
+                if compact_json
+                else json.dumps(payload, indent=2)
+            )
+            (target_pack_dir / rel_path).write_text(serialized + "\n", encoding="utf-8")
+
+            combined_aliases = sorted(
+                {*(existing.aliases if existing else []), *src_entry.aliases}
+            )
+            combined_tags = sorted({*(existing.tags if existing else []), *src_entry.tags})
+            merged_entries[src_entry.sign_id] = LexiconEntry(
+                sign_id=src_entry.sign_id,
+                gloss=src_entry.gloss,
+                aliases=combined_aliases,
+                tags=combined_tags,
+                duration_ms=clip.duration_ms,
+                clip_path=rel_path,
+            )
+
+    src_attr = source_pack_dir / "ATTRIBUTION.md"
+    if src_attr.is_file():
+        (target_pack_dir / "ATTRIBUTION.md").write_text(
+            src_attr.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+
+    final_signs = [merged_entries[k] for k in sorted(merged_entries.keys())]
+    merged_manifest = PackManifest(
+        version="1.0",
+        pack_id=tgt_manifest.pack_id,
+        language=tgt_manifest.language,
+        display_name=f"ASL Core + PopSign Pack ({len(final_signs)} signs, CC-BY-4.0)",
+        license="CC-BY-4.0",
+        has_fingerspelling=True,
+        signs=final_signs,
+    )
+    (target_pack_dir / "manifest.json").write_text(
+        json.dumps(merged_manifest.model_dump(mode="json"), indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return merged_manifest
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate all .signclip.json clips in a pack directory and rebuild manifest.json."

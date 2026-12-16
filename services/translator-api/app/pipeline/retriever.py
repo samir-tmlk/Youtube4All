@@ -175,22 +175,24 @@ class LexicalRetriever:
             q_vec = char_ngram_embedding(query_text)
             dense_scores = indexed.ngram_matrix @ q_vec
 
-        # 3. Reciprocal Rank Fusion (RRF) combining sparse and dense rankings
+        # 3. Reciprocal Rank Fusion (RRF) — only non-zero matches contribute rank credit
         sparse_order = np.argsort(-sparse_scores, kind="stable")
         dense_order = np.argsort(-dense_scores, kind="stable")
 
         rrf_scores = np.zeros(n, dtype=np.float64)
         for rank, idx in enumerate(sparse_order):
-            weight = 1.6 if sparse_scores[idx] > 0.0 else 0.4
-            rrf_scores[idx] += weight / (_RRF_K + rank + 1)
+            if sparse_scores[idx] > 0.0:
+                rrf_scores[idx] += 1.6 / (_RRF_K + rank + 1)
         for rank, idx in enumerate(dense_order):
-            weight = 1.0 if dense_scores[idx] > 0.05 else 0.2
-            rrf_scores[idx] += weight / (_RRF_K + rank + 1)
+            if dense_scores[idx] > 0.05:
+                rrf_scores[idx] += 1.2 / (_RRF_K + rank + 1)
 
-        # Guarantee exact alias hits remain strongly prioritized
+        # Guarantee exact alias & stem hits stay strongly prioritized above background matches
         for idx in range(n):
             if sparse_scores[idx] >= 6.0:
-                rrf_scores[idx] += 0.15
+                rrf_scores[idx] += 0.18
+            elif sparse_scores[idx] >= 2.5:
+                rrf_scores[idx] += 0.08
 
         ranked_indices = sorted(
             range(n),

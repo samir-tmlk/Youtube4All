@@ -21,6 +21,7 @@ mediapipe = [
 popsign = [
     "pyarrow>=17.0",
     "kaggle>=1.6",
+    "six>=1.16",
 ]
 
 [project.scripts]
