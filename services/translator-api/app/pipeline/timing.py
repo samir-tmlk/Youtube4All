@@ -28,7 +28,7 @@ _ALNUM_RE = re.compile(r"[^A-Z0-9]+")
 _MIN_TOKEN_MS = 120
 _DEFAULT_GAP_MS = 65
 _DEFAULT_PAUSE_MS = 220
-_MS_PER_FINGERSPELL_CHAR = 210
+_MS_PER_FINGERSPELL_CHAR = 300
 _MAX_OVERRUN_MS = 400
 # Comfortable signing compression ceiling before pruning redundant/overcrowded tokens
 _MAX_COMFORTABLE_SPEED = 1.35
@@ -43,8 +43,8 @@ def _prune_overcrowded_clauses(
 
     Priority order kept:
     1. Lexical signs (`kind == 'sign'`) are preserved before fingerspelling.
-    2. At most one fingerspell token is dropped first (longest/last) when total natural duration
-       exceeds `_MAX_COMFORTABLE_SPEED * budget_ms`.
+    2. Excess fingerspell tokens (longest first) are dropped whenever total natural duration
+       exceeds `_MAX_COMFORTABLE_SPEED * budget_ms` and at least one other token remains.
     3. Always retains at least one token per clause (and at least one clause overall).
     """
     max_natural_ms = int(budget_ms * _MAX_COMFORTABLE_SPEED)
@@ -57,14 +57,17 @@ def _prune_overcrowded_clauses(
 
     working = [(nm, list(toks)) for nm, toks in clauses]
 
-    # Pass 1: drop excess fingerspell tokens (longest first) when cue has >3 tokens or >1 fingerspell
-    while _total_dur(working) > max_natural_ms and _total_count(working) > 3:
+    # Pass 1: drop excess fingerspell tokens (longest first) whenever overcrowded AND either
+    # multiple fingerspells exist or total tokens > 3 (preserves a single intentional proper noun).
+    while _total_dur(working) > max_natural_ms:
         fs_candidates: list[tuple[int, int, int]] = []  # (dur, clause_idx, tok_idx)
         for ci, (_, toks) in enumerate(working):
             for ti, (tok, dur) in enumerate(toks):
                 if tok.kind == "fingerspell":
                     fs_candidates.append((dur, ci, ti))
         if not fs_candidates:
+            break
+        if len(fs_candidates) <= 1 and _total_count(working) <= 3:
             break
         fs_candidates.sort(key=lambda x: (-x[0], -x[1], -x[2]))
         _, ci, ti = fs_candidates[0]

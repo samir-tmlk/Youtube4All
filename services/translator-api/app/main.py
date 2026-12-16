@@ -106,7 +106,7 @@ def create_app(
             "X-LLM-Model",
             "X-LLM-Api-Key",
         ],
-        expose_headers=["ETag"],
+        expose_headers=["ETag", "X-Pack-Revision"],
     )
 
     # Expose internals on app.state for testing and diagnostics
@@ -116,9 +116,17 @@ def create_app(
     app.state.pipeline = pipeline
 
     @app.get("/health", response_model=HealthResponse)
-    async def health() -> HealthResponse:
-        resolved = cfg.resolve_llm_config()
-        endpoint_key = f"{resolved.mode}:{resolved.base_url}"
+    async def health(
+        x_llm_mode: str | None = Header(default=None, alias="X-LLM-Mode"),
+        x_llm_base_url: str | None = Header(default=None, alias="X-LLM-Base-Url"),
+        x_llm_model: str | None = Header(default=None, alias="X-LLM-Model"),
+    ) -> HealthResponse:
+        resolved = cfg.resolve_llm_config(
+            header_mode=x_llm_mode,
+            header_base_url=x_llm_base_url,
+            header_model=x_llm_model,
+        )
+        endpoint_key = pipeline.build_endpoint_key(resolved)
         return HealthResponse(
             status="ok",
             version=__version__,
@@ -134,11 +142,20 @@ def create_app(
         return PacksListResponse(packs=registry.list_summaries())
 
     @app.get("/v1/packs/{pack_id}/manifest", response_model=PackManifest)
-    async def get_pack_manifest(pack_id: str) -> PackManifest:
+    async def get_pack_manifest(pack_id: str) -> Response:
         pack = registry.get_pack(pack_id)
         if pack is None:
             raise HTTPException(status_code=404, detail=f"Pack '{pack_id}' not found")
-        return pack.manifest
+        payload = pack.manifest.model_dump_json()
+        return Response(
+            content=payload,
+            media_type="application/json",
+            headers={
+                "ETag": f'"{pack.content_revision}"',
+                "X-Pack-Revision": pack.content_revision,
+                "Cache-Control": "public, max-age=60, must-revalidate",
+            },
+        )
 
     @app.get("/v1/packs/{pack_id}/clips/{sign_id}")
     async def get_sign_clip(

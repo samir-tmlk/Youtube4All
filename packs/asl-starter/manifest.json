@@ -10,7 +10,12 @@
       "sign_id": "AFTER",
       "gloss": "AFTER",
       "aliases": [
-        "after"
+        "after",
+        "afterward",
+        "afterwards",
+        "following",
+        "since",
+        "subsequently"
       ],
       "tags": [
         "asl",
@@ -24,7 +29,13 @@
       "sign_id": "AIRPLANE",
       "gloss": "AIRPLANE",
       "aliases": [
-        "airplane"
+        "airplane",
+        "airport",
+        "flight",
+        "fly",
+        "flying",
+        "jet",
+        "plane"
       ],
       "tags": [
         "asl",
@@ -39,10 +50,14 @@
       "gloss": "ALL",
       "aliases": [
         "all",
+        "completely",
+        "entire",
         "every",
         "everyone",
         "everything",
         "full",
+        "total",
+        "totally",
         "whole"
       ],
       "tags": [
@@ -73,7 +88,12 @@
       "sign_id": "ANIMAL",
       "gloss": "ANIMAL",
       "aliases": [
-        "animal"
+        "animal",
+        "animals",
+        "creature",
+        "pet",
+        "pets",
+        "wildlife"
       ],
       "tags": [
         "asl",
@@ -87,7 +107,11 @@
       "sign_id": "ANOTHER",
       "gloss": "ANOTHER",
       "aliases": [
-        "another"
+        "alternative",
+        "another",
+        "different",
+        "else",
+        "other"
       ],
       "tags": [
         "asl",
@@ -104,7 +128,10 @@
         "answer",
         "reply",
         "respond",
-        "solution"
+        "response",
+        "result",
+        "solution",
+        "solve"
       ],
       "tags": [
         "discourse",
@@ -117,7 +144,11 @@
       "sign_id": "ANY",
       "gloss": "ANY",
       "aliases": [
-        "any"
+        "any",
+        "anything",
+        "either",
+        "whatever",
+        "whichever"
       ],
       "tags": [
         "asl",
@@ -131,7 +162,9 @@
       "sign_id": "APPLE",
       "gloss": "APPLE",
       "aliases": [
-        "apple"
+        "apple",
+        "apples",
+        "fruit"
       ],
       "tags": [
         "asl",
@@ -173,7 +206,11 @@
       "sign_id": "AWAKE",
       "gloss": "AWAKE",
       "aliases": [
-        "awake"
+        "alert",
+        "awake",
+        "conscious",
+        "wake",
+        "woke"
       ],
       "tags": [
         "asl",
@@ -201,10 +238,16 @@
       "sign_id": "BAD",
       "gloss": "BAD",
       "aliases": [
+        "awful",
         "bad",
         "broken",
+        "fail",
+        "failed",
+        "horrible",
         "poor",
+        "sucks",
         "terrible",
+        "worst",
         "wrong"
       ],
       "tags": [
@@ -235,7 +278,11 @@
       "sign_id": "BATH",
       "gloss": "BATH",
       "aliases": [
-        "bath"
+        "bath",
+        "bathe",
+        "shower",
+        "soap",
+        "wash"
       ],
       "tags": [
         "asl",
@@ -249,7 +296,9 @@
       "sign_id": "BECAUSE",
       "gloss": "BECAUSE",
       "aliases": [
-        "because"
+        "because",
+        "cause",
+        "due"
       ],
       "tags": [
         "asl",
@@ -263,7 +312,12 @@
       "sign_id": "BED",
       "gloss": "BED",
       "aliases": [
-        "bed"
+        "asleep",
+        "bed",
+        "mattress",
+        "pillow",
+        "sleep",
+        "sleeping"
       ],
       "tags": [
         "asl",
@@ -305,7 +359,13 @@
       "sign_id": "BEFORE",
       "gloss": "BEFORE",
       "aliases": [
-        "before"
+        "ago",
+        "before",
+        "earlier",
+        "past",
+        "previously",
+        "prior",
+        "yesterday"
       ],
       "tags": [
         "asl",
@@ -319,7 +379,11 @@
       "sign_id": "BESIDE",
       "gloss": "BESIDE",
       "aliases": [
-        "beside"
+        "alongside",
+        "beside",
+        "near",
+        "nearby",
+        "next to"
       ],
       "tags": [
         "asl",
@@ -333,7 +397,13 @@
       "sign_id": "BETTER",
       "gloss": "BETTER",
       "aliases": [
-        "better"
+        "best",
+        "better",
+        "improve",
+        "improved",
+        "stronger",
+        "superior",
+        "upgrade"
       ],
       "tags": [
         "asl",
@@ -361,7 +431,10 @@
       "sign_id": "BLACK",
       "gloss": "BLACK",
       "aliases": [
-        "black"
+        "black",
+        "dark",
+        "nighttime",
+        "shadow"
       ],
       "tags": [
         "asl",
@@ -375,7 +448,12 @@
       "sign_id": "BLOW",
       "gloss": "BLOW",
       "aliases": [
-        "blow"
+        "air",
+        "blow",
+        "breath",
+        "breathe",
+        "breeze",
+        "wind"
       ],
       "tags": [
         "asl",
@@ -403,7 +481,13 @@
       "sign_id": "BOAT",
       "gloss": "BOAT",
       "aliases": [
-        "boat"
+        "boat",
+        "ocean",
+        "sail",
+        "sailing",
+        "sea",
+        "ship",
+        "yacht"
       ],
       "tags": [
         "asl",
@@ -417,7 +501,15 @@
       "sign_id": "BOOK",
       "gloss": "BOOK",
       "aliases": [
-        "book"
+        "book",
+        "guide",
+        "library",
+        "manual",
+        "news",
+        "notes",
+        "page",
+        "paper",
+        "story"
       ],
       "tags": [
         "asl",
@@ -431,7 +523,9 @@
       "sign_id": "BROTHER",
       "gloss": "BROTHER",
       "aliases": [
-        "brother"
+        "bro",
+        "brother",
+        "sibling"
       ],
       "tags": [
         "asl",
@@ -473,10 +567,15 @@
       "sign_id": "BUILD",
       "gloss": "BUILD",
       "aliases": [
+        "architecture",
+        "assemble",
         "build",
-        "create",
         "construct",
-        "develop"
+        "create",
+        "design",
+        "develop",
+        "engineer",
+        "setup"
       ],
       "tags": [
         "verb",
@@ -505,8 +604,14 @@
       "gloss": "CALLONPHONE",
       "aliases": [
         "call",
+        "call on phone",
         "callonphone",
-        "phone"
+        "cellphone",
+        "mobile",
+        "phone",
+        "ring",
+        "smartphone",
+        "telephone"
       ],
       "tags": [
         "asl",
@@ -520,7 +625,13 @@
       "sign_id": "CAN",
       "gloss": "CAN",
       "aliases": [
-        "can"
+        "able",
+        "allow",
+        "allowed",
+        "can",
+        "capable",
+        "may",
+        "possible"
       ],
       "tags": [
         "asl",
@@ -534,7 +645,17 @@
       "sign_id": "CAR",
       "gloss": "CAR",
       "aliases": [
-        "car"
+        "auto",
+        "bus",
+        "car",
+        "drive",
+        "driving",
+        "ride",
+        "road",
+        "street",
+        "traffic",
+        "truck",
+        "vehicle"
       ],
       "tags": [
         "asl",
@@ -618,7 +739,16 @@
       "sign_id": "CHILD",
       "gloss": "CHILD",
       "aliases": [
-        "child"
+        "baby",
+        "boy",
+        "child",
+        "daughter",
+        "kid",
+        "kids",
+        "son",
+        "student",
+        "teen",
+        "youth"
       ],
       "tags": [
         "asl",
@@ -660,7 +790,12 @@
       "sign_id": "CLEAN",
       "gloss": "CLEAN",
       "aliases": [
-        "clean"
+        "clean",
+        "clear",
+        "neat",
+        "pure",
+        "sanitize",
+        "tidy"
       ],
       "tags": [
         "asl",
@@ -674,7 +809,12 @@
       "sign_id": "CLOSE",
       "gloss": "CLOSE",
       "aliases": [
-        "close"
+        "close",
+        "lock",
+        "locked",
+        "private",
+        "sealed",
+        "shut"
       ],
       "tags": [
         "asl",
@@ -702,7 +842,12 @@
       "sign_id": "CLOUD",
       "gloss": "CLOUD",
       "aliases": [
-        "cloud"
+        "cloud",
+        "clouds",
+        "rain",
+        "sky",
+        "storm",
+        "weather"
       ],
       "tags": [
         "asl",
@@ -730,13 +875,20 @@
       "sign_id": "CODE",
       "gloss": "CODE",
       "aliases": [
+        "ai",
+        "algorithm",
+        "api",
+        "app",
         "code",
+        "coding",
+        "developer",
+        "javascript",
+        "model",
         "program",
-        "software",
         "programming",
         "python",
-        "javascript",
-        "api"
+        "software",
+        "typescript"
       ],
       "tags": [
         "tech",
@@ -749,13 +901,20 @@
       "sign_id": "COMPUTER",
       "gloss": "COMPUTER",
       "aliases": [
+        "browser",
         "computer",
+        "device",
+        "gpu",
+        "hardware",
+        "keyboard",
         "laptop",
         "mac",
-        "pc",
         "machine",
-        "hardware",
-        "gpu"
+        "pc",
+        "server",
+        "system",
+        "tech",
+        "technology"
       ],
       "tags": [
         "tech",
@@ -796,7 +955,11 @@
       "sign_id": "CRY",
       "gloss": "CRY",
       "aliases": [
-        "cry"
+        "cry",
+        "crying",
+        "emotional",
+        "tears",
+        "weep"
       ],
       "tags": [
         "asl",
@@ -810,7 +973,14 @@
       "sign_id": "CUT",
       "gloss": "CUT",
       "aliases": [
-        "cut"
+        "chop",
+        "cut",
+        "delete",
+        "edit",
+        "remove",
+        "slice",
+        "split",
+        "trim"
       ],
       "tags": [
         "asl",
@@ -824,7 +994,12 @@
       "sign_id": "CUTE",
       "gloss": "CUTE",
       "aliases": [
-        "cute"
+        "adorable",
+        "charming",
+        "cute",
+        "lovely",
+        "pretty",
+        "sweet"
       ],
       "tags": [
         "asl",
@@ -838,7 +1013,11 @@
       "sign_id": "DAD",
       "gloss": "DAD",
       "aliases": [
-        "dad"
+        "dad",
+        "daddy",
+        "father",
+        "papa",
+        "parent"
       ],
       "tags": [
         "asl",
@@ -852,7 +1031,10 @@
       "sign_id": "DANCE",
       "gloss": "DANCE",
       "aliases": [
-        "dance"
+        "dance",
+        "dancing",
+        "groove",
+        "party"
       ],
       "tags": [
         "asl",
@@ -866,7 +1048,12 @@
       "sign_id": "DIRTY",
       "gloss": "DIRTY",
       "aliases": [
-        "dirty"
+        "dirty",
+        "filthy",
+        "mess",
+        "messy",
+        "mud",
+        "polluted"
       ],
       "tags": [
         "asl",
@@ -922,7 +1109,15 @@
       "sign_id": "DOWN",
       "gloss": "DOWN",
       "aliases": [
-        "down"
+        "below",
+        "bottom",
+        "decrease",
+        "down",
+        "less",
+        "little",
+        "low",
+        "mini",
+        "small"
       ],
       "tags": [
         "asl",
@@ -950,7 +1145,17 @@
       "sign_id": "DRINK",
       "gloss": "DRINK",
       "aliases": [
-        "drink"
+        "beverage",
+        "bottle",
+        "coffee",
+        "cup",
+        "drink",
+        "juice",
+        "liquid",
+        "soda",
+        "tea",
+        "thirsty",
+        "water"
       ],
       "tags": [
         "asl",
@@ -964,7 +1169,12 @@
       "sign_id": "DROP",
       "gloss": "DROP",
       "aliases": [
-        "drop"
+        "crash",
+        "dip",
+        "drop",
+        "fell",
+        "lower",
+        "release"
       ],
       "tags": [
         "asl",
@@ -978,7 +1188,11 @@
       "sign_id": "DRY",
       "gloss": "DRY",
       "aliases": [
-        "dry"
+        "arid",
+        "dehydrated",
+        "dry",
+        "towel",
+        "wipe"
       ],
       "tags": [
         "asl",
@@ -1034,11 +1248,14 @@
       "sign_id": "EASY",
       "gloss": "EASY",
       "aliases": [
-        "easy",
-        "simple",
-        "effortless",
         "basic",
-        "light"
+        "easy",
+        "effortless",
+        "light",
+        "simple",
+        "smooth",
+        "straightforward",
+        "trivial"
       ],
       "tags": [
         "adjective",
@@ -1065,7 +1282,13 @@
       "sign_id": "EMPTY",
       "gloss": "EMPTY",
       "aliases": [
-        "empty"
+        "blank",
+        "empty",
+        "missing",
+        "none",
+        "nothing",
+        "void",
+        "zero"
       ],
       "tags": [
         "asl",
@@ -1079,7 +1302,9 @@
       "sign_id": "EVERY",
       "gloss": "EVERY",
       "aliases": [
-        "every"
+        "each",
+        "every",
+        "every single"
       ],
       "tags": [
         "asl",
@@ -1093,7 +1318,12 @@
       "sign_id": "EYE",
       "gloss": "EYE",
       "aliases": [
-        "eye"
+        "eye",
+        "eyes",
+        "focus",
+        "gaze",
+        "sight",
+        "vision"
       ],
       "tags": [
         "asl",
@@ -1107,7 +1337,10 @@
       "sign_id": "FACE",
       "gloss": "FACE",
       "aliases": [
-        "face"
+        "expression",
+        "face",
+        "front",
+        "headshot"
       ],
       "tags": [
         "asl",
@@ -1121,7 +1354,11 @@
       "sign_id": "FALL",
       "gloss": "FALL",
       "aliases": [
-        "fall"
+        "autumn",
+        "collapse",
+        "fall",
+        "slip",
+        "tumble"
       ],
       "tags": [
         "asl",
@@ -1149,7 +1386,14 @@
       "sign_id": "FAST",
       "gloss": "FAST",
       "aliases": [
-        "fast"
+        "fast",
+        "hurry",
+        "instant",
+        "quick",
+        "quickly",
+        "rapid",
+        "speed",
+        "swift"
       ],
       "tags": [
         "asl",
@@ -1163,10 +1407,15 @@
       "sign_id": "FEEL",
       "gloss": "FEEL",
       "aliases": [
-        "feel",
+        "comfort",
         "emotion",
+        "experience",
+        "feel",
+        "feeling",
+        "mood",
         "sense",
-        "feeling"
+        "touch",
+        "vibe"
       ],
       "tags": [
         "verb",
@@ -1179,7 +1428,14 @@
       "sign_id": "FEET",
       "gloss": "FEET",
       "aliases": [
-        "feet"
+        "feet",
+        "foot",
+        "run",
+        "running",
+        "stand",
+        "standing",
+        "step",
+        "walking"
       ],
       "tags": [
         "asl",
@@ -1193,7 +1449,15 @@
       "sign_id": "FIND",
       "gloss": "FIND",
       "aliases": [
-        "find"
+        "detect",
+        "discover",
+        "explore",
+        "find",
+        "found",
+        "locate",
+        "search",
+        "spot",
+        "uncover"
       ],
       "tags": [
         "asl",
@@ -1207,7 +1471,11 @@
       "sign_id": "FINE",
       "gloss": "FINE",
       "aliases": [
-        "fine"
+        "acceptable",
+        "alright",
+        "decent",
+        "fine",
+        "satisfactory"
       ],
       "tags": [
         "asl",
@@ -1237,9 +1505,16 @@
       "aliases": [
         "already",
         "complete",
+        "completed",
+        "conclude",
         "done",
         "end",
-        "finish"
+        "final",
+        "finish",
+        "ready",
+        "succeed",
+        "success",
+        "wrap"
       ],
       "tags": [
         "asl",
@@ -1270,7 +1545,14 @@
       "sign_id": "FIRST",
       "gloss": "FIRST",
       "aliases": [
-        "first"
+        "1st",
+        "beginning",
+        "first",
+        "initial",
+        "number one",
+        "one",
+        "primary",
+        "top"
       ],
       "tags": [
         "asl",
@@ -1326,9 +1608,21 @@
       "sign_id": "FOOD",
       "gloss": "FOOD",
       "aliases": [
+        "ate",
+        "breakfast",
+        "cook",
+        "cooking",
+        "delicious",
+        "dinner",
         "eat",
+        "eating",
         "food",
-        "meal"
+        "kitchen",
+        "lunch",
+        "meal",
+        "restaurant",
+        "snack",
+        "taste"
       ],
       "tags": [
         "asl",
@@ -1356,7 +1650,11 @@
       "sign_id": "FRENCHFRIES",
       "gloss": "FRENCHFRIES",
       "aliases": [
-        "frenchfries"
+        "chips",
+        "french fries",
+        "frenchfries",
+        "fries",
+        "potato"
       ],
       "tags": [
         "asl",
@@ -1370,11 +1668,15 @@
       "sign_id": "FRIEND",
       "gloss": "FRIEND",
       "aliases": [
-        "friend",
+        "bestie",
         "buddy",
+        "colleague",
+        "companion",
+        "friend",
+        "mate",
+        "pal",
         "partner",
-        "team",
-        "colleague"
+        "team"
       ],
       "tags": [
         "social",
@@ -1401,7 +1703,12 @@
       "sign_id": "GARBAGE",
       "gloss": "GARBAGE",
       "aliases": [
-        "garbage"
+        "garbage",
+        "junk",
+        "rubbish",
+        "spam",
+        "trash",
+        "waste"
       ],
       "tags": [
         "asl",
@@ -1415,7 +1722,14 @@
       "sign_id": "GIFT",
       "gloss": "GIFT",
       "aliases": [
-        "gift"
+        "award",
+        "bonus",
+        "freebie",
+        "gift",
+        "prize",
+        "reward",
+        "surprise",
+        "win"
       ],
       "tags": [
         "asl",
@@ -1443,7 +1757,11 @@
       "sign_id": "GIRL",
       "gloss": "GIRL",
       "aliases": [
-        "girl"
+        "female",
+        "girl",
+        "lady",
+        "sister",
+        "woman"
       ],
       "tags": [
         "asl",
@@ -1457,7 +1775,18 @@
       "sign_id": "GIVE",
       "gloss": "GIVE",
       "aliases": [
-        "give"
+        "deliver",
+        "donate",
+        "gave",
+        "give",
+        "grant",
+        "hand",
+        "offer",
+        "pass",
+        "pay",
+        "provide",
+        "send",
+        "share"
       ],
       "tags": [
         "asl",
@@ -1471,7 +1800,11 @@
       "sign_id": "GLASSWINDOW",
       "gloss": "GLASSWINDOW",
       "aliases": [
-        "glasswindow"
+        "glass",
+        "glass window",
+        "glasswindow",
+        "pane",
+        "window"
       ],
       "tags": [
         "asl",
@@ -1485,11 +1818,18 @@
       "sign_id": "GO",
       "gloss": "GO",
       "aliases": [
+        "arrive",
+        "come",
         "go",
+        "gone",
         "leave",
         "move",
         "proceed",
-        "walk"
+        "travel",
+        "trip",
+        "visit",
+        "walk",
+        "went"
       ],
       "tags": [
         "asl",
@@ -1505,12 +1845,22 @@
       "sign_id": "GOOD",
       "gloss": "GOOD",
       "aliases": [
+        "amazing",
+        "awesome",
+        "brilliant",
+        "cool",
+        "excellent",
+        "fantastic",
+        "fine",
         "good",
         "great",
         "nice",
-        "awesome",
+        "perfect",
+        "positive",
+        "solid",
+        "super",
         "well",
-        "fine"
+        "wonderful"
       ],
       "tags": [
         "adjective",
@@ -1524,8 +1874,9 @@
       "gloss": "GOODBYE",
       "aliases": [
         "bye",
-        "goodbye",
+        "cya",
         "farewell",
+        "goodbye",
         "see you"
       ],
       "tags": [
@@ -1553,7 +1904,10 @@
       "sign_id": "GRANDMA",
       "gloss": "GRANDMA",
       "aliases": [
-        "grandma"
+        "grandma",
+        "grandmother",
+        "granny",
+        "nana"
       ],
       "tags": [
         "asl",
@@ -1567,6 +1921,8 @@
       "sign_id": "GRANDPA",
       "gloss": "GRANDPA",
       "aliases": [
+        "granddad",
+        "grandfather",
         "grandpa"
       ],
       "tags": [
@@ -1581,7 +1937,16 @@
       "sign_id": "GRASS",
       "gloss": "GRASS",
       "aliases": [
-        "grass"
+        "field",
+        "garden",
+        "grass",
+        "lawn",
+        "nature",
+        "park",
+        "plant",
+        "plants",
+        "tree",
+        "trees"
       ],
       "tags": [
         "asl",
@@ -1638,10 +2003,15 @@
       "gloss": "HAPPY",
       "aliases": [
         "cheerful",
+        "delighted",
         "excited",
         "glad",
         "happy",
-        "joy"
+        "joy",
+        "pleased",
+        "smile",
+        "smiling",
+        "thrilled"
       ],
       "tags": [
         "asl",
@@ -1657,11 +2027,17 @@
       "sign_id": "HARD",
       "gloss": "HARD",
       "aliases": [
-        "hard",
-        "difficult",
+        "challenge",
+        "challenging",
         "complex",
+        "complicated",
+        "difficult",
+        "hard",
+        "heavy",
+        "intense",
+        "strong",
         "tough",
-        "challenge"
+        "tricky"
       ],
       "tags": [
         "adjective",
@@ -1688,6 +2064,10 @@
       "sign_id": "HATE",
       "gloss": "HATE",
       "aliases": [
+        "annoying",
+        "despise",
+        "detest",
+        "dislike",
         "hate"
       ],
       "tags": [
@@ -1702,7 +2082,14 @@
       "sign_id": "HAVE",
       "gloss": "HAVE",
       "aliases": [
-        "have"
+        "contain",
+        "get",
+        "have",
+        "hold",
+        "include",
+        "keep",
+        "own",
+        "possess"
       ],
       "tags": [
         "asl",
@@ -1716,7 +2103,11 @@
       "sign_id": "HAVETO",
       "gloss": "HAVETO",
       "aliases": [
-        "haveto"
+        "have to",
+        "haveto",
+        "mandatory",
+        "need to",
+        "required"
       ],
       "tags": [
         "asl",
@@ -1730,7 +2121,12 @@
       "sign_id": "HEAD",
       "gloss": "HEAD",
       "aliases": [
-        "head"
+        "boss",
+        "brain",
+        "head",
+        "leader",
+        "mind",
+        "skull"
       ],
       "tags": [
         "asl",
@@ -1744,7 +2140,10 @@
       "sign_id": "HEAR",
       "gloss": "HEAR",
       "aliases": [
-        "hear"
+        "hear",
+        "heard",
+        "noise",
+        "volume"
       ],
       "tags": [
         "asl",
@@ -1775,7 +2174,9 @@
         "greetings",
         "hello",
         "hey",
-        "hi"
+        "hi",
+        "howdy",
+        "yo"
       ],
       "tags": [
         "asl",
@@ -1791,10 +2192,16 @@
       "sign_id": "HELP",
       "gloss": "HELP",
       "aliases": [
-        "help",
+        "advice",
+        "aid",
         "assist",
+        "help",
+        "helpful",
+        "save",
         "support",
-        "aid"
+        "tip",
+        "tips",
+        "useful"
       ],
       "tags": [
         "verb",
@@ -1823,6 +2230,7 @@
       "aliases": [
         "here",
         "local",
+        "right here",
         "this place"
       ],
       "tags": [
@@ -1836,7 +2244,13 @@
       "sign_id": "HESHEIT",
       "gloss": "HESHEIT",
       "aliases": [
-        "hesheit"
+        "he",
+        "her",
+        "herself",
+        "hesheit",
+        "him",
+        "himself",
+        "she"
       ],
       "tags": [
         "asl",
@@ -1850,7 +2264,12 @@
       "sign_id": "HIDE",
       "gloss": "HIDE",
       "aliases": [
-        "hide"
+        "conceal",
+        "cover",
+        "hidden",
+        "hide",
+        "invisible",
+        "secret"
       ],
       "tags": [
         "asl",
@@ -1864,7 +2283,17 @@
       "sign_id": "HIGH",
       "gloss": "HIGH",
       "aliases": [
-        "high"
+        "above",
+        "elevated",
+        "high",
+        "huge",
+        "level",
+        "max",
+        "maximum",
+        "peak",
+        "tall",
+        "up",
+        "upper"
       ],
       "tags": [
         "asl",
@@ -1878,8 +2307,15 @@
       "sign_id": "HOME",
       "gloss": "HOME",
       "aliases": [
+        "apartment",
+        "base",
+        "building",
         "home",
-        "house"
+        "house",
+        "live",
+        "living",
+        "place",
+        "room"
       ],
       "tags": [
         "asl",
@@ -1907,7 +2343,14 @@
       "sign_id": "HOT",
       "gloss": "HOT",
       "aliases": [
-        "hot"
+        "burning",
+        "fire",
+        "heat",
+        "hot",
+        "spicy",
+        "summer",
+        "trending",
+        "warm"
       ],
       "tags": [
         "asl",
@@ -1923,6 +2366,8 @@
       "aliases": [
         "how",
         "method",
+        "process",
+        "steps",
         "way"
       ],
       "tags": [
@@ -1936,7 +2381,10 @@
       "sign_id": "HUNGRY",
       "gloss": "HUNGRY",
       "aliases": [
-        "hungry"
+        "appetite",
+        "craving",
+        "hungry",
+        "starving"
       ],
       "tags": [
         "asl",
@@ -1966,6 +2414,12 @@
       "sign_id": "ICECREAM",
       "gloss": "ICECREAM",
       "aliases": [
+        "cold",
+        "dessert",
+        "freeze",
+        "frozen",
+        "ice",
+        "ice cream",
         "icecream"
       ],
       "tags": [
@@ -1980,7 +2434,11 @@
       "sign_id": "IF",
       "gloss": "IF",
       "aliases": [
-        "if"
+        "assuming",
+        "case",
+        "if",
+        "suppose",
+        "whether"
       ],
       "tags": [
         "asl",
@@ -1994,10 +2452,19 @@
       "sign_id": "IMPORTANT",
       "gloss": "IMPORTANT",
       "aliases": [
-        "important",
-        "key",
+        "big",
+        "critical",
         "crucial",
         "essential",
+        "important",
+        "key",
+        "main",
+        "major",
+        "matter",
+        "matters",
+        "priority",
+        "serious",
+        "special",
         "valuable",
         "worth"
       ],
@@ -2012,7 +2479,11 @@
       "sign_id": "INTO",
       "gloss": "INTO",
       "aliases": [
-        "into"
+        "enter",
+        "inside",
+        "into",
+        "join",
+        "within"
       ],
       "tags": [
         "asl",
@@ -2054,7 +2525,11 @@
       "sign_id": "JUMP",
       "gloss": "JUMP",
       "aliases": [
-        "jump"
+        "bounce",
+        "hop",
+        "jump",
+        "leap",
+        "skip"
       ],
       "tags": [
         "asl",
@@ -2068,7 +2543,10 @@
       "sign_id": "KISS",
       "gloss": "KISS",
       "aliases": [
-        "kiss"
+        "affection",
+        "kiss",
+        "romance",
+        "romantic"
       ],
       "tags": [
         "asl",
@@ -2096,9 +2574,18 @@
       "sign_id": "KNOW",
       "gloss": "KNOW",
       "aliases": [
-        "know",
         "aware",
-        "familiar"
+        "fact",
+        "facts",
+        "familiar",
+        "info",
+        "information",
+        "knew",
+        "know",
+        "knowledge",
+        "known",
+        "realize",
+        "recognize"
       ],
       "tags": [
         "verb",
@@ -2111,7 +2598,12 @@
       "sign_id": "LAMP",
       "gloss": "LAMP",
       "aliases": [
-        "lamp"
+        "bright",
+        "bulb",
+        "flash",
+        "glow",
+        "lamp",
+        "shine"
       ],
       "tags": [
         "asl",
@@ -2125,7 +2617,13 @@
       "sign_id": "LATER",
       "gloss": "LATER",
       "aliases": [
-        "later"
+        "eventually",
+        "future",
+        "later",
+        "next",
+        "soon",
+        "tomorrow",
+        "upcoming"
       ],
       "tags": [
         "asl",
@@ -2139,9 +2637,19 @@
       "sign_id": "LEARN",
       "gloss": "LEARN",
       "aliases": [
+        "class",
+        "course",
+        "education",
         "learn",
+        "lesson",
+        "practice",
+        "school",
+        "skill",
         "study",
-        "education"
+        "teach",
+        "teaching",
+        "training",
+        "tutorial"
       ],
       "tags": [
         "verb",
@@ -2155,8 +2663,11 @@
       "gloss": "LIKE",
       "aliases": [
         "enjoy",
+        "favorite",
+        "fond",
         "like",
-        "prefer"
+        "prefer",
+        "similar"
       ],
       "tags": [
         "asl",
@@ -2202,8 +2713,12 @@
       "aliases": [
         "audio",
         "hear",
+        "hearing",
         "listen",
-        "sound"
+        "pay attention",
+        "podcast",
+        "sound",
+        "tune"
       ],
       "tags": [
         "asl",
@@ -2220,8 +2735,15 @@
       "sign_id": "LOOK",
       "gloss": "LOOK",
       "aliases": [
+        "appear",
+        "browse",
+        "check",
+        "glance",
+        "inspect",
         "look",
         "see",
+        "seem",
+        "stare",
         "view",
         "watch"
       ],
@@ -2237,7 +2759,10 @@
       "sign_id": "LOUD",
       "gloss": "LOUD",
       "aliases": [
-        "loud"
+        "blast",
+        "boom",
+        "loud",
+        "loudly"
       ],
       "tags": [
         "asl",
@@ -2251,8 +2776,12 @@
       "sign_id": "LOVE",
       "gloss": "LOVE",
       "aliases": [
+        "adore",
+        "favourite",
+        "heart",
         "love",
-        "adore"
+        "passion",
+        "passionate"
       ],
       "tags": [
         "verb",
@@ -2265,7 +2794,14 @@
       "sign_id": "MAD",
       "gloss": "MAD",
       "aliases": [
-        "mad"
+        "angry",
+        "annoyed",
+        "crazy",
+        "frustrated",
+        "furious",
+        "insane",
+        "mad",
+        "wild"
       ],
       "tags": [
         "asl",
@@ -2282,7 +2818,12 @@
         "build",
         "craft",
         "create",
+        "form",
+        "generate",
+        "made",
         "make",
+        "making",
+        "prepare",
         "produce"
       ],
       "tags": [
@@ -2299,6 +2840,11 @@
       "sign_id": "MAN",
       "gloss": "MAN",
       "aliases": [
+        "dude",
+        "fellow",
+        "gentleman",
+        "husband",
+        "male",
         "man"
       ],
       "tags": [
@@ -2313,7 +2859,20 @@
       "sign_id": "MANY",
       "gloss": "MANY",
       "aliases": [
-        "many"
+        "bunch",
+        "count",
+        "lot",
+        "lots",
+        "many",
+        "millions",
+        "most",
+        "multiple",
+        "number",
+        "numbers",
+        "plenty",
+        "several",
+        "thousands",
+        "tons"
       ],
       "tags": [
         "asl",
@@ -2341,6 +2900,7 @@
       "sign_id": "MINEMY",
       "gloss": "MINEMY",
       "aliases": [
+        "mine",
         "minemy"
       ],
       "tags": [
@@ -2369,7 +2929,10 @@
       "sign_id": "MOM",
       "gloss": "MOM",
       "aliases": [
-        "mom"
+        "mama",
+        "mom",
+        "mommy",
+        "mother"
       ],
       "tags": [
         "asl",
@@ -2383,7 +2946,11 @@
       "sign_id": "MOON",
       "gloss": "MOON",
       "aliases": [
-        "moon"
+        "galaxy",
+        "moon",
+        "space",
+        "star",
+        "stars"
       ],
       "tags": [
         "asl",
@@ -2397,10 +2964,17 @@
       "sign_id": "MORE",
       "gloss": "MORE",
       "aliases": [
-        "more",
-        "extra",
         "additional",
+        "again",
+        "bigger",
+        "extra",
+        "further",
+        "grow",
+        "growing",
+        "growth",
+        "higher",
         "increase",
+        "more",
         "plus"
       ],
       "tags": [
@@ -2414,7 +2988,11 @@
       "sign_id": "MORNING",
       "gloss": "MORNING",
       "aliases": [
-        "morning"
+        "am",
+        "dawn",
+        "early",
+        "morning",
+        "sunrise"
       ],
       "tags": [
         "asl",
@@ -2442,6 +3020,8 @@
       "sign_id": "MOUTH",
       "gloss": "MOUTH",
       "aliases": [
+        "bite",
+        "chew",
         "mouth"
       ],
       "tags": [
@@ -2456,11 +3036,20 @@
       "sign_id": "MUSIC",
       "gloss": "MUSIC",
       "aliases": [
-        "music",
-        "song",
+        "band",
+        "beat",
+        "concert",
+        "guitar",
         "melody",
+        "music",
+        "piano",
+        "playlist",
+        "rhythm",
         "sing",
-        "band"
+        "singing",
+        "song",
+        "songs",
+        "track"
       ],
       "tags": [
         "media",
@@ -2473,7 +3062,12 @@
       "sign_id": "NAP",
       "gloss": "NAP",
       "aliases": [
-        "nap"
+        "break",
+        "exhausted",
+        "nap",
+        "relax",
+        "rest",
+        "tired"
       ],
       "tags": [
         "asl",
@@ -2501,10 +3095,13 @@
       "sign_id": "NEED",
       "gloss": "NEED",
       "aliases": [
-        "need",
+        "lack",
         "must",
-        "require",
-        "necessary"
+        "necessary",
+        "need",
+        "needed",
+        "needs",
+        "require"
       ],
       "tags": [
         "verb",
@@ -2517,11 +3114,16 @@
       "sign_id": "NEW",
       "gloss": "NEW",
       "aliases": [
-        "new",
+        "brand new",
         "fresh",
         "latest",
+        "modern",
+        "new",
+        "novel",
         "recent",
-        "modern"
+        "update",
+        "updated",
+        "version"
       ],
       "tags": [
         "adjective",
@@ -2534,7 +3136,12 @@
       "sign_id": "NIGHT",
       "gloss": "NIGHT",
       "aliases": [
-        "night"
+        "evening",
+        "late",
+        "midnight",
+        "night",
+        "pm",
+        "tonight"
       ],
       "tags": [
         "asl",
@@ -2549,11 +3156,15 @@
       "gloss": "NO",
       "aliases": [
         "cannot",
+        "deny",
         "don't",
+        "false",
+        "negative",
         "never",
         "no",
         "nope",
-        "not"
+        "not",
+        "refuse"
       ],
       "tags": [
         "asl",
@@ -2570,6 +3181,10 @@
       "sign_id": "NOISY",
       "gloss": "NOISY",
       "aliases": [
+        "chaos",
+        "chaotic",
+        "clutter",
+        "distracting",
         "noisy"
       ],
       "tags": [
@@ -2598,7 +3213,12 @@
       "sign_id": "NOT",
       "gloss": "NOT",
       "aliases": [
-        "not"
+        "cant",
+        "dont",
+        "neither",
+        "not",
+        "without",
+        "wont"
       ],
       "tags": [
         "asl",
@@ -2612,8 +3232,12 @@
       "sign_id": "NOW",
       "gloss": "NOW",
       "aliases": [
+        "active",
         "currently",
+        "immediately",
         "now",
+        "presently",
+        "right now",
         "today"
       ],
       "tags": [
@@ -2643,10 +3267,15 @@
       "gloss": "OLD",
       "aliases": [
         "age",
+        "aged",
         "ancient",
+        "classic",
+        "former",
+        "history",
         "legacy",
         "old",
-        "previous"
+        "previous",
+        "vintage"
       ],
       "tags": [
         "adjective",
@@ -2676,7 +3305,15 @@
       "sign_id": "OPEN",
       "gloss": "OPEN",
       "aliases": [
-        "open"
+        "access",
+        "available",
+        "free",
+        "open",
+        "open source",
+        "opensource",
+        "public",
+        "reveal",
+        "unlock"
       ],
       "tags": [
         "asl",
@@ -2704,7 +3341,12 @@
       "sign_id": "OUTSIDE",
       "gloss": "OUTSIDE",
       "aliases": [
-        "outside"
+        "away",
+        "external",
+        "outdoor",
+        "outdoors",
+        "outside",
+        "worldwide"
       ],
       "tags": [
         "asl",
@@ -2718,7 +3360,14 @@
       "sign_id": "OWIE",
       "gloss": "OWIE",
       "aliases": [
-        "owie"
+        "damage",
+        "hurt",
+        "ill",
+        "injury",
+        "ouch",
+        "owie",
+        "pain",
+        "sick"
       ],
       "tags": [
         "asl",
@@ -2788,7 +3437,23 @@
       "sign_id": "PENNY",
       "gloss": "PENNY",
       "aliases": [
-        "penny"
+        "bank",
+        "bought",
+        "budget",
+        "buy",
+        "buying",
+        "cash",
+        "cheap",
+        "coin",
+        "cost",
+        "dollar",
+        "dollars",
+        "expensive",
+        "money",
+        "penny",
+        "price",
+        "rich",
+        "sell"
       ],
       "tags": [
         "asl",
@@ -2802,11 +3467,19 @@
       "sign_id": "PEOPLE",
       "gloss": "PEOPLE",
       "aliases": [
-        "people",
-        "community",
-        "users",
         "audience",
-        "everyone"
+        "community",
+        "crowd",
+        "everybody",
+        "everyone",
+        "family",
+        "folks",
+        "group",
+        "guys",
+        "humans",
+        "people",
+        "society",
+        "users"
       ],
       "tags": [
         "noun",
@@ -2819,7 +3492,19 @@
       "sign_id": "PERSON",
       "gloss": "PERSON",
       "aliases": [
-        "person"
+        "anyone",
+        "character",
+        "creator",
+        "guest",
+        "guy",
+        "host",
+        "human",
+        "individual",
+        "person",
+        "player",
+        "somebody",
+        "someone",
+        "user"
       ],
       "tags": [
         "asl",
@@ -2847,10 +3532,18 @@
       "sign_id": "PLAY",
       "gloss": "PLAY",
       "aliases": [
-        "play",
-        "game",
+        "act",
+        "compete",
+        "enjoyment",
         "fun",
-        "enjoyment"
+        "game",
+        "games",
+        "gaming",
+        "match",
+        "perform",
+        "play",
+        "sport",
+        "sports"
       ],
       "tags": [
         "verb",
@@ -2864,8 +3557,10 @@
       "sign_id": "PLEASE",
       "gloss": "PLEASE",
       "aliases": [
+        "kindly",
         "please",
-        "kindly"
+        "polite",
+        "request"
       ],
       "tags": [
         "social",
@@ -2878,10 +3573,17 @@
       "sign_id": "QUESTION",
       "gloss": "QUESTION",
       "aliases": [
-        "question",
         "ask",
+        "doubt",
         "inquire",
-        "query"
+        "issue",
+        "issues",
+        "mystery",
+        "problem",
+        "problems",
+        "query",
+        "question",
+        "quiz"
       ],
       "tags": [
         "discourse",
@@ -2894,12 +3596,16 @@
       "sign_id": "READ",
       "gloss": "READ",
       "aliases": [
-        "read",
         "article",
-        "text",
-        "document",
         "caption",
-        "subtitle"
+        "document",
+        "peruse",
+        "read",
+        "reading",
+        "review",
+        "scan",
+        "subtitle",
+        "text"
       ],
       "tags": [
         "verb",
@@ -2912,9 +3618,12 @@
       "sign_id": "SAD",
       "gloss": "SAD",
       "aliases": [
-        "sad",
-        "unhappy",
+        "depressed",
         "disappointed",
+        "sad",
+        "tragic",
+        "unfortunate",
+        "unhappy",
         "upset"
       ],
       "tags": [
@@ -2928,10 +3637,15 @@
       "sign_id": "SEE",
       "gloss": "SEE",
       "aliases": [
-        "see",
-        "saw",
+        "display",
         "notice",
-        "visual"
+        "saw",
+        "see",
+        "seen",
+        "show",
+        "showing",
+        "visual",
+        "witness"
       ],
       "tags": [
         "verb",
@@ -2944,9 +3658,12 @@
       "sign_id": "SORRY",
       "gloss": "SORRY",
       "aliases": [
-        "sorry",
         "apologize",
-        "excuse"
+        "apology",
+        "excuse",
+        "pardon",
+        "regret",
+        "sorry"
       ],
       "tags": [
         "social",
@@ -2959,12 +3676,24 @@
       "sign_id": "SPEAK",
       "gloss": "SPEAK",
       "aliases": [
-        "speak",
-        "talk",
+        "chat",
+        "conversation",
+        "discuss",
+        "explain",
+        "explaining",
+        "interview",
+        "mention",
+        "said",
         "say",
+        "saying",
+        "speak",
+        "speech",
+        "talk",
+        "talking",
         "tell",
-        "voice",
-        "explain"
+        "telling",
+        "told",
+        "voice"
       ],
       "tags": [
         "verb",
@@ -2978,11 +3707,17 @@
       "sign_id": "START",
       "gloss": "START",
       "aliases": [
-        "start",
         "begin",
+        "boot",
+        "initiate",
+        "intro",
+        "introduce",
+        "kick off",
         "launch",
         "open",
-        "initiate"
+        "start",
+        "started",
+        "trigger"
       ],
       "tags": [
         "verb",
@@ -2995,11 +3730,13 @@
       "sign_id": "STOP",
       "gloss": "STOP",
       "aliases": [
-        "stop",
-        "halt",
-        "quit",
+        "block",
         "cancel",
-        "block"
+        "ending",
+        "halt",
+        "prevent",
+        "quit",
+        "stop"
       ],
       "tags": [
         "verb",
@@ -3012,10 +3749,12 @@
       "sign_id": "THANK_YOU",
       "gloss": "THANK YOU",
       "aliases": [
-        "thanks",
-        "thank you",
+        "appreciate",
+        "cheers",
         "grateful",
-        "appreciate"
+        "thank",
+        "thank you",
+        "thanks"
       ],
       "tags": [
         "social",
@@ -3028,10 +3767,11 @@
       "sign_id": "THERE",
       "gloss": "THERE",
       "aliases": [
-        "there",
-        "remote",
         "over there",
-        "that place"
+        "remote",
+        "that place",
+        "there",
+        "where"
       ],
       "tags": [
         "location",
@@ -3044,10 +3784,12 @@
       "sign_id": "THEY",
       "gloss": "THEY",
       "aliases": [
-        "they",
-        "them",
         "their",
-        "those"
+        "them",
+        "themselves",
+        "they",
+        "those",
+        "those people"
       ],
       "tags": [
         "pronoun",
@@ -3060,11 +3802,21 @@
       "sign_id": "THINK",
       "gloss": "THINK",
       "aliases": [
-        "think",
-        "idea",
-        "consider",
         "believe",
-        "thought"
+        "consider",
+        "decide",
+        "decision",
+        "guess",
+        "idea",
+        "ideas",
+        "imagine",
+        "opinion",
+        "plan",
+        "planning",
+        "think",
+        "thought",
+        "thoughts",
+        "wonder"
       ],
       "tags": [
         "verb",
@@ -3077,11 +3829,26 @@
       "sign_id": "TIME",
       "gloss": "TIME",
       "aliases": [
-        "time",
         "clock",
+        "date",
+        "day",
+        "days",
+        "era",
         "hour",
+        "hours",
         "minute",
-        "schedule"
+        "minutes",
+        "moment",
+        "month",
+        "months",
+        "period",
+        "schedule",
+        "time",
+        "timeline",
+        "week",
+        "weeks",
+        "year",
+        "years"
       ],
       "tags": [
         "time",
@@ -3094,10 +3861,13 @@
       "sign_id": "TODAY",
       "gloss": "TODAY",
       "aliases": [
-        "today",
-        "now",
         "currently",
-        "present"
+        "daily",
+        "now",
+        "nowadays",
+        "present",
+        "this day",
+        "today"
       ],
       "tags": [
         "time",
@@ -3110,7 +3880,11 @@
       "sign_id": "TV",
       "gloss": "TV",
       "aliases": [
+        "broadcast",
+        "monitor",
+        "netflix",
         "screen",
+        "series",
         "television",
         "tv",
         "video"
@@ -3127,10 +3901,14 @@
       "sign_id": "UNDERSTAND",
       "gloss": "UNDERSTAND",
       "aliases": [
-        "understand",
         "comprehend",
         "get it",
-        "got it"
+        "got it",
+        "grasp",
+        "makes sense",
+        "realized",
+        "understand",
+        "understood"
       ],
       "tags": [
         "verb",
@@ -3143,13 +3921,19 @@
       "sign_id": "VIDEO",
       "gloss": "VIDEO",
       "aliases": [
-        "video",
-        "youtube",
         "channel",
-        "episode",
         "clip",
+        "clips",
+        "content",
+        "episode",
         "film",
-        "movie"
+        "movie",
+        "recording",
+        "stream",
+        "streaming",
+        "video",
+        "vlog",
+        "youtube"
       ],
       "tags": [
         "media",
@@ -3163,10 +3947,16 @@
       "sign_id": "WAIT",
       "gloss": "WAIT",
       "aliases": [
-        "wait",
+        "delay",
         "hold on",
+        "loading",
+        "patience",
+        "patient",
         "pause",
-        "stay"
+        "pending",
+        "second",
+        "stay",
+        "wait"
       ],
       "tags": [
         "verb",
@@ -3179,8 +3969,13 @@
       "sign_id": "WANT",
       "gloss": "WANT",
       "aliases": [
-        "want",
+        "choose",
         "desire",
+        "hope",
+        "looking for",
+        "pick",
+        "seeking",
+        "want",
         "wish",
         "would like"
       ],
@@ -3195,10 +3990,16 @@
       "sign_id": "WATCH",
       "gloss": "WATCH",
       "aliases": [
-        "watch",
+        "follow",
         "look",
+        "observe",
+        "subscribe",
+        "subscribed",
         "view",
-        "observe"
+        "viewer",
+        "viewers",
+        "watch",
+        "watching"
       ],
       "tags": [
         "verb",
@@ -3212,10 +4013,11 @@
       "sign_id": "WE",
       "gloss": "WE",
       "aliases": [
-        "we",
-        "us",
         "our",
-        "ourselves"
+        "ourselves",
+        "together",
+        "us",
+        "we"
       ],
       "tags": [
         "pronoun",
@@ -3228,8 +4030,10 @@
       "sign_id": "WELCOME",
       "gloss": "WELCOME",
       "aliases": [
+        "glad to have",
+        "invite",
         "welcome",
-        "invite"
+        "welcome back"
       ],
       "tags": [
         "greeting",
@@ -3242,6 +4046,7 @@
       "sign_id": "WHAT",
       "gloss": "WHAT",
       "aliases": [
+        "huh",
         "what",
         "which"
       ],
@@ -3256,8 +4061,10 @@
       "sign_id": "WHY",
       "gloss": "WHY",
       "aliases": [
-        "why",
-        "reason"
+        "for what",
+        "how come",
+        "reason",
+        "why"
       ],
       "tags": [
         "question",
@@ -3270,11 +4077,23 @@
       "sign_id": "WORK",
       "gloss": "WORK",
       "aliases": [
-        "work",
+        "business",
+        "career",
+        "company",
+        "effort",
+        "feature",
+        "function",
         "job",
-        "task",
+        "jobs",
+        "office",
+        "product",
         "project",
-        "effort"
+        "service",
+        "task",
+        "tasks",
+        "work",
+        "working",
+        "works"
       ],
       "tags": [
         "verb",
@@ -3287,11 +4106,18 @@
       "sign_id": "WORLD",
       "gloss": "WORLD",
       "aliases": [
-        "world",
-        "global",
+        "city",
+        "country",
         "earth",
+        "global",
+        "international",
+        "internet",
+        "life",
+        "online",
         "planet",
-        "international"
+        "universe",
+        "web",
+        "world"
       ],
       "tags": [
         "noun",
@@ -3304,11 +4130,23 @@
       "sign_id": "WRITE",
       "gloss": "WRITE",
       "aliases": [
-        "write",
-        "note",
         "author",
+        "comment",
+        "comments",
+        "draft",
+        "email",
+        "letter",
+        "log",
+        "message",
+        "note",
+        "post",
+        "record",
+        "script",
         "type",
-        "script"
+        "typing",
+        "write",
+        "written",
+        "wrote"
       ],
       "tags": [
         "verb",
@@ -3321,12 +4159,19 @@
       "sign_id": "YES",
       "gloss": "YES",
       "aliases": [
-        "yes",
+        "absolutely",
+        "agree",
+        "correct",
+        "definitely",
+        "exactly",
+        "indeed",
+        "of course",
+        "right",
+        "sure",
+        "true",
         "yeah",
         "yep",
-        "correct",
-        "right",
-        "agree"
+        "yes"
       ],
       "tags": [
         "response",
@@ -3339,8 +4184,11 @@
       "sign_id": "YOU",
       "gloss": "YOU",
       "aliases": [
+        "ya",
+        "yall",
         "you",
         "your",
+        "yours",
         "yourself"
       ],
       "tags": [

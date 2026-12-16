@@ -348,3 +348,105 @@ def test_overcrowded_cue_prunes_excess_tokens_for_readable_pacing() -> None:
     assert 2 <= len(tokens) <= 6
     for tok in tokens:
         assert tok["speed_scale"] <= 1.5, f"Token {tok} signing too fast ({tok['speed_scale']}x)"
+
+
+def test_api_error_404_trips_breaker_per_model_and_exposes_pack_revision() -> None:
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        LLM_BREAKER_THRESHOLD=2,
+        LLM_BREAKER_COOLDOWN_SECONDS=30.0,
+        ENABLE_HEURISTIC_FALLBACK=True,
+    )
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_API_ERROR", "404 model not found"))
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    # X-9: manifest exposes deterministic content-hash revision header + ETag
+    mresp = client.get("/v1/packs/asl-starter/manifest")
+    assert mresp.status_code == 200
+    assert len(mresp.headers.get("x-pack-revision", "")) == 12
+    assert mresp.headers.get("etag") == f'"{mresp.headers["x-pack-revision"]}"'
+
+    # 404 on deprecated Gemini model trips circuit breaker scoped to that model
+    bad_headers = {
+        "X-LLM-Mode": "online",
+        "X-LLM-Base-Url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "X-LLM-Model": "gemini-2.5-flash-lite",
+        "X-LLM-Api-Key": "test-key",
+    }
+    resp = client.post(
+        "/v1/translate/stream",
+        headers=bad_headers,
+        json={
+            "video_id": "vid-404",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {"cue_id": "c1", "start_ms": 0, "end_ms": 1500, "text": "Hello friends"},
+                {"cue_id": "c2", "start_ms": 1600, "end_ms": 3000, "text": "Awesome video"},
+                {"cue_id": "c3", "start_ms": 3100, "end_ms": 4500, "text": "Thank you"},
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    assert len(stub.seen_configs) == 2
+
+    # /health scoped to the broken model reports llm_reachable=False
+    bad_health = client.get(
+        "/health",
+        headers={
+            "X-LLM-Mode": "online",
+            "X-LLM-Base-Url": "https://generativelanguage.googleapis.com/v1beta/openai",
+            "X-LLM-Model": "gemini-2.5-flash-lite",
+        },
+    ).json()
+    assert bad_health["llm_reachable"] is False
+
+    # Switching to a valid model is immediately reachable (no cross-model cooldown lock)
+    good_health = client.get(
+        "/health",
+        headers={
+            "X-LLM-Mode": "online",
+            "X-LLM-Base-Url": "https://generativelanguage.googleapis.com/v1beta/openai",
+            "X-LLM-Model": "gemini-2.5-flash",
+        },
+    ).json()
+    assert good_health["llm_reachable"] is True
+
+
+def test_fallback_stems_synonyms_and_reduces_fingerspelling() -> None:
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Offline"))
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        ENABLE_HEURISTIC_FALLBACK=True,
+    )
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-syn",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {
+                    "cue_id": "c-yt",
+                    "start_ms": 0,
+                    "end_ms": 3200,
+                    "text": "Actually my friends are really enjoying building awesome software today",
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    score = _parse_sse(resp.text)[0][1]
+    tokens = [tok for clause in score["clauses"] for tok in clause["tokens"]]
+    sign_ids = [tok["sign_id"] for tok in tokens if tok["kind"] == "sign"]
+    fingerspells = [tok for tok in tokens if tok["kind"] == "fingerspell"]
+
+    assert len(sign_ids) >= 3
+    assert len(fingerspells) == 0
+    assert any(sid in sign_ids for sid in ("FRIEND", "BUILD", "GOOD", "CODE", "TODAY"))

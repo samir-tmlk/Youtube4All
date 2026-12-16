@@ -26,6 +26,7 @@ class LoadedPack:
     pack_dir: Path
     entries_by_id: dict[str, LexiconEntry]
     clips_by_id: dict[str, LoadedClip]
+    content_revision: str = ""
 
     def summary(self) -> PackSummary:
         return PackSummary(
@@ -91,7 +92,7 @@ class PackRegistry:
             raw_text = clip_file.read_text(encoding="utf-8")
             clip = SignClip.model_validate(json.loads(raw_text))
             canonical_bytes = json.dumps(
-                clip.model_dump(mode="json"),
+                clip.model_dump(mode="json", exclude_none=True),
                 separators=(",", ":"),
             ).encode("utf-8")
             etag = f'"{hashlib.sha256(canonical_bytes).hexdigest()[:16]}"'
@@ -101,11 +102,20 @@ class PackRegistry:
                 etag=etag,
             )
 
+        rev_hasher = hashlib.sha256()
+        rev_hasher.update(
+            json.dumps(manifest.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode("utf-8")
+        )
+        for sid in sorted(clips_by_id.keys()):
+            rev_hasher.update(f"{sid}:{clips_by_id[sid].etag}".encode())
+        content_revision = rev_hasher.hexdigest()[:12]
+
         return LoadedPack(
             manifest=manifest,
             pack_dir=pack_dir,
             entries_by_id=entries_by_id,
             clips_by_id=clips_by_id,
+            content_revision=content_revision,
         )
 
     def list_pack_ids(self) -> list[str]:

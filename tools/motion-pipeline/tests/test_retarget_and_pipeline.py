@@ -259,3 +259,22 @@ def test_x2_mediapipe_tpose_chirality_and_closed_fist_curl_sign() -> None:
     # Hand (wrist) orientation must also be solved when 21 hand landmarks are present
     assert "rightHand" in clip.bone_tracks
     assert "leftHand" in clip.bone_tracks
+
+
+def test_synonym_enrichment_preserves_primary_gloss_ownership() -> None:
+    from sign_dsl import PackManifest
+
+    from motion_pipeline.synonym_enrichment import enrich_manifest_aliases
+
+    manifest_path = Path(__file__).resolve().parents[3] / "packs" / "asl-starter" / "manifest.json"
+    manifest = PackManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    enriched = enrich_manifest_aliases(manifest)
+
+    by_id = {s.sign_id: s for s in enriched.signs}
+    assert "awesome" in by_id["GOOD"].aliases
+    assert "phone" in by_id["CALLONPHONE"].aliases
+    assert "wait" in by_id["WAIT"].aliases
+    # No other sign may shadow WAIT's primary gloss
+    for sign in enriched.signs:
+        if sign.sign_id != "WAIT":
+            assert "wait" not in sign.aliases

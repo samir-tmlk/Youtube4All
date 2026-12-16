@@ -10,6 +10,7 @@ from pathlib import Path
 from sign_dsl import LexiconEntry, PackManifest, SignClip, SignLanguageCode
 
 from .biomechanical_qc import QcReport, validate_sign_clip
+from .synonym_enrichment import enrich_manifest_aliases
 
 
 def build_pack_manifest(
@@ -141,14 +142,16 @@ def merge_pack_into_target(
         )
 
     final_signs = [merged_entries[k] for k in sorted(merged_entries.keys())]
-    merged_manifest = PackManifest(
-        version="1.0",
-        pack_id=tgt_manifest.pack_id,
-        language=tgt_manifest.language,
-        display_name=f"ASL Core + PopSign Pack ({len(final_signs)} signs, CC-BY-4.0)",
-        license="CC-BY-4.0",
-        has_fingerspelling=True,
-        signs=final_signs,
+    merged_manifest = enrich_manifest_aliases(
+        PackManifest(
+            version="1.0",
+            pack_id=tgt_manifest.pack_id,
+            language=tgt_manifest.language,
+            display_name=f"ASL Core + PopSign Pack ({len(final_signs)} signs, CC-BY-4.0)",
+            license="CC-BY-4.0",
+            has_fingerspelling=True,
+            signs=final_signs,
+        )
     )
     (target_pack_dir / "manifest.json").write_text(
         json.dumps(merged_manifest.model_dump(mode="json"), indent=2) + "\n",

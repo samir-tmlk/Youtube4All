@@ -67,6 +67,7 @@ class _IndexedPack:
     alias_to_indices: dict[str, list[int]]
     stem_to_indices: dict[str, list[int]]
     ngram_matrix: np.ndarray  # shape: (N, _HASH_DIM)
+    primary_ngram_matrix: np.ndarray  # shape: (N, _HASH_DIM) for primary gloss
     external_embeddings: np.ndarray | None = None  # optional shape: (N, D) from bge-m3 / API
 
 
@@ -87,6 +88,7 @@ class LexicalRetriever:
         alias_to_indices: dict[str, list[int]] = {}
         stem_to_indices: dict[str, list[int]] = {}
         ngram_rows: list[np.ndarray] = []
+        primary_ngram_rows: list[np.ndarray] = []
 
         for idx, entry in enumerate(entries):
             doc_tokens: list[str] = []
@@ -105,10 +107,16 @@ class LexicalRetriever:
 
             rich_text = " ".join([entry.gloss, *entry.aliases, *entry.tags])
             ngram_rows.append(char_ngram_embedding(rich_text))
+            primary_ngram_rows.append(char_ngram_embedding(entry.gloss))
 
         bm25 = BM25Okapi(corpus) if corpus else None
         ngram_matrix = (
             np.vstack(ngram_rows) if ngram_rows else np.zeros((0, _HASH_DIM), dtype=np.float32)
+        )
+        primary_ngram_matrix = (
+            np.vstack(primary_ngram_rows)
+            if primary_ngram_rows
+            else np.zeros((0, _HASH_DIM), dtype=np.float32)
         )
 
         norm_ext: np.ndarray | None = None
@@ -127,6 +135,7 @@ class LexicalRetriever:
             alias_to_indices=alias_to_indices,
             stem_to_indices=stem_to_indices,
             ngram_matrix=ngram_matrix,
+            primary_ngram_matrix=primary_ngram_matrix,
             external_embeddings=norm_ext,
         )
 
@@ -173,7 +182,10 @@ class LexicalRetriever:
             dense_scores = indexed.external_embeddings @ q_vec
         else:
             q_vec = char_ngram_embedding(query_text)
-            dense_scores = indexed.ngram_matrix @ q_vec
+            dense_scores = np.maximum(
+                indexed.primary_ngram_matrix @ q_vec,
+                indexed.ngram_matrix @ q_vec,
+            )
 
         # 3. Reciprocal Rank Fusion (RRF) — only non-zero matches contribute rank credit
         sparse_order = np.argsort(-sparse_scores, kind="stable")

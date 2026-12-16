@@ -30,40 +30,108 @@ from app.providers.llm_client import (
 logger = logging.getLogger(__name__)
 
 _WORD_RE = re.compile(r"[a-zA-Z0-9']+")
+_CONTRACTION_MAP: dict[str, str] = {
+    "i'm": "i",
+    "i've": "i",
+    "i'll": "i",
+    "i'd": "i",
+    "you're": "you",
+    "you've": "you",
+    "you'll": "you",
+    "we're": "we",
+    "we've": "we",
+    "we'll": "we",
+    "they're": "they",
+    "they've": "they",
+    "they'll": "they",
+    "he's": "he",
+    "she's": "she",
+    "don't": "not",
+    "doesn't": "not",
+    "didn't": "not",
+    "can't": "not",
+    "cannot": "not",
+    "won't": "not",
+    "isn't": "not",
+    "aren't": "not",
+    "wasn't": "not",
+    "weren't": "not",
+    "haven't": "not",
+    "hasn't": "not",
+    "hadn't": "not",
+    "wouldn't": "not",
+    "couldn't": "not",
+    "shouldn't": "not",
+    "wanna": "want",
+    "gonna": "go",
+}
+# Spoken filler/function words dropped in deterministic fallback ONLY if no exact ASL sign exists
 _ENGLISH_STOPWORDS = frozenset(
     {
-        "a",
-        "an",
-        "the",
-        "to",
-        "of",
-        "in",
-        "on",
-        "at",
-        "for",
-        "is",
-        "am",
-        "are",
-        "was",
-        "were",
-        "be",
-        "been",
-        "being",
-        "do",
-        "does",
-        "did",
-        "this",
-        "that",
-        "it",
-        "and",
-        "or",
-        "so",
-        "very",
-        "just",
+        "a", "an", "the", "to", "of", "in", "on", "at", "for", "by", "as", "if",
+        "is", "am", "are", "was", "were", "be", "been", "being",
+        "do", "does", "did", "doing", "done",
+        "has", "had", "having", "will", "would", "could", "should", "might", "must", "shall",
+        "this", "that", "these", "those", "it", "its", "it's", "that's", "there's", "here's",
+        "what's", "who's", "let's", "and", "or", "but", "nor", "yet", "so", "than", "then",
+        "with", "from", "into", "onto", "over", "under", "through", "between", "among", "during",
+        "about", "around", "against", "within", "without", "across", "toward", "towards",
+        "their", "them", "our", "your", "his", "her", "me", "us", "him",
+        "very", "just", "really", "actually", "basically", "literally", "honestly", "obviously",
+        "probably", "maybe", "perhaps", "almost", "already", "still", "also", "even", "only",
+        "quite", "rather", "pretty", "well", "okay", "ok", "yeah", "yep", "nope", "um", "uh",
+        "uhh", "hmm", "gotta", "kind", "sort", "stuff", "thing", "things", "much", "many",
+        "any", "every", "other", "another", "though", "although", "while", "which", "ever",
+        "too", "off", "gets", "getting", "got",
     }
 )
 _WH_WORDS = frozenset({"what", "why", "how", "who", "where", "when", "which"})
 _NEGATION_WORDS = frozenset({"no", "not", "never", "dont", "don't", "cant", "can't", "cannot", "won't", "none"})
+
+
+def _lookup_with_stem(retriever: LexicalRetriever, pack_id: str, word: str):
+    """Try exact lexicon lookup, contractions, and lightweight English morphological stems."""
+    lower = word.lower().strip("'")
+    if not lower:
+        return None
+
+    direct = retriever.lookup_exact_word(pack_id, lower)
+    if direct is not None:
+        return direct
+
+    mapped = _CONTRACTION_MAP.get(lower)
+    if mapped is not None:
+        hit = retriever.lookup_exact_word(pack_id, mapped)
+        if hit is not None:
+            return hit
+
+    if lower.endswith("'s") and len(lower) > 3:
+        hit = retriever.lookup_exact_word(pack_id, lower[:-2])
+        if hit is not None:
+            return hit
+
+    candidates: list[str] = []
+    if len(lower) > 4 and lower.endswith("ies"):
+        candidates.append(lower[:-3] + "y")
+    if len(lower) > 4 and lower.endswith("es"):
+        candidates.append(lower[:-2])
+    if len(lower) > 3 and lower.endswith("s") and not lower.endswith("ss"):
+        candidates.append(lower[:-1])
+    if len(lower) > 4 and lower.endswith("ed"):
+        candidates.append(lower[:-2])
+        candidates.append(lower[:-1])  # liked -> like
+    if len(lower) > 5 and lower.endswith("ing"):
+        base = lower[:-3]
+        candidates.append(base)
+        candidates.append(base + "e")  # making -> make
+        if len(base) >= 2 and base[-1] == base[-2]:
+            candidates.append(base[:-1])  # running -> run
+
+    for stem in candidates:
+        hit = retriever.lookup_exact_word(pack_id, stem)
+        if hit is not None:
+            return hit
+    return None
 
 
 def _infer_non_manual(clause_text: str) -> NonManualMarkers:
@@ -112,11 +180,13 @@ def heuristic_translate_draft(
     pack_id: str,
     retriever: LexicalRetriever,
 ) -> LlmScoreDraft:
-    """Deterministic lexical + fingerspelling translator used as resilient offline fallback."""
+    """Deterministic lexical + conservative fingerspelling translator for resilient offline fallback."""
     clauses: list[LlmClauseDraft] = []
 
     for clause_text in clauses_hint:
         words = _WORD_RE.findall(clause_text)
+        sign_tokens: list[LlmTokenDraft] = []
+        fingerspell_candidates: list[str] = []
         tokens: list[LlmTokenDraft] = []
         i = 0
         while i < len(words):
@@ -124,44 +194,62 @@ def heuristic_translate_draft(
             if i + 1 < len(words):
                 bigram_entry = retriever.lookup_exact_word(pack_id, f"{words[i]} {words[i + 1]}")
                 if bigram_entry is not None:
-                    tokens.append(
-                        LlmTokenDraft(
-                            kind="sign",
-                            sign_id=bigram_entry.sign_id,
-                            locus="center",
-                            dominant_hand="right",
-                        )
+                    tok = LlmTokenDraft(
+                        kind="sign",
+                        sign_id=bigram_entry.sign_id,
+                        locus="center",
+                        dominant_hand="right",
                     )
+                    tokens.append(tok)
+                    sign_tokens.append(tok)
                     i += 2
                     continue
 
             word = words[i]
             lower = word.lower()
-            entry = retriever.lookup_exact_word(pack_id, lower)
+            entry = _lookup_with_stem(retriever, pack_id, word)
             if entry is not None:
                 locus = "addressee" if entry.sign_id in ("YOU", "HELLO") else (
                     "signer_self" if entry.sign_id == "I" else "center"
                 )
+                tok = LlmTokenDraft(
+                    kind="sign",
+                    sign_id=entry.sign_id,
+                    locus=locus,
+                    dominant_hand="right",
+                )
+                tokens.append(tok)
+                sign_tokens.append(tok)
+            elif lower not in _ENGLISH_STOPWORDS:
+                cleaned = sanitize_fingerspell_text(word)
+                if cleaned and len(cleaned) >= 2:
+                    fingerspell_candidates.append(cleaned[:10])
+            i += 1
+
+        # Keep fingerspelling restrained: if we already have >= 2 real signs, don't clutter the clause
+        # with fingerspelled filler words; otherwise keep at most 1 concise fingerspell keyword.
+        if not sign_tokens and fingerspell_candidates:
+            # Prefer a short/readable keyword over an ultra-long word
+            chosen = min(fingerspell_candidates, key=lambda w: (len(w) > 8, len(w)))
+            tokens.append(
+                LlmTokenDraft(
+                    kind="fingerspell",
+                    text=chosen[:10],
+                    locus="right_near",
+                    dominant_hand="right",
+                )
+            )
+        elif len(sign_tokens) == 1 and fingerspell_candidates:
+            short = [w for w in fingerspell_candidates if len(w) <= 8]
+            if short:
                 tokens.append(
                     LlmTokenDraft(
-                        kind="sign",
-                        sign_id=entry.sign_id,
-                        locus=locus,
+                        kind="fingerspell",
+                        text=short[0],
+                        locus="right_near",
                         dominant_hand="right",
                     )
                 )
-            elif lower not in _ENGLISH_STOPWORDS:
-                cleaned = sanitize_fingerspell_text(word)
-                if cleaned:
-                    tokens.append(
-                        LlmTokenDraft(
-                            kind="fingerspell",
-                            text=cleaned[:16],
-                            locus="right_near",
-                            dominant_hand="right",
-                        )
-                    )
-            i += 1
 
         if not tokens:
             tokens.append(LlmTokenDraft(kind="pause", locus="center"))
@@ -234,8 +322,12 @@ class TranslationPipeline:
             cooldown_seconds=settings.llm_breaker_cooldown_seconds,
         )
 
-    def is_llm_reachable(self, base_url: str) -> bool:
-        return not self._breaker.is_open(base_url)
+    def is_llm_reachable(self, endpoint_key: str) -> bool:
+        return not self._breaker.is_open(endpoint_key)
+
+    @staticmethod
+    def build_endpoint_key(llm_config: ResolvedLlmConfig) -> str:
+        return f"{llm_config.mode}:{llm_config.base_url}:{llm_config.model}"
 
     async def translate_cue(
         self,
@@ -280,7 +372,7 @@ class TranslationPipeline:
             query_embedding=query_embedding,
         )
 
-        endpoint_key = f"{llm_config.mode}:{llm_config.base_url}"
+        endpoint_key = self.build_endpoint_key(llm_config)
         if self._settings.enable_heuristic_fallback and self._breaker.is_open(endpoint_key):
             draft = heuristic_translate_draft(
                 clauses_hint=clauses_hint,
@@ -300,7 +392,7 @@ class TranslationPipeline:
                 )
                 self._breaker.record_success(endpoint_key)
             except LlmProviderError as exc:
-                if exc.code in ("LLM_CONNECTION_ERROR", "LLM_TIMEOUT"):
+                if exc.code in ("LLM_CONNECTION_ERROR", "LLM_TIMEOUT", "LLM_API_ERROR"):
                     self._breaker.record_failure(endpoint_key)
                 # Never mask explicit missing API key configuration errors in online mode
                 if exc.code == "MISSING_API_KEY" or not self._settings.enable_heuristic_fallback:
