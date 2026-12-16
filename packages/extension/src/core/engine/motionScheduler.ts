@@ -441,7 +441,9 @@ export class MotionScheduler {
       pose = sampleClip(seg.clip, w.start + progress * (w.end - w.start), this.opts.interpolation);
       pose = applyHandedness(pose, seg.hand, seg.clip.anchor_hand ?? "right");
     } else {
-      pose = fingerspellFrame(seg.text ?? "", progress, seg.hand === "left" ? "left" : "right").pose;
+      pose = fingerspellFrame(seg.text ?? "", progress, seg.hand === "left" ? "left" : "right", {
+        durationMs: seg.end - seg.start,
+      }).pose;
     }
     withBaseline(pose);
     this.applyLocus(pose, seg);

@@ -51,6 +51,20 @@ const ORIENTATION_DELTAS: Record<HandOrientation, Quat> = {
 
 /** Fraction of each letter slot spent transitioning from the previous letter. */
 const TRANSITION_FRACTION = 0.5;
+/** With a known duration: each letter morphs in over this long, then dwells (ms). */
+const TRANSITION_MS = 120;
+/** ...but never more than this share of the letter's slot. */
+const MAX_TRANSITION_SHARE = 0.6;
+/**
+ * Letter durations (ms) between which traced motions (J, Z), the
+ * double-letter slide and the word drift fade from reduced to full amplitude:
+ * when a cue is too tight, big motions would only read as jitter.
+ */
+const TEMPO_TIGHT_MS = 90;
+const TEMPO_RELAXED_MS = 220;
+const MIN_MOTION_SCALE = 0.35;
+/** Wrist re-orientations (e.g. P, Q, G, H) take at least this long when letters are short (ms). */
+const ORIENT_MS = 200;
 
 /** Keeps only characters the manual alphabet can render (A–Z, 0–9). */
 export function normalizeFingerspellText(text: string): string[] {
@@ -140,7 +154,21 @@ export interface FingerspellFrame {
  * Samples the fingerspelling pose at `progress` (0..1) through `text`.
  * `side` selects the dominant hand; "left" mirrors the right-hand result.
  */
-export function fingerspellFrame(text: string, progress: number, side: Side = "right"): FingerspellFrame {
+export interface FingerspellOptions {
+  /**
+   * Total duration (ms) of the spelled token. Enables absolute-time letter
+   * dwell (short morph, readable hold) and damps motions when letters are
+   * very short. Without it, timing is proportional (legacy behavior).
+   */
+  durationMs?: number;
+}
+
+export function fingerspellFrame(
+  text: string,
+  progress: number,
+  side: Side = "right",
+  options: FingerspellOptions = {},
+): FingerspellFrame {
   const letters = normalizeFingerspellText(text);
   if (letters.length === 0) {
     return { pose: emptyPose(), letterIndex: -1, letter: null };
@@ -153,21 +181,48 @@ export function fingerspellFrame(text: string, progress: number, side: Side = "r
   const current = getHandshape(letter) ?? RELAXED_HAND;
   const previous = i > 0 ? (getHandshape(letters[i - 1]!) ?? RELAXED_HAND) : current;
 
-  const blend = i > 0 && u < TRANSITION_FRACTION ? smoothstep(u / TRANSITION_FRACTION) : 1;
-  const hold = clamp01((u - TRANSITION_FRACTION) / (1 - TRANSITION_FRACTION));
+  const letterMs = options.durationMs && options.durationMs > 0 ? options.durationMs / n : null;
+  const transition = letterMs ? Math.min(MAX_TRANSITION_SHARE, TRANSITION_MS / letterMs) : TRANSITION_FRACTION;
+  const motionScale = letterMs
+    ? MIN_MOTION_SCALE + (1 - MIN_MOTION_SCALE) * smoothstep(clamp01((letterMs - TEMPO_TIGHT_MS) / (TEMPO_RELAXED_MS - TEMPO_TIGHT_MS)))
+    : 1;
+
+  const blend = i > 0 && u < transition ? smoothstep(u / transition) : 1;
+  // Wrist orientation is the largest, heaviest change between letters: give it
+  // at least ORIENT_MS (up to the whole slot) and damp it at tight tempo.
+  const orientShare = letterMs ? Math.min(1, Math.max(transition, ORIENT_MS / letterMs)) : transition;
+  const orientBlend = i > 0 && u < orientShare ? smoothstep(u / orientShare) : 1;
+  const hold = clamp01((u - transition) / (1 - transition));
+  // Short letters trace their motion (J, Z) across the whole slot, not just the hold.
+  const trace = letterMs !== null && letterMs < TEMPO_RELAXED_MS ? u : hold;
 
   const fingers = blendBoneMaps(handshapeToBones(previous), handshapeToBones(current), blend);
 
   // Hand orientation (world-space delta on the wrist), with traced-letter twist.
-  const prevDelta = ORIENTATION_DELTAS[previous.orientation ?? "up_forward"];
-  const curDelta = ORIENTATION_DELTAS[current.orientation ?? "up_forward"];
-  const delta = multiply(motionTwist(current.motion, hold), slerp(prevDelta, curDelta, blend));
+  const neutral: Quat = [0, 0, 0, 1];
+  const prevDelta = slerp(neutral, ORIENTATION_DELTAS[previous.orientation ?? "up_forward"], motionScale);
+  const curDelta = slerp(neutral, ORIENTATION_DELTAS[current.orientation ?? "up_forward"], motionScale);
+  // Traced motions continue from where the previous letter's trace ended (a J
+  // twist or Z stroke must not snap back when the next letter starts).
+  const prevTwist = slerp(neutral, motionTwist(previous.motion, 1), motionScale);
+  const curTwist = slerp(neutral, motionTwist(current.motion, trace), motionScale);
+  const twist = i > 0 ? slerp(prevTwist, curTwist, orientBlend) : curTwist;
+  const delta = multiply(twist, slerp(prevDelta, curDelta, orientBlend));
   const hand = applyWorldDelta(FINGERSPELL_ARM_RIGHT.rightHand!, forearmWorldRotation(), delta);
 
   // Arm swing: outward drift across the word, double-letter slide, traced motion.
-  const swing = motionSwing(current.motion, hold);
-  swing.yaw -= 0.1 * p;
-  if (i > 0 && letters[i - 1] === letter) swing.yaw -= 0.1 * smoothstep(u);
+  const curSwing = motionSwing(current.motion, trace);
+  const prevSwing = motionSwing(previous.motion, 1);
+  const k = i > 0 ? orientBlend : 1;
+  const swing = {
+    yaw: motionScale * (prevSwing.yaw + (curSwing.yaw - prevSwing.yaw) * k),
+    pitch: motionScale * (prevSwing.pitch + (curSwing.pitch - prevSwing.pitch) * k),
+  };
+  swing.yaw -= 0.1 * p * motionScale;
+  // Double letters slide sideways, and the hand eases back during the next letter.
+  const isDouble = (j: number) => j > 0 && letters[j - 1] === letters[j];
+  if (isDouble(i)) swing.yaw -= 0.1 * smoothstep(u) * motionScale;
+  else if (isDouble(i - 1)) swing.yaw -= 0.1 * (1 - orientBlend) * motionScale;
 
   const pose = emptyPose();
   const arm = armBones("right");
