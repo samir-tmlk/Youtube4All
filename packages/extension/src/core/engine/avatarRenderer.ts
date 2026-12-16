@@ -3,14 +3,16 @@
  */
 
 import {
+  Color,
   DirectionalLight,
   HemisphereLight,
   PerspectiveCamera,
   Scene,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import type { AvatarRig } from "./avatarRig";
-import { CANONICAL_EYE_HEIGHT, fitSigningSpace } from "./signingSpace";
+import { CANONICAL_EYE_HEIGHT, faceCameraFrame, faceInsetRect, fitSigningSpace } from "./signingSpace";
 import { ExpressionMapper } from "./expressionMapper";
 import type { Pose } from "./pose";
 
@@ -22,6 +24,12 @@ export interface RendererOptions {
 export class AvatarRenderer {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(30, 1, 0.05, 30);
+  /** Close-up of the face (non-manual markers) drawn as a corner inset. */
+  readonly faceCamera = new PerspectiveCamera(22, 1, 0.05, 10);
+  /** Draws the face close-up inset when the canvas is large enough. */
+  faceInset = true;
+  private cssSize = { w: 0, h: 0 };
+  private readonly headPos = new Vector3();
   private eyeHeight = CANONICAL_EYE_HEIGHT;
   private readonly renderer: WebGLRenderer;
   private rig: AvatarRig | null = null;
@@ -109,13 +117,45 @@ export class AvatarRenderer {
   resize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;
     this.renderer.setSize(width, height, false);
+    this.cssSize = { w: width, h: height };
     this.camera.aspect = width / height;
     this.frame();
   }
 
   render(deltaSeconds: number): void {
     this.rig?.update(deltaSeconds);
-    this.renderer.render(this.scene, this.camera);
+    const r = this.renderer;
+    const { w, h } = this.cssSize;
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
+    r.render(this.scene, this.camera);
+    const inset = this.faceInset && this.rig ? faceInsetRect(w, h) : null;
+    const head = this.rig?.getBone("head");
+    if (!inset || !head) return;
+
+    // Picture-in-picture: eyebrows / mouth morphemes stay legible even when the
+    // whole signing space is framed. three.js viewports use a bottom-left origin.
+    head.getWorldPosition(this.headPos);
+    const f = faceCameraFrame([this.headPos.x, this.headPos.y, this.headPos.z], this.eyeHeight, this.faceCamera.fov);
+    this.faceCamera.position.set(...f.position);
+    this.faceCamera.lookAt(...f.target);
+    this.faceCamera.aspect = 1;
+    this.faceCamera.updateProjectionMatrix();
+    const border = 2;
+    const yGl = h - inset.y - inset.size;
+    const prevColor = r.getClearColor(new Color());
+    const prevAlpha = r.getClearAlpha();
+    r.setScissorTest(true);
+    r.setScissor(inset.x - border, yGl - border, inset.size + 2 * border, inset.size + 2 * border);
+    r.setClearColor(0xffffff, 0.55);
+    r.clear(true, true, false);
+    r.setScissor(inset.x, yGl, inset.size, inset.size);
+    r.setViewport(inset.x, yGl, inset.size, inset.size);
+    r.setClearColor(0x2a3140, 0.92);
+    r.render(this.scene, this.faceCamera);
+    r.setClearColor(prevColor, prevAlpha);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
   }
 
   dispose(): void {

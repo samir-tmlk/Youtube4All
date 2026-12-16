@@ -60,6 +60,7 @@ const TEMPLATE = `
       <option value="slerp">SLERP (linear)</option>
     </select>
   </label>
+  <label class="check"><input name="faceCloseUp" type="checkbox" /> Face close-up (eyebrows &amp; mouth)</label>
   <label>Caption language <input name="captionLang" type="text" maxlength="3" placeholder="en" /></label>
   <button type="button" data-action="reset-overlay">Reset overlay position</button>
 </fieldset>`;
@@ -135,6 +136,7 @@ export function mountSettingsForm(
     field<HTMLInputElement>("customVrmUrl").value = s.customVrmUrl;
     field<HTMLSelectElement>("interpolation").value = s.interpolation;
     field<HTMLInputElement>("captionLang").value = s.captionLang;
+    field<HTMLInputElement>("faceCloseUp").checked = s.faceCloseUp;
     for (const el of form.querySelectorAll<HTMLElement>("[data-live-only]")) el.hidden = s.mode !== "live";
     for (const l of listeners) l(s);
   };
@@ -152,6 +154,7 @@ export function mountSettingsForm(
     customVrmUrl: field<HTMLInputElement>("customVrmUrl").value.trim(),
     interpolation: field<HTMLSelectElement>("interpolation").value as ExtensionSettings["interpolation"],
     captionLang: field<HTMLInputElement>("captionLang").value.trim().toLowerCase() || "en",
+    faceCloseUp: field<HTMLInputElement>("faceCloseUp").checked,
   });
 
   form.addEventListener("change", (e) => {

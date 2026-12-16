@@ -149,6 +149,7 @@ export class YoutubeSignController {
       isPlaying: () => this.clock.playing,
       onActive: (info) => this.overlay?.setGloss(info?.label ? (info.letter ? `${info.label} · ${info.letter}` : info.label) : null, info?.sourceText),
     });
+    this.stage.setFaceCloseUp(this.settings.faceCloseUp);
     this.overlay.onResize((w, h) => this.stage?.resize(w, h));
     this.clock.on((e) => {
       if (e === "seeked" || e === "ratechange") this.stage?.invalidate();
@@ -193,6 +194,7 @@ export class YoutubeSignController {
       return;
     }
     if (prev.interpolation !== next.interpolation) this.scheduler.setInterpolation(next.interpolation);
+    this.stage?.setFaceCloseUp(next.faceCloseUp);
     if (JSON.stringify(prev.overlayRect) !== JSON.stringify(next.overlayRect)) {
       this.overlay.setRect(next.overlayRect ?? DEFAULT_RECT);
     }

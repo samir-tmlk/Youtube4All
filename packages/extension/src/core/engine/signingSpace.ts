@@ -140,3 +140,38 @@ export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04):
   }
   return changed;
 }
+
+export interface InsetRect {
+  /** CSS px from the canvas' left edge. */
+  x: number;
+  /** CSS px from the canvas' top edge. */
+  y: number;
+  size: number;
+}
+
+/** Smallest canvas side (CSS px) that still gets a face close-up. */
+export const FACE_INSET_MIN_CANVAS = 180;
+
+/**
+ * Square face close-up in the canvas' top-right corner (the signer's left,
+ * non-dominant side, above shoulder height: the least used part of the
+ * signing space), or null when the canvas is too small.
+ */
+export function faceInsetRect(width: number, height: number): InsetRect | null {
+  const side = Math.min(width, height);
+  if (side < FACE_INSET_MIN_CANVAS) return null;
+  const size = Math.round(Math.min(150, Math.max(64, side * 0.3)));
+  const pad = Math.max(4, Math.round(side * 0.02));
+  return { x: width - size - pad, y: pad, size };
+}
+
+/**
+ * Face camera: frames ~0.28 m around the face (a point `faceUp` above the head
+ * joint), from straight ahead.
+ */
+export function faceCameraFrame(head: Readonly<Vec3>, eyeHeight = CANONICAL_EYE_HEIGHT, fovDeg = 22): CameraFrame {
+  const s = eyeHeight / CANONICAL_EYE_HEIGHT;
+  const face: Vec3 = [head[0], head[1] + 0.1 * s, head[2] + 0.04 * s];
+  const distance = (0.14 * s) / Math.tan(((fovDeg * Math.PI) / 180) / 2);
+  return { position: [face[0], face[1], face[2] + distance], target: face };
+}

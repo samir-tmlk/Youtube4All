@@ -19,6 +19,7 @@ import {
   SphereGeometry,
   BoxGeometry,
   TorusGeometry,
+  CircleGeometry,
   Vector3,
   type Material,
   type BufferGeometry,
@@ -88,6 +89,7 @@ export class MannequinAvatar implements AvatarRig {
     mouth: Object3D;
     cheekL: Object3D;
     cheekR: Object3D;
+    cavity: Object3D;
   };
 
   constructor(readonly skinId = "mannequin", palette = { skin: "#d9c2a7", shirt: "#2f6fde", feature: "#2a2a35" }) {
@@ -141,7 +143,9 @@ export class MannequinAvatar implements AvatarRig {
     skull.position.set(0, 0.1, 0);
     head.add(skull);
     const eyeGeo = new SphereGeometry(0.012, 16, 12);
-    const browGeo = new BoxGeometry(0.036, 0.007, 0.008);
+    // Bold brows and a mouth with an inner cavity: non-manual markers (raised /
+    // furrowed brows, mouth morphemes) must read at overlay size.
+    const browGeo = new BoxGeometry(0.044, 0.0105, 0.01);
     const mk = (geo: BufferGeometry, x: number, y: number, z: number) => {
       const m = this.mesh(geo, feature);
       m.position.set(x, y, z);
@@ -152,9 +156,12 @@ export class MannequinAvatar implements AvatarRig {
     const eyeR = mk(eyeGeo, -0.035, 0.115, 0.088);
     const browL = mk(browGeo, 0.036, 0.143, 0.092);
     const browR = mk(browGeo, -0.036, 0.143, 0.092);
-    const mouth = this.mesh(new TorusGeometry(0.018, 0.004, 8, 24), feature);
+    const mouth = this.mesh(new TorusGeometry(0.018, 0.0045, 8, 24), feature);
     mouth.position.set(0, 0.052, 0.092);
     head.add(mouth);
+    const cavity = this.mesh(new CircleGeometry(0.017, 24), this.material("#4a1f24", 0.9));
+    cavity.position.set(0, 0.052, 0.0905);
+    head.add(cavity);
     const cheekGeo = new SphereGeometry(0.03, 16, 12);
     const cheekL = this.mesh(cheekGeo, skin);
     const cheekR = this.mesh(cheekGeo, skin);
@@ -163,7 +170,7 @@ export class MannequinAvatar implements AvatarRig {
     cheekL.scale.setScalar(0.01);
     cheekR.scale.setScalar(0.01);
     head.add(cheekL, cheekR);
-    this.face = { browL, browR, eyeL, eyeR, mouth, cheekL, cheekR };
+    this.face = { browL, browR, eyeL, eyeR, mouth, cheekL, cheekR, cavity };
     this.update(0);
   }
 
@@ -177,16 +184,18 @@ export class MannequinAvatar implements AvatarRig {
 
   update(_deltaSeconds: number): void {
     const w = (n: string) => this.weights.get(n) ?? 0;
-    const { browL, browR, eyeL, eyeR, mouth, cheekL, cheekR } = this.face;
+    const { browL, browR, eyeL, eyeR, mouth, cheekL, cheekR, cavity } = this.face;
     for (const [brow, side] of [
       [browL, "Left"],
       [browR, "Right"],
     ] as const) {
       const up = Math.max(w("browInnerUp") * 0.8, w(`browOuterUp${side}`));
       const down = w(`browDown${side}`);
-      brow.position.y = 0.143 + 0.014 * up - 0.008 * down;
+      brow.position.y = 0.143 + 0.022 * up - 0.011 * down;
+      // Furrow: inner ends drop and pull together; raise: gentle arch.
+      brow.position.x = (side === "Left" ? 1 : -1) * (0.036 - 0.006 * down);
       const sign = side === "Left" ? 1 : -1;
-      brow.rotation.z = sign * (0.35 * down - 0.2 * w("browInnerUp"));
+      brow.rotation.z = sign * (0.5 * down - 0.25 * w("browInnerUp"));
     }
     for (const [eye, side] of [
       [eyeL, "Left"],
@@ -201,12 +210,17 @@ export class MannequinAvatar implements AvatarRig {
     const frown = (w("mouthFrownLeft") + w("mouthFrownRight")) / 2;
     const press = (w("mouthPressLeft") + w("mouthPressRight")) / 2;
     const stretch = (w("mouthStretchLeft") + w("mouthStretchRight")) / 2;
-    mouth.scale.set(
-      1 + 0.5 * smile + 0.4 * stretch - 0.45 * pucker,
-      Math.max(0.15, 0.35 + 1.4 * jaw + 0.5 * pucker - 0.25 * press),
-      1,
-    );
-    mouth.position.y = 0.052 + 0.004 * smile - 0.004 * frown - 0.006 * jaw;
+    const roll = w("mouthRollLower");
+    const sx = Math.max(0.4, 1 + 0.6 * smile + 0.5 * stretch - 0.55 * pucker + 0.15 * press);
+    // Pressed lips ("mm", "tight") flatten to a line; jaw opening ("cha") is tall.
+    const sy = Math.max(0.1, 0.35 + 1.7 * jaw + 0.55 * pucker - 0.3 * press - 0.15 * roll);
+    mouth.scale.set(sx, sy, 1);
+    mouth.position.y = 0.052 + 0.005 * smile - 0.005 * frown - 0.008 * jaw;
+    // The dark cavity shows only when the mouth is open.
+    const open = Math.max(0, sy - 0.45) / 1.6;
+    cavity.visible = open > 0.02;
+    cavity.scale.set(sx * 0.85, Math.min(1, open) * 1.6 * 0.85, 1);
+    cavity.position.y = mouth.position.y;
     const puff = w("cheekPuff");
     cheekL.scale.setScalar(0.01 + puff);
     cheekR.scale.setScalar(0.01 + puff);
