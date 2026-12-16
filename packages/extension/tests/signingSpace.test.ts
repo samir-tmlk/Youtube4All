@@ -1,9 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { PerspectiveCamera, Vector3 } from "three";
+import { Box3, type Mesh, PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import type { SignClip, SignScore, SpatialLocus } from "@youtube4all/sign-dsl";
 import { palmPosition, worldTransform } from "@/core/engine/kinematics";
+import { MannequinAvatar } from "@/core/engine/mannequinAvatar";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { FRAMING_BOX, PALM_LIMITS, constrainPalm, fitSigningSpace, softLimit } from "@/core/engine/signingSpace";
 import { angleBetween } from "@/core/math/quat";
@@ -112,7 +113,7 @@ describe("every starter-pack clip stays inside the signing space and the camera 
       let maxY = 0;
       for (const x of [-b.halfWidth, b.halfWidth]) {
         for (const y of [b.minY, b.maxY]) {
-          const n = ndc([x, y, b.planeZ]);
+          const n = ndc([x, y, b.nearZ]);
           maxX = Math.max(maxX, Math.abs(n.x));
           maxY = Math.max(maxY, Math.abs(n.y));
         }
@@ -137,5 +138,81 @@ describe("every starter-pack clip stays inside the signing space and the camera 
         }
       }
     }
+  });
+  /** Worst case for stale caches or bad authoring: both arms stiffly out in T-pose. */
+  const T_POSE_CLIP: SignClip = {
+    version: "1.0",
+    sign_id: "TPOSE",
+    language: "ASL",
+    fps: 30,
+    duration_ms: 600,
+    license: "CC0-1.0",
+    source: "procedural",
+    anchor_hand: "both",
+    stroke: { start_ms: 0, end_ms: 600 },
+    bone_tracks: Object.fromEntries(
+      ["rightUpperArm", "rightLowerArm", "leftUpperArm", "leftLowerArm"].map((b) => [
+        b,
+        [
+          { t_ms: 0, q: [0, 0, 0, 1] },
+          { t_ms: 600, q: [0, 0, 0, 1] },
+        ],
+      ]),
+    ),
+    expression_tracks: {},
+  } as unknown as SignClip;
+
+  it("keeps the rendered mannequin (fingertips included) inside the overlay for every clip and locus", { timeout: 60_000 }, () => {
+    const rig = new MannequinAvatar();
+    const meshes: Mesh[] = [];
+    rig.root.traverse((o) => {
+      if ((o as Mesh).isMesh) meshes.push(o as Mesh);
+    });
+    const box = new Box3();
+    const v = new Vector3();
+    const loci: SpatialLocus[] = ["center", "left_far", "right_far", "high_center", "addressee"];
+    for (const aspect of [0.6, 1.78]) {
+      const cam = new PerspectiveCamera(30, aspect, 0.05, 30);
+      const f = fitSigningSpace(30, aspect, rig.eyeHeight);
+      cam.position.set(...f.position);
+      cam.lookAt(...f.target);
+      cam.updateMatrixWorld();
+      cam.updateProjectionMatrix();
+      for (const clip of [...clips, T_POSE_CLIP]) {
+        for (const locus of loci) {
+          const s = new MotionScheduler({ clips: { getClip: () => clip }, breathing: false });
+          s.addScore(score(clip, locus));
+          let maxX = 0;
+          let maxY = -1;
+          let minY = 1;
+          for (let t = 900; t < 1100 + clip.duration_ms; t += 80) {
+            const bones = s.sample(t).bones;
+            for (const [name, q] of Object.entries(bones)) rig.getBone(name)?.quaternion.set(q[0], q[1], q[2], q[3]);
+            rig.root.updateMatrixWorld(true);
+            for (const m of meshes) {
+              box.setFromObject(m);
+              for (const x of [box.min.x, box.max.x]) {
+                for (const y of [box.min.y, box.max.y]) {
+                  for (const z of [box.min.z, box.max.z]) {
+                    v.set(x, y, z).project(cam);
+                    maxX = Math.max(maxX, Math.abs(v.x));
+                    maxY = Math.max(maxY, v.y);
+                    minY = Math.min(minY, v.y);
+                  }
+                }
+              }
+            }
+            for (const name of Object.keys(bones)) rig.getBone(name)?.quaternion.identity();
+          }
+          // 0.92 leaves a visible margin at the sides and top. Resting hands may sit
+          // low (under the gloss label) but must stay in the canvas.
+          const at = `${clip.sign_id}/${locus} aspect ${aspect}`;
+          expect(maxX, at).toBeLessThan(0.92);
+          expect(maxY, at).toBeLessThan(0.92);
+          expect(minY, at).toBeGreaterThan(-0.98);
+        }
+      }
+    }
+    rig.dispose();
   });
 });

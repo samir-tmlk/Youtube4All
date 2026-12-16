@@ -124,7 +124,7 @@ copied to `avatars/` in the bundle. The default procedural mannequin (CC0) needs
 See `packs/asl-starter/avatars/README.md` to add open-licensed VRM files.
 
 ## Testing
-162 unit tests cover:
+163 unit tests cover:
 - **Math & motion:** quaternion math, clip sampling, kinematics plus golden-pose parity with
   the shared conventions, all 36 handshapes, scheduler continuity (1 ms sampling), torso
   avoidance, non-manuals, handedness.
@@ -132,7 +132,8 @@ See `packs/asl-starter/avatars/README.md` to add open-licensed VRM files.
   two-bone IK (reach, joint limits, the straight-arm singularity, orientation preservation,
   loci), and the signing-space envelope (all 64 clips × 5 loci stay bounded under the
   18 rad/s QC speed limit, and every palm and elbow projects on screen at aspect ratios
-  0.5–1.78).
+  0.5–1.78, and the rendered mannequin, fingertips included, stays in frame even for a
+  stiff T-pose clip).
 - **Avatar:** the expression mapper and the skin registry.
 - **Network & cache:** SSE framing (arbitrary chunk splits, CRLF), the translator client, and
   the IndexedDB clip cache with versioning, LRU, deduplication and manifest TTL.

@@ -33,8 +33,14 @@ export const FRAMING_BOX = {
   halfWidth: PALM_LIMITS.lateralMax + 0.1,
   minY: 0.76,
   maxY: PALM_LIMITS.highMax + 0.1,
-  /** Depth of the signing plane in front of the avatar. */
+  /** Depth of the signing plane in front of the avatar (camera aim point). */
   planeZ: 0.25,
+  /**
+   * Nearest depth hands reach (forward loci + envelope push). The box is fitted
+   * at this depth: closer hands look bigger in perspective, so fitting the
+   * mid plane alone would let fingertips touch the edges.
+   */
+  nearZ: 0.5,
 } as const;
 
 /**
@@ -90,8 +96,9 @@ export function fitSigningSpace(fovDeg: number, aspect: number, eyeHeight = CANO
   const halfH = ((FRAMING_BOX.maxY - FRAMING_BOX.minY) / 2) * s * margin;
   const cy = ((FRAMING_BOX.maxY + FRAMING_BOX.minY) / 2) * s;
   const planeZ = FRAMING_BOX.planeZ * s;
+  const nearZ = FRAMING_BOX.nearZ * s;
   const t = Math.tan(((fovDeg * Math.PI) / 180) / 2);
   const a = Math.max(0.05, aspect);
   const distance = Math.max(halfH / t, halfW / (t * a));
-  return { position: [0, cy, planeZ + distance], target: [0, cy, planeZ] };
+  return { position: [0, cy, nearZ + distance], target: [0, cy, planeZ] };
 }
