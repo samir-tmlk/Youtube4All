@@ -450,3 +450,114 @@ def test_fallback_stems_synonyms_and_reduces_fingerspelling() -> None:
     assert len(sign_ids) >= 3
     assert len(fingerspells) == 0
     assert any(sid in sign_ids for sid in ("FRIEND", "BUILD", "GOOD", "CODE", "TODAY"))
+
+
+def test_sse_parallel_lookahead_and_strict_chronological_order() -> None:
+    import asyncio
+
+    class _SlowParallelStub(OpenAICompatLlmClient):
+        def __init__(self) -> None:
+            super().__init__(timeout_seconds=5.0)
+            self.in_flight = 0
+            self.max_in_flight = 0
+            self.calls = 0
+
+        async def generate_score_draft(self, **kwargs):  # type: ignore[override]
+            self.calls += 1
+            self.in_flight += 1
+            self.max_in_flight = max(self.max_in_flight, self.in_flight)
+            try:
+                await asyncio.sleep(0.06)
+                return LlmScoreDraft(
+                    clauses=[
+                        LlmClauseDraft(
+                            non_manual=NonManualMarkers(),
+                            tokens=[LlmTokenDraft(kind="sign", sign_id="HELLO", locus="center")],
+                        )
+                    ]
+                )
+            finally:
+                self.in_flight -= 1
+
+    stub = _SlowParallelStub()
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        MAX_CONCURRENT_LLM_REQUESTS=4,
+    )
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    # Deliberately pass cues out of order with distinct text (so cache doesn't deduplicate)
+    cues = [
+        {"cue_id": f"c{i}", "start_ms": i * 2000, "end_ms": i * 2000 + 1800, "text": f"Unique caption {i}"}
+        for i in (3, 1, 5, 0, 4, 2)
+    ]
+    resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-parallel",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": cues,
+        },
+    )
+    assert resp.status_code == 200
+    scores = [data for evt, data in _parse_sse(resp.text) if evt == "score"]
+    assert [s["cue_id"] for s in scores] == ["c0", "c1", "c2", "c3", "c4", "c5"]
+    assert stub.calls == 6
+    assert 2 <= stub.max_in_flight <= 4
+
+
+def test_lru_translation_cache_reuses_draft_across_timestamps() -> None:
+    draft = LlmScoreDraft(
+        clauses=[
+            LlmClauseDraft(
+                non_manual=NonManualMarkers(),
+                tokens=[
+                    LlmTokenDraft(kind="sign", sign_id="HELLO", locus="addressee"),
+                    LlmTokenDraft(kind="sign", sign_id="FRIEND", locus="center"),
+                ],
+            )
+        ]
+    )
+    stub = _RecordingLlmClient(draft=draft)
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        TRANSLATION_CACHE_SIZE=64,
+    )
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    resp1 = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-cache",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [{"cue_id": "c-first", "start_ms": 1000, "end_ms": 3000, "text": "Hello friends!"}],
+        },
+    )
+    resp2 = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-cache",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [{"cue_id": "c-repeat", "start_ms": 50000, "end_ms": 52000, "text": "Hello friends!"}],
+        },
+    )
+    assert resp1.status_code == 200
+    assert resp2.status_code == 200
+    # Second request hit LRU cache — LLM invoked only once!
+    assert len(stub.seen_configs) == 1
+    assert app.state.pipeline.cache_size == 1
+
+    repeat_score = _parse_sse(resp2.text)[0][1]
+    assert repeat_score["cue_id"] == "c-repeat"
+    assert repeat_score["cue_start_ms"] == 50000
+    assert repeat_score["cue_end_ms"] == 52000
+    toks = repeat_score["clauses"][0]["tokens"]
+    assert toks[0]["start_ms"] >= 50000 and toks[-1]["end_ms"] <= 52000

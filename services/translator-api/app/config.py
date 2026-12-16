@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=25.0, alias="LLM_TIMEOUT_SECONDS")
     llm_breaker_threshold: int = Field(default=2, alias="LLM_BREAKER_THRESHOLD")
     llm_breaker_cooldown_seconds: float = Field(default=30.0, alias="LLM_BREAKER_COOLDOWN_SECONDS")
+    max_concurrent_llm_requests: int = Field(default=4, alias="MAX_CONCURRENT_LLM_REQUESTS")
+    translation_cache_size: int = Field(default=512, alias="TRANSLATION_CACHE_SIZE")
 
     # Language packs & API server
     default_pack_id: str = Field(default="asl-starter", alias="DEFAULT_PACK_ID")

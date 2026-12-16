@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+from collections import OrderedDict
 
 from sign_dsl import (
     CaptionCue,
@@ -273,13 +274,14 @@ def heuristic_translate_draft(
 
 
 class LlmCircuitBreaker:
-    """Short-circuits repeated LLM connection/timeout stalls per base_url with half-open probing."""
+    """Short-circuits repeated LLM failures per endpoint/model with half-open probing."""
 
     def __init__(self, *, threshold: int = 2, cooldown_seconds: float = 30.0) -> None:
         self._threshold = max(1, threshold)
         self._cooldown_seconds = max(1.0, cooldown_seconds)
         self._consecutive_failures: dict[str, int] = {}
         self._opened_until: dict[str, float] = {}
+        self._proven_healthy: set[str] = set()
 
     def is_open(self, endpoint_key: str) -> bool:
         until = self._opened_until.get(endpoint_key)
@@ -291,19 +293,51 @@ class LlmCircuitBreaker:
             return False
         return True
 
+    def is_proven_healthy(self, endpoint_key: str) -> bool:
+        return endpoint_key in self._proven_healthy and not self.is_open(endpoint_key)
+
     def record_success(self, endpoint_key: str) -> None:
         self._consecutive_failures.pop(endpoint_key, None)
         self._opened_until.pop(endpoint_key, None)
+        self._proven_healthy.add(endpoint_key)
 
     def record_failure(self, endpoint_key: str) -> None:
+        self._proven_healthy.discard(endpoint_key)
         count = self._consecutive_failures.get(endpoint_key, 0) + 1
         self._consecutive_failures[endpoint_key] = count
         if count >= self._threshold:
             self._opened_until[endpoint_key] = time.monotonic() + self._cooldown_seconds
 
 
+class _DraftLruCache:
+    """Bounded O(1) LRU cache for untimed LLM SignScore drafts (safe across cue timestamps)."""
+
+    def __init__(self, max_size: int = 512) -> None:
+        self._max_size = max(0, max_size)
+        self._store: OrderedDict[tuple[str, ...], LlmScoreDraft] = OrderedDict()
+
+    def get(self, key: tuple[str, ...]) -> LlmScoreDraft | None:
+        if self._max_size == 0:
+            return None
+        value = self._store.get(key)
+        if value is not None:
+            self._store.move_to_end(key)
+        return value
+
+    def put(self, key: tuple[str, ...], value: LlmScoreDraft) -> None:
+        if self._max_size == 0:
+            return
+        self._store[key] = value
+        self._store.move_to_end(key)
+        while len(self._store) > self._max_size:
+            self._store.popitem(last=False)
+
+    def __len__(self) -> int:
+        return len(self._store)
+
+
 class TranslationPipeline:
-    """Orchestrates segmentation, retrieval, LLM planning, circuit breaking, and timing alignment."""
+    """Orchestrates segmentation, retrieval, LLM planning, LRU caching, circuit breaking, and timing."""
 
     def __init__(
         self,
@@ -321,9 +355,17 @@ class TranslationPipeline:
             threshold=settings.llm_breaker_threshold,
             cooldown_seconds=settings.llm_breaker_cooldown_seconds,
         )
+        self._draft_cache = _DraftLruCache(max_size=settings.translation_cache_size)
 
     def is_llm_reachable(self, endpoint_key: str) -> bool:
         return not self._breaker.is_open(endpoint_key)
+
+    def is_llm_proven_healthy(self, endpoint_key: str) -> bool:
+        return self._breaker.is_proven_healthy(endpoint_key)
+
+    @property
+    def cache_size(self) -> int:
+        return len(self._draft_cache)
 
     @staticmethod
     def build_endpoint_key(llm_config: ResolvedLlmConfig) -> str:
@@ -373,7 +415,22 @@ class TranslationPipeline:
         )
 
         endpoint_key = self.build_endpoint_key(llm_config)
-        if self._settings.enable_heuristic_fallback and self._breaker.is_open(endpoint_key):
+        cue_duration_ms = max(200, cue.end_ms - cue.start_ms)
+        duration_bucket = str(max(1, round(cue_duration_ms / 1000.0)))
+        cache_key = (
+            pack.manifest.pack_id,
+            pack.content_revision,
+            source_language.lower(),
+            target_language,
+            endpoint_key,
+            cleaned.lower(),
+            duration_bucket,
+        )
+
+        cached_draft = self._draft_cache.get(cache_key)
+        if cached_draft is not None:
+            draft = cached_draft
+        elif self._settings.enable_heuristic_fallback and self._breaker.is_open(endpoint_key):
             draft = heuristic_translate_draft(
                 clauses_hint=clauses_hint,
                 pack_id=pack.manifest.pack_id,
@@ -388,9 +445,10 @@ class TranslationPipeline:
                     source_language=source_language,
                     target_language=target_language,
                     candidates=candidates,
-                    cue_duration_ms=max(200, cue.end_ms - cue.start_ms),
+                    cue_duration_ms=cue_duration_ms,
                 )
                 self._breaker.record_success(endpoint_key)
+                self._draft_cache.put(cache_key, draft)
             except LlmProviderError as exc:
                 if exc.code in ("LLM_CONNECTION_ERROR", "LLM_TIMEOUT", "LLM_API_ERROR"):
                     self._breaker.record_failure(endpoint_key)

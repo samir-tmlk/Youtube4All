@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -209,14 +210,16 @@ def create_app(
 
         # Sort cues chronologically so lookahead next_cue_start_ms bounds are accurate
         ordered_cues = sorted(request.cues, key=lambda c: (c.start_ms, c.end_ms))
+        endpoint_key = pipeline.build_endpoint_key(llm_config)
+        max_concurrency = max(1, cfg.max_concurrent_llm_requests)
 
-        async def event_generator() -> AsyncIterator[str]:
-            started = time.perf_counter()
-            translated_count = 0
-            error_count = 0
-
-            for idx, cue in enumerate(ordered_cues):
-                next_start = ordered_cues[idx + 1].start_ms if idx + 1 < len(ordered_cues) else None
+        async def _translate_one(
+            sem: asyncio.Semaphore,
+            cue_idx: int,
+        ) -> tuple[str, str]:
+            cue = ordered_cues[cue_idx]
+            next_start = ordered_cues[cue_idx + 1].start_ms if cue_idx + 1 < len(ordered_cues) else None
+            async with sem:
                 try:
                     score = await pipeline.translate_cue(
                         cue=cue,
@@ -226,25 +229,62 @@ def create_app(
                         llm_config=llm_config,
                         next_cue_start_ms=next_start,
                     )
-                    translated_count += 1
-                    yield _format_sse("score", score.model_dump_json(exclude_none=True))
+                    return ("score", score.model_dump_json(exclude_none=True))
                 except LlmProviderError as exc:
-                    error_count += 1
                     err_payload = SseErrorPayload(
                         cue_id=cue.cue_id,
                         code=exc.code,
                         message=exc.message,
                     )
-                    yield _format_sse("error", err_payload.model_dump_json())
+                    return ("error", err_payload.model_dump_json())
                 except Exception as exc:
                     logger.exception("Unexpected error translating cue '%s'", cue.cue_id)
-                    error_count += 1
                     err_payload = SseErrorPayload(
                         cue_id=cue.cue_id,
                         code="INTERNAL_ERROR",
                         message=str(exc),
                     )
-                    yield _format_sse("error", err_payload.model_dump_json())
+                    return ("error", err_payload.model_dump_json())
+
+        async def event_generator() -> AsyncIterator[str]:
+            started = time.perf_counter()
+            translated_count = 0
+            error_count = 0
+            sem = asyncio.Semaphore(max_concurrency)
+            tasks: list[asyncio.Task[tuple[str, str]]] = []
+
+            try:
+                start_idx = 0
+                # If the endpoint is not yet proven healthy, run cues sequentially until it succeeds
+                # (avoids wasting concurrent API calls against an offline/404 endpoint or tripping
+                # the breaker late). Once healthy, fan out remaining lookahead cues in parallel.
+                if ordered_cues and not pipeline.is_llm_proven_healthy(endpoint_key):
+                    while start_idx < len(ordered_cues):
+                        evt_kind, evt_payload = await _translate_one(sem, start_idx)
+                        start_idx += 1
+                        if evt_kind == "score":
+                            translated_count += 1
+                        else:
+                            error_count += 1
+                        yield _format_sse(evt_kind, evt_payload)
+                        if pipeline.is_llm_proven_healthy(endpoint_key):
+                            break
+
+                # Fan out remaining cues in parallel (bounded by Semaphore) while emitting in strict order
+                for idx in range(start_idx, len(ordered_cues)):
+                    tasks.append(asyncio.create_task(_translate_one(sem, idx)))
+
+                for task in tasks:
+                    evt_kind, evt_payload = await task
+                    if evt_kind == "score":
+                        translated_count += 1
+                    else:
+                        error_count += 1
+                    yield _format_sse(evt_kind, evt_payload)
+            finally:
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
 
             elapsed_ms = int((time.perf_counter() - started) * 1000)
             done = SseDonePayload(
