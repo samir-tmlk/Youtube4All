@@ -26,10 +26,11 @@ import { type ExtensionSettings, SETTINGS_KEY, loadSettings, sanitizeSettings, s
 import { AvatarStage, createSkinRegistry } from "./avatarStage";
 import { ClipStore } from "./clipStore";
 import { type QueueStatus, TranslationQueue } from "./translationQueue";
-import { RuntimePortTransport } from "./transport";
+import { RuntimePortTransport, requestHealth } from "./transport";
 
 const CAPTION_REQUEST_ATTEMPTS = 3;
 const CAPTION_RETRY_MS = 8000;
+const LLM_CHECK_MS = 30_000;
 
 export function currentVideoId(loc: Location = location): string | null {
   try {
@@ -69,6 +70,10 @@ export class YoutubeSignController {
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private pendingTrack: { videoId: string; lang: string; cues: CaptionCue[] } | null = null;
   private lastStatus = "";
+  /** Live mode: whether the backend reports the user's LLM as unreachable (lexicon fallback). */
+  private llmDown = false;
+  private llmCheckedAt = -Infinity;
+  private lastQueueStatus: QueueStatus | null = null;
   /** Caption acquisition state for the current video. */
   private captions: { videoId: string; installed: boolean; requestedAt: number; attempts: number; settled: boolean } | null = null;
   private readonly transport = new RuntimePortTransport();
@@ -177,6 +182,8 @@ export class YoutubeSignController {
   private async applySettings(next: ExtensionSettings): Promise<void> {
     const prev = this.settings;
     this.settings = next;
+    // LLM settings may have been fixed (preset / model id): re-check soon.
+    if (JSON.stringify(prev.llm) !== JSON.stringify(next.llm) || prev.backendUrl !== next.backendUrl) this.llmCheckedAt = -Infinity;
     if (!next.enabled) {
       this.unmount();
       return;
@@ -310,9 +317,27 @@ export class YoutubeSignController {
       this.requestCaptions();
     }
     this.queue.tick(this.clock.nowMs());
+    this.checkLlm();
+  }
+
+  /** Polls `/health` (with the user's LLM overrides) every 30 s in live mode. */
+  private checkLlm(): void {
+    if (this.settings.mode !== "live" || !this.settings.enabled) return;
+    const now = Date.now();
+    if (now - this.llmCheckedAt < LLM_CHECK_MS) return;
+    this.llmCheckedAt = now;
+    void requestHealth()
+      .then((res) => res.ok && res.health?.llm_reachable === false)
+      .catch(() => false)
+      .then((down) => {
+        if (down === this.llmDown) return;
+        this.llmDown = down;
+        if (this.lastQueueStatus) this.showQueueStatus(this.lastQueueStatus);
+      });
   }
 
   private showQueueStatus(s: QueueStatus): void {
+    this.lastQueueStatus = s;
     if (!this.overlay) return;
     const mode = this.settings.mode;
     let text = `${mode} · idle`;
@@ -323,6 +348,11 @@ export class YoutubeSignController {
     } else if (s.kind === "ready") {
       text = `${mode} · ${s.translated} signed`;
       tone = "ok";
+      if (mode === "live" && this.llmDown) {
+        // The LLM failed upstream (bad key / retired model): translations are lexicon-only.
+        text += " · lexicon only";
+        tone = "warn";
+      }
     } else if (s.kind === "error") {
       text = mode === "live" ? "backend offline" : "mock error";
       tone = "error";

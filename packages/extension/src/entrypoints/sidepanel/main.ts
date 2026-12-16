@@ -9,10 +9,10 @@
 import { browser } from "wxt/browser";
 import { requestHealth } from "@/core/content/transport";
 import type { DebugSnapshot } from "@/core/debug";
-import { type CacheStatsResult, DEBUG_SNAPSHOT_REQUEST } from "@/core/messaging";
+import { type CacheStatsResult, DEBUG_SNAPSHOT_REQUEST, type LlmTestResult } from "@/core/messaging";
 import { loadSettings, saveSettings } from "@/core/settings";
 import { renderDebugger } from "@/core/ui/glossDebugger";
-import { type Tone, describeHealth } from "@/core/ui/health";
+import { type Tone, describeHealth, describeLlmTest } from "@/core/ui/health";
 import { mountSettingsForm } from "@/core/ui/settingsForm";
 
 const POLL_MS = 250;
@@ -86,6 +86,23 @@ async function refreshCache(type: "youtube4all.cacheStats" | "youtube4all.clearC
 }
 
 $("refresh-health").addEventListener("click", () => void refreshHealth());
+
+const testButton = $<HTMLButtonElement>("test-llm");
+testButton.addEventListener("click", () => {
+  const out = $<HTMLOutputElement>("llm-test");
+  testButton.disabled = true;
+  out.textContent = "Testing…";
+  out.dataset.tone = "";
+  void (browser.runtime.sendMessage({ type: "youtube4all.testLlm" }) as Promise<LlmTestResult>)
+    .catch((err: unknown): LlmTestResult => ({ ok: false, error: err instanceof Error ? err.message : String(err) }))
+    .then((res) => {
+      const view = describeLlmTest(res);
+      out.textContent = view.text;
+      out.dataset.tone = view.tone;
+      return refreshHealth();
+    })
+    .finally(() => (testButton.disabled = false));
+});
 $("clear-cache").addEventListener("click", () => void refreshCache("youtube4all.clearCache"));
 
 // --- gloss debugger --------------------------------------------------------------------

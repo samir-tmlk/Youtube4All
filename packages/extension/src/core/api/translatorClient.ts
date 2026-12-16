@@ -143,18 +143,29 @@ export async function streamTranslate(
   return done;
 }
 
-async function getJson<T>(config: ClientConfig, path: string, signal?: AbortSignal): Promise<T> {
+async function getJson<T>(
+  config: ClientConfig,
+  path: string,
+  signal?: AbortSignal,
+  extraHeaders: Record<string, string> = {},
+): Promise<T> {
   const doFetch = config.fetch ?? fetch;
   const res = await doFetch(joinUrl(config.baseUrl, path), {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...extraHeaders },
     signal,
   });
   if (!res.ok) throw new TranslatorHttpError(`GET ${path} failed with HTTP ${res.status}`, res.status);
   return (await res.json()) as T;
 }
 
+/**
+ * GET /health. The LLM override headers (mode, base URL, model — never the
+ * API key) are sent so `llm_reachable` / `active_model` describe the user's
+ * own BYOK model, not the server default.
+ */
 export function getHealth(config: ClientConfig, signal?: AbortSignal): Promise<HealthResponse> {
-  return getJson(config, "/health", signal);
+  const { "X-LLM-Api-Key": _key, ...headers } = buildLlmHeaders(config.llm);
+  return getJson(config, "/health", signal, headers);
 }
 
 export function listPacks(config: ClientConfig, signal?: AbortSignal): Promise<PacksListResponse> {

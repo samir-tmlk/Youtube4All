@@ -125,3 +125,17 @@ a {
 footer {
   margin-top: 10px;
 }
+
+ul.hint.warn {
+  color: var(--warn);
+  margin: 4px 0 0;
+  padding-left: 1.1em;
+}
+
+#llm-test {
+  overflow-wrap: anywhere;
+}
+
+.row button {
+  white-space: nowrap;
+}

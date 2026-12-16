@@ -11,6 +11,7 @@ import {
   type CacheStatsResult,
   type GetClipResponse,
   type HealthResult,
+  type LlmTestResult,
   type TranslatePortEvent,
   type TranslatePortRequest,
   TRANSLATE_PORT,
@@ -86,6 +87,13 @@ export default defineBackground(() => {
         .then(() => service.cacheStats())
         .then((stats) => sendResponse({ ok: true, ...stats } satisfies CacheStatsResult))
         .catch((err: unknown) => sendResponse({ ok: false, error: errorText(err) } satisfies CacheStatsResult));
+      return true;
+    }
+    if (raw.type === "youtube4all.testLlm") {
+      service
+        .testLlm()
+        .then((report) => sendResponse({ ok: true, report } satisfies LlmTestResult))
+        .catch((err: unknown) => sendResponse({ ok: false, error: errorText(err) } satisfies LlmTestResult));
       return true;
     }
     service

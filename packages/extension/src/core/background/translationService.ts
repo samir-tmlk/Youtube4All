@@ -11,11 +11,13 @@ import {
   getPackManifestWithRevision,
   getSignClip,
   streamTranslate,
+  TranslatorHttpError,
 } from "../api/translatorClient";
 import { NoopClipCache, type PersistentClipCache } from "./clipCache";
 import { getMockClip } from "../mock/mockClips";
 import { mockStreamTranslate } from "../mock/mockTranslator";
 import { FIXTURE_MANIFEST } from "../mock/fixtures";
+import type { LlmTestReport } from "../messaging";
 import type { ExtensionSettings } from "../settings";
 
 const MAX_CACHED_CLIPS = 500;
@@ -196,6 +198,71 @@ export class TranslationService {
     return entry.info;
   }
 
+
+  /**
+   * Probes the configured LLM end to end: translates two short cues with the
+   * user's overrides (two failures trip the backend's per-model breaker), then
+   * reads `/health` for the same overrides. With the heuristic fallback on,
+   * an upstream 401/404 still yields lexicon scores, so `llm_reachable` is the
+   * signal that tells "LLM translated" from "silently fell back".
+   */
+  async testLlm(): Promise<LlmTestReport> {
+    const s = await this.getSettings();
+    const started = this.now();
+    const llm = s.llm;
+    const base: Omit<LlmTestReport, "ok" | "summary" | "reachable" | "scores" | "errors" | "elapsedMs"> = {
+      mode: llm.mode,
+      model: llm.model?.trim() || "(server default)",
+      baseUrl: llm.baseUrl?.trim() || "(server default)",
+    };
+    if (s.mode !== "live") {
+      return { ...base, ok: false, summary: "Mock mode: switch the source to Live to test an LLM.", reachable: null, scores: 0, errors: [], elapsedMs: 0 };
+    }
+    const errors: LlmTestReport["errors"] = [];
+    let scores = 0;
+    const cue = (i: number, text: string) => ({ cue_id: `llm-probe-${i}`, start_ms: i * 3000, end_ms: i * 3000 + 2500, text });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 45_000);
+    try {
+      await streamTranslate(
+        {
+          video_id: "llm-probe",
+          pack_id: s.packId,
+          source_language: "en",
+          target_language: "ASL",
+          cues: [cue(0, "Hello, nice to meet you."), cue(1, "Thank you for watching today.")],
+        },
+        this.config(s),
+        {
+          onScore: () => void (scores += 1),
+          onError: (e) => void errors.push({ code: e.code, message: e.message }),
+        },
+        ctrl.signal,
+      );
+    } catch (err) {
+      errors.push({ code: err instanceof TranslatorHttpError ? `HTTP_${err.status}` : "REQUEST_FAILED", message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      clearTimeout(timer);
+    }
+    let reachable: boolean | null = null;
+    let model = base.model;
+    try {
+      const h = await getHealth(this.config(s));
+      reachable = h.llm_reachable ?? null;
+      model = h.active_model || model;
+    } catch {
+      /* keep null */
+    }
+    const elapsedMs = this.now() - started;
+    const ok = errors.length === 0 && scores > 0 && reachable !== false;
+    let summary: string;
+    if (ok) summary = `${model} translated the probe (${scores} cues).`;
+    else if (errors.length) summary = `${errors[0]!.code}: ${errors[0]!.message}`;
+    else if (reachable === false)
+      summary = `${model} failed upstream (wrong model id, API key or base URL?). The backend fell back to the lexicon translator; its log has the provider's error.`;
+    else summary = "No score came back from the probe.";
+    return { ...base, model, ok, summary, reachable, scores, errors, elapsedMs };
+  }
 
   async health(): Promise<{ mode: ExtensionSettings["mode"]; health: HealthResponse | null }> {
     const s = await this.getSettings();

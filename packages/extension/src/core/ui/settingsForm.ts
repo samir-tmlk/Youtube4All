@@ -7,6 +7,7 @@
  */
 
 import skinsManifest from "@avatars/skins.json";
+import { LLM_PRESETS, applyPreset, llmConfigWarnings, matchPreset } from "../llmPresets";
 import { CUSTOM_SKIN_ID, type SkinsManifest } from "../engine/skinRegistry";
 import {
   type ExtensionSettings,
@@ -37,13 +38,15 @@ const TEMPLATE = `
         <option value="online">Online (X-LLM-Mode: online)</option>
       </select>
     </label>
-    <details>
+    <details data-role="byok">
       <summary>Bring your own key (optional)</summary>
       <p class="hint">Sent only to your backend as <code>X-LLM-*</code> headers; requires
         <code>ALLOW_CLIENT_BYOK_OVERRIDE=true</code>. Stored locally, never synced.</p>
+      <label>Provider preset <select name="llm.preset"></select></label>
       <label>Base URL <input name="llm.baseUrl" type="url" placeholder="https://api.openai.com/v1" /></label>
       <label>Model <input name="llm.model" type="text" placeholder="gpt-4.1-mini" /></label>
       <label>API key <input name="llm.apiKey" type="password" placeholder="sk-..." /></label>
+      <ul class="hint warn" data-role="llm-warnings" hidden></ul>
     </details>
   </div>
 </fieldset>
@@ -72,6 +75,13 @@ export interface StorageChangeSource {
   addListener(cb: (changes: Record<string, { newValue?: unknown }>, area: string) => void): void;
 }
 
+function option(label: string, value: string): HTMLOptionElement {
+  const o = document.createElement("option");
+  o.textContent = label;
+  o.value = value;
+  return o;
+}
+
 export function mountSettingsForm(
   container: HTMLElement,
   store: StorageAreaLike,
@@ -87,13 +97,16 @@ export function mountSettingsForm(
   let current: ExtensionSettings | null = null;
   const field = <T extends HTMLInputElement | HTMLSelectElement>(name: string) => form.elements.namedItem(name) as T;
 
+  const preset = field<HTMLSelectElement>("llm.preset");
+  preset.append(option("Custom", ""), ...LLM_PRESETS.map((p) => option(p.label, p.id)));
+
   const populateSkins = (s: ExtensionSettings) => {
     const select = field<HTMLSelectElement>("skinId");
     select.replaceChildren();
     for (const skin of (skinsManifest as SkinsManifest).skins) {
-      select.append(new Option(`${skin.display_name} — ${skin.license}`, skin.skin_id));
+      select.append(option(`${skin.display_name} — ${skin.license}`, skin.skin_id));
     }
-    const custom = new Option("Custom VRM (URL below)", CUSTOM_SKIN_ID);
+    const custom = option("Custom VRM (URL below)", CUSTOM_SKIN_ID);
     custom.disabled = !s.customVrmUrl;
     select.append(custom);
   };
@@ -107,6 +120,17 @@ export function mountSettingsForm(
     field<HTMLInputElement>("llm.baseUrl").value = s.llm.baseUrl ?? "";
     field<HTMLInputElement>("llm.model").value = s.llm.model ?? "";
     field<HTMLInputElement>("llm.apiKey").value = s.llm.apiKey ?? "";
+    preset.value = matchPreset(s.llm)?.id ?? "";
+    const warnings = form.querySelector<HTMLUListElement>("[data-role=llm-warnings]")!;
+    warnings.replaceChildren(
+      ...llmConfigWarnings(s.llm).map((w) => {
+        const li = document.createElement("li");
+        li.textContent = w;
+        return li;
+      }),
+    );
+    warnings.hidden = warnings.childElementCount === 0;
+    if (!warnings.hidden) form.querySelector<HTMLDetailsElement>("[data-role=byok]")!.open = true;
     field<HTMLSelectElement>("skinId").value = s.skinId;
     field<HTMLInputElement>("customVrmUrl").value = s.customVrmUrl;
     field<HTMLSelectElement>("interpolation").value = s.interpolation;
@@ -130,7 +154,12 @@ export function mountSettingsForm(
     captionLang: field<HTMLInputElement>("captionLang").value.trim().toLowerCase() || "en",
   });
 
-  form.addEventListener("change", () => void saveSettings(store, readForm()).then(render));
+  form.addEventListener("change", (e) => {
+    const patch = readForm();
+    const chosen = e.target === preset ? LLM_PRESETS.find((p) => p.id === preset.value) : undefined;
+    if (chosen && patch.llm) patch.llm = applyPreset(patch.llm, chosen);
+    void saveSettings(store, patch).then(render);
+  });
   form.addEventListener("submit", (e) => e.preventDefault());
   form.querySelector("[data-action=reset-overlay]")!.addEventListener("click", () => {
     void saveSettings(store, { overlayRect: null }).then(render);

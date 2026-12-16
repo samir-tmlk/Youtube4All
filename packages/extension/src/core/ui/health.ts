@@ -1,6 +1,6 @@
 /** Human-readable view of a backend health check (popup + side panel). */
 
-import type { HealthResult } from "../messaging";
+import type { HealthResult, LlmTestResult } from "../messaging";
 
 export type Tone = "ok" | "warn" | "error" | "";
 
@@ -37,4 +37,12 @@ export function describeHealth(res: HealthResult): HealthView {
     tone = "warn";
   }
   return { text, tone, details, llmReachable: reachable };
+}
+
+/** One-line view of a "Test LLM" probe result. */
+export function describeLlmTest(res: LlmTestResult): { text: string; tone: Tone } {
+  if (!res.ok) return { text: `Error: ${res.error}`, tone: "error" };
+  const r = res.report;
+  if (r.ok) return { text: `✓ ${r.summary} (${(r.elapsedMs / 1000).toFixed(1)} s)`, tone: "ok" };
+  return { text: `✗ ${r.summary}`, tone: "error" };
 }
