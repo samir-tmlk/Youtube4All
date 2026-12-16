@@ -8,7 +8,10 @@
  *
  * Steps (closed form, no iteration):
  *  1. Clamp the wrist target to the reachable shell, respecting the elbow's
- *     flexion limit, and project it out of the torso volume.
+ *     flexion limit (optionally projecting it out of the torso volume). The
+ *     clamps are relative to the current pose, so a zero offset returns the
+ *     input unchanged: the solver is continuous when it engages, even for
+ *     mocap arms that are already straighter/more bent than the limits.
  *  2. Elbow: law of cosines gives the interior angle for the target
  *     distance; the forearm is rotated about the elbow hinge axis (the
  *     normal of the current arm plane, or the anatomical hinge when the arm
@@ -45,6 +48,8 @@ import { CANONICAL_TORSO, worldTransform } from "./kinematics";
 export const MAX_ELBOW_FLEXION = (150 * Math.PI) / 180;
 /** Keeps the chain a hair short of full extension to avoid the singular straight arm. */
 const REACH_EPS = 0.995;
+/** Distance before full reach where extension starts to saturate smoothly (m). */
+const REACH_KNEE_M = 0.06;
 
 export interface ArmIkResult {
   /** New local rotations for upperArm, lowerArm and hand. */
@@ -54,7 +59,11 @@ export interface ArmIkResult {
 }
 
 export interface ArmIkOptions {
-  /** Keep the target in front of the torso box inflated by this margin (m). Default 0.04. */
+  /**
+   * Hard-project the target in front of the torso box inflated by this margin
+   * (m). Off by default: the scheduler resolves torso contact as a final,
+   * continuous pass (`resolveTorsoContact`).
+   */
   torsoMargin?: number;
 }
 
@@ -110,13 +119,23 @@ export function solveArmIk(
   const lenB = vLength(vSub(W, E));
 
   // 1. Reachable, collision-free target.
-  let target = projectOutOfTorso(wristTarget, options.torsoMargin ?? 0.04);
+  let target: Vec3 =
+    options.torsoMargin === undefined ? [...wristTarget] as Vec3 : projectOutOfTorso(wristTarget, options.torsoMargin);
   const minInterior = Math.PI - MAX_ELBOW_FLEXION;
-  const minReach = Math.sqrt(lenA * lenA + lenB * lenB - 2 * lenA * lenB * Math.cos(minInterior));
-  const maxReach = (lenA + lenB) * REACH_EPS;
+  const curDist = vLength(vSub(W, S));
+  // Never force the arm past what the offset asks: limits only bound *changes*.
+  const minReach = Math.min(curDist, Math.sqrt(lenA * lenA + lenB * lenB - 2 * lenA * lenB * Math.cos(minInterior)));
+  const maxReach = Math.max(curDist, (lenA + lenB) * REACH_EPS);
   const toTarget = vSub(target, S);
   const dist = vLength(toTarget);
-  const d = clamp(dist, minReach, maxReach);
+  // Extension saturates smoothly (tanh) toward full reach: the elbow angle is
+  // ill-conditioned near a straight arm, and a hard clamp there snaps it.
+  // Exact up to REACH_KNEE_M short of full reach (or the current extension).
+  const knee = Math.max(curDist, maxReach - REACH_KNEE_M);
+  const d =
+    dist > knee && maxReach - knee > 1e-6
+      ? knee + (maxReach - knee) * Math.tanh((dist - knee) / (maxReach - knee))
+      : clamp(dist, minReach, maxReach);
   if (dist > 1e-9 && d !== dist) target = vAdd(S, vScale(toTarget, d / dist));
 
   // 2. Elbow hinge.

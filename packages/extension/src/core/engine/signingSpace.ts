@@ -14,7 +14,7 @@
 import { type Quat, type Vec3 } from "../math/quat";
 import { type Side } from "./bones";
 import { offsetArm } from "./ik";
-import { palmPosition } from "./kinematics";
+import { CANONICAL_TORSO, palmPosition } from "./kinematics";
 
 export const CANONICAL_EYE_HEIGHT = 1.62;
 
@@ -101,4 +101,42 @@ export function fitSigningSpace(fovDeg: number, aspect: number, eyeHeight = CANO
   const a = Math.max(0.05, aspect);
   const distance = Math.max(halfH / t, halfW / (t * a));
   return { position: [0, cy, nearZ + distance], target: [0, cy, planeZ] };
+}
+
+/** 0 below `a`, 1 above `b`, C1 smooth in between. */
+function smoothstep(a: number, b: number, v: number): number {
+  const x = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return x * x * (3 - 2 * x);
+}
+
+/**
+ * Forward (+Z) push that moves a palm in front of the torso box (plus
+ * `margin`). Full strength inside the box's footprint, fading to zero over
+ * `feather` meters outside its sides, top, bottom and back, so the push is a
+ * continuous function of the palm position: no pops when a hand slides
+ * across the chest edge (hard box tests made mocap contact signs jump).
+ */
+export function torsoPush(p: Readonly<Vec3>, margin = 0.04, feather = 0.1, torso = CANONICAL_TORSO): number {
+  const depth = torso.frontZ + margin - p[2];
+  if (depth <= 0) return 0;
+  const wx = 1 - smoothstep(torso.halfWidth, torso.halfWidth + feather, Math.abs(p[0]));
+  const wy = smoothstep(torso.minY - feather, torso.minY, p[1]) * (1 - smoothstep(torso.maxY, torso.maxY + feather, p[1]));
+  const wz = smoothstep(torso.backZ - feather, torso.backZ, p[2]);
+  return depth * wx * wy * wz;
+}
+
+/**
+ * Keeps both palms out of the torso by translating them forward with the
+ * two-bone IK (hand orientation preserved). Continuous in the input pose.
+ * Mutates `bones`; returns true if anything moved.
+ */
+export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04): boolean {
+  let changed = false;
+  for (const side of ["right", "left"] as Side[]) {
+    const push = torsoPush(palmPosition(side, bones), margin);
+    if (push < 1e-5) continue;
+    Object.assign(bones, offsetArm(side, bones, [0, 0, push]).bones);
+    changed = true;
+  }
+  return changed;
 }

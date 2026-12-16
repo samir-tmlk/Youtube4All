@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FINGERSPELL_ARM_RIGHT } from "@/core/engine/fingerspeller";
-import { CANONICAL_TORSO, palmPosition, resolveTorsoCollision, torsoPenetration, worldTransform } from "@/core/engine/kinematics";
+import { CANONICAL_TORSO, palmPosition, torsoPenetration, worldTransform } from "@/core/engine/kinematics";
+import { resolveTorsoContact, torsoPush } from "@/core/engine/signingSpace";
 import { REST_POSE } from "@/core/engine/pose";
 import { type Quat, fromAxisAngle, fromEuler, rotateVec } from "@/core/math/quat";
 import { FIXTURE_HELLO_CLIP } from "@/core/mock/fixtures";
@@ -33,7 +34,7 @@ describe("canonical kinematics (VRM 1.0 normalized space, facing +Z)", () => {
     expect(rotateVec(hand, [-1, 0, 0])[1]).toBeGreaterThan(0.9);
   });
 
-  it("resolveTorsoCollision pushes a hand that is inside the chest back out", () => {
+  it("resolveTorsoContact pushes a hand that is inside the chest back out", () => {
     // Fold the right arm across the chest so the palm lands inside the torso.
     const bones: Record<string, Quat> = {
       rightUpperArm: fromEuler(0, 0, 1.3),
@@ -41,8 +42,26 @@ describe("canonical kinematics (VRM 1.0 normalized space, facing +Z)", () => {
     };
     const before = torsoPenetration(palmPosition("right", bones));
     expect(before).toBeGreaterThan(0);
-    expect(resolveTorsoCollision("right", bones)).toBe(true);
+    expect(resolveTorsoContact(bones)).toBe(true);
     expect(torsoPenetration(palmPosition("right", bones))).toBeLessThan(before * 0.2);
+  });
+
+  it("torso push is continuous across the box edges (no pop when a hand slides off the chest)", () => {
+    const T = CANONICAL_TORSO;
+    let prev = torsoPush([0, 1.2, 0]);
+    expect(prev).toBeCloseTo(T.frontZ + 0.04 - 0, 6);
+    for (let x = 0.001; x < T.halfWidth + 0.2; x += 0.001) {
+      const cur = torsoPush([x, 1.2, 0]);
+      expect(Math.abs(cur - prev), `x=${x}`).toBeLessThan(0.006);
+      prev = cur;
+    }
+    expect(prev).toBe(0);
+    prev = torsoPush([0, T.maxY - 0.05, 0]);
+    for (let y = T.maxY - 0.05; y < T.maxY + 0.2; y += 0.001) {
+      const cur = torsoPush([0, y, 0]);
+      expect(Math.abs(cur - prev), `y=${y}`).toBeLessThan(0.006);
+      prev = cur;
+    }
   });
 
   it("frozen HELLO fixture (Sign DSL v1.1) is native VRM 1.0: rest at the side, salute at the forehead", () => {

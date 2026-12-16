@@ -75,9 +75,9 @@ describe("stroke windows (Sign DSL v1.1)", () => {
     expect(resolveStroke(trimmed)).toMatchObject({ start: 0, end: 300, source: "full" });
   });
 
-  it("finds a stroke in every Track B starter-pack clip, starting outside the rest band", () => {
-    const clips = loadPackClips();
-    expect(clips.length).toBeGreaterThanOrEqual(64);
+  it("finds a stroke in every procedural starter-pack clip, starting outside the rest band", () => {
+    const clips = loadPackClips().filter((c) => c.source === "procedural");
+    expect(clips.length).toBeGreaterThanOrEqual(50);
     const q = CONVENTIONS.qc_bounds;
     for (const clip of clips) {
       const w = resolveStroke(clip);
@@ -92,9 +92,23 @@ describe("stroke windows (Sign DSL v1.1)", () => {
     }
   });
 
-  it("cross-track check: every authored `stroke` in the pack agrees with the FK-detected bookends", () => {
+  it("plays the authored stroke of every mocap clip (no rest bookends to detect)", () => {
+    const mocap = loadPackClips().filter((c) => c.source !== "procedural");
+    for (const clip of mocap) {
+      const w = resolveStroke(clip);
+      // A clip without `stroke` (Track B data gap) must still play: whole clip.
+      expect(w.source, clip.sign_id).toBe(clip.stroke ? "contract" : "full");
+      expect(w.start, clip.sign_id).toBeGreaterThanOrEqual(0);
+      expect(w.end, clip.sign_id).toBeLessThanOrEqual(clip.duration_ms);
+      expect(w.end - w.start, clip.sign_id).toBeGreaterThan(0.3 * clip.duration_ms);
+    }
+    expect(mocap.filter((c) => c.stroke).length).toBeGreaterThan(0.95 * mocap.length);
+  });
+
+  it("cross-track check: every authored procedural `stroke` agrees with the FK-detected bookends", () => {
     for (const clip of loadPackClips()) {
-      if (!clip.stroke) continue;
+      // Mocap strokes come from wrist-speed segmentation, not rest bookends.
+      if (!clip.stroke || clip.source !== "procedural") continue;
       expect(detectStroke(withoutStroke(clip)), clip.sign_id).toEqual({
         start: clip.stroke.start_ms,
         end: clip.stroke.end_ms,
@@ -110,7 +124,8 @@ describe("MotionScheduler preparation / stroke timing", () => {
   it("reaches the stroke's first frame exactly at the token start (prep happens before)", () => {
     const atStart = palmPosition("right", scheduler.sample(2000).bones);
     expect(atStart[1]).toBeGreaterThan(1.5); // the salute at the forehead, not the rest pose
-    const early = palmPosition("right", scheduler.sample(2000 - 400).bones);
+    // Preparation is distance-scaled (rest -> forehead ~0.8 m) and capped at maxTransitMs (650).
+    const early = palmPosition("right", scheduler.sample(2000 - 700).bones);
     expect(early[1]).toBeLessThan(CONVENTIONS.qc_bounds.rest_palm_y_max);
     const mid = palmPosition("right", scheduler.sample(2000 - 150).bones);
     expect(mid[1]).toBeGreaterThan(early[1] + 0.1);

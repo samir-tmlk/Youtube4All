@@ -35,14 +35,16 @@ import {
   fromEuler,
   multiply,
   smoothstep,
+  vLength,
+  vSub,
 } from "../math/quat";
 import { type Side, armBones } from "./bones";
 import { type InterpolationMode, sampleClip } from "./clipSampler";
 import { fingerspellFrame, normalizeFingerspellText, relaxedHandBones } from "./fingerspeller";
-import { resolveTorsoCollision, swingArmForward, worldTransform } from "./kinematics";
+import { palmPosition, swingArmForward, worldTransform } from "./kinematics";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
-import { constrainToSigningSpace } from "./signingSpace";
+import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
 import { type StrokeWindow, resolveStroke } from "./stroke";
 import { type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
 
@@ -76,6 +78,15 @@ export interface SchedulerOptions {
    */
   prepMs?: number;
   /**
+   * Average palm speed (m/s) for synthesized preparation / rest-return
+   * movements. Long trips (rest at the hip -> forehead) get proportionally
+   * more time, up to `maxTransitMs` and the available gap, so the hands never
+   * whip faster than a human signer (peak ~1.5x the average).
+   */
+  transitSpeed?: number;
+  /** Upper bound for distance-scaled preparation / rest-return (ms). */
+  maxTransitMs?: number;
+  /**
    * Play only each clip's stroke window (`SignClip.stroke`, or detected
    * rest-pose bookends) and let the engine synthesize prep/retraction.
    */
@@ -101,6 +112,9 @@ export interface Segment {
   fallback: boolean;
   /** Lazily cached pose at `end`. */
   endPose?: Pose;
+  /** Lazily cached distance-scaled durations (see `transitSpeed`). */
+  prepFor?: { prev: Segment | undefined; ms: number };
+  returnMs?: number;
 }
 
 export interface ClauseSpan {
@@ -185,13 +199,19 @@ export class MotionScheduler {
       coarticulationGapMs: options.coarticulationGapMs ?? 400,
       breathing: options.breathing ?? true,
       prepMs: options.prepMs ?? 300,
+      transitSpeed: options.transitSpeed ?? 1.5,
+      maxTransitMs: options.maxTransitMs ?? 650,
       useStroke: options.useStroke ?? true,
     };
   }
 
   setInterpolation(mode: InterpolationMode): void {
     this.opts.interpolation = mode;
-    for (const s of this.segments) delete s.endPose;
+    for (const s of this.segments) {
+      delete s.endPose;
+      delete s.prepFor;
+      delete s.returnMs;
+    }
   }
 
   /**
@@ -324,8 +344,7 @@ export class MotionScheduler {
       pose.bones.upperChest = multiply(pose.bones.upperChest ?? IDENTITY, breath);
     }
     constrainToSigningSpace(pose.bones);
-    resolveTorsoCollision("right", pose.bones);
-    resolveTorsoCollision("left", pose.bones);
+    resolveTorsoContact(pose.bones);
     return pose;
   }
 
@@ -372,7 +391,24 @@ export class MotionScheduler {
 
   private prepMs(prev: Segment | undefined, next: Segment): number {
     const room = prev ? next.start - prev.end : Infinity;
-    return Math.max(1, Math.min(this.opts.prepMs, room));
+    let cached = next.prepFor;
+    if (!cached || cached.prev !== prev) {
+      // Conservative trip length: from rest or from the previous sign's hold.
+      const to = this.segmentPose(next, next.start);
+      let dist = palmDistance(REST_WITH_HANDS as Pose, to);
+      if (prev) dist = Math.max(dist, palmDistance(this.segmentPose(prev, prev.end), to));
+      cached = next.prepFor = { prev, ms: this.transitMs(dist, this.opts.prepMs) };
+    }
+    return Math.max(1, Math.min(cached.ms, room));
+  }
+
+  private restReturnMs(seg: Segment): number {
+    seg.returnMs ??= this.transitMs(palmDistance(this.segmentPose(seg, seg.end), REST_WITH_HANDS as Pose), this.opts.restReturnMs);
+    return seg.returnMs;
+  }
+
+  private transitMs(distM: number, minMs: number): number {
+    return Math.min(Math.max(minMs, this.opts.maxTransitMs), Math.max(minMs, (1000 * distM) / this.opts.transitSpeed));
   }
 
   private coarticulated(a: Segment, b: Segment): boolean {
@@ -430,7 +466,7 @@ export class MotionScheduler {
     const held = this.segmentPose(prev, prev.end);
     const elapsed = t - prev.end;
     if (elapsed <= this.opts.holdMs) return held;
-    const s = (elapsed - this.opts.holdMs) / this.opts.restReturnMs;
+    const s = (elapsed - this.opts.holdMs) / this.restReturnMs(prev);
     if (s >= 1) return REST_WITH_HANDS as Pose;
     return this.transition(held, REST_WITH_HANDS as Pose, s);
   }
@@ -471,4 +507,13 @@ export class MotionScheduler {
       pose.bones.neck = multiply(pose.bones.neck ?? IDENTITY, neck);
     }
   }
+}
+
+/** Largest palm displacement (m) between two poses, over both hands. */
+function palmDistance(a: Pose, b: Pose): number {
+  let d = 0;
+  for (const side of ["right", "left"] as const) {
+    d = Math.max(d, vLength(vSub(palmPosition(side, a.bones), palmPosition(side, b.bones))));
+  }
+  return d;
 }

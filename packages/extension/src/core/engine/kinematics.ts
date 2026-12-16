@@ -151,25 +151,3 @@ export function swingArmForward(
   );
 }
 
-/**
- * Pushes a hand out of the torso volume by swinging the arm forward.
- * Iterates a few times because the swing is a rotation, not a translation.
- */
-export function resolveTorsoCollision(
-  side: Side,
-  rotations: Record<string, Quat>,
-  margin = 0.04,
-): boolean {
-  const bones = armBones(side);
-  let changed = false;
-  for (let i = 0; i < 4; i++) {
-    const palm = palmPosition(side, rotations);
-    const depth = torsoPenetration(palm, margin);
-    if (depth <= 1e-4) break;
-    const shoulder = worldTransform(bones.upperArm, rotations).position;
-    const radius = Math.max(0.15, vLength(vSub(palm, shoulder)));
-    rotations[bones.upperArm] = swingArmForward(side, rotations, Math.min(0.6, (depth * 1.1) / radius));
-    changed = true;
-  }
-  return changed;
-}
