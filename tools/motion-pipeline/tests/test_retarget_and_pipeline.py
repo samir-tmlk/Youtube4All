@@ -396,3 +396,22 @@ def test_x14_popsign_drops_phone_holding_idle_arm_when_other_hand_never_tracked(
     assert seq.anchor_hand == "right"
     assert all("leftElbow" not in fr.pose_joints and "leftWrist" not in fr.pose_joints for fr in seq.frames)
     assert all("rightElbow" in fr.pose_joints and "rightWrist" in fr.pose_joints for fr in seq.frames)
+
+
+def test_x16_love_crossed_arms_have_no_arm_overlap_or_torso_penetration() -> None:
+    from sign_dsl import SignClip
+
+    from motion_pipeline.biomechanical_qc import measure_clip_geometry
+
+    love_path = (
+        Path(__file__).resolve().parents[3]
+        / "packs"
+        / "asl-starter"
+        / "clips"
+        / "LOVE.signclip.json"
+    )
+    clip = SignClip.model_validate_json(love_path.read_text(encoding="utf-8"))
+    geom = measure_clip_geometry(clip)
+    assert geom.min_arm_arm_dist_m is not None
+    assert geom.min_arm_arm_dist_m >= 0.06, f"LOVE forearms too close: {geom.min_arm_arm_dist_m}m"
+    assert geom.max_forearm_torso_pen_m == 0.0, f"LOVE grazes torso: {geom.max_forearm_torso_pen_m}m"

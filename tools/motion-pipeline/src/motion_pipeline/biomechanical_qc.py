@@ -397,3 +397,128 @@ def validate_sign_clip(
             prev_t = kf.t_ms
 
     return report
+
+
+@dataclass(frozen=True)
+class ClipGeometryMetrics:
+    """Detailed 3D geometry & tracking diagnostics for candidate selection and regression gates."""
+
+    max_forearm_torso_pen_m: float
+    min_arm_arm_dist_m: float | None
+    median_head_abs_pitch_deg: float
+    active_hand_stroke_coverage: float
+    max_angular_velocity_rad_s: float
+    max_palm_speed_m_s: float = 0.0
+
+
+def _seg_seg_dist(
+    a0: tuple[float, float, float],
+    a1: tuple[float, float, float],
+    b0: tuple[float, float, float],
+    b1: tuple[float, float, float],
+) -> float:
+    best = 999.0
+    for i in range(11):
+        ta = i / 10.0
+        pa = (a0[0] + ta * (a1[0] - a0[0]), a0[1] + ta * (a1[1] - a0[1]), a0[2] + ta * (a1[2] - a0[2]))
+        for j in range(11):
+            tb = j / 10.0
+            pb = (b0[0] + tb * (b1[0] - b0[0]), b0[1] + tb * (b1[1] - b0[1]), b0[2] + tb * (b1[2] - b0[2]))
+            d = math.dist(pa, pb)
+            best = min(best, d)
+    return best
+
+
+def measure_clip_geometry(clip: SignClip) -> ClipGeometryMetrics:
+    """Measure forearm-torso clearance, arm-arm clearance, head pitch, hand coverage, and speed."""
+    conv = load_canonical_conventions()
+    skel = conv["skeleton"]
+    torso = conv["torso_box"]
+    s0 = clip.stroke.start_ms if clip.stroke else 0
+    s1 = clip.stroke.end_ms if clip.stroke else clip.duration_ms
+
+    max_vel = 0.0
+    for frames in clip.bone_tracks.values():
+        for i in range(1, len(frames)):
+            dt = (frames[i].t_ms - frames[i - 1].t_ms) / 1000.0
+            if dt > 0:
+                max_vel = max(max_vel, quaternion_angle_rad(frames[i - 1].q, frames[i].q) / dt)
+
+    head_pitches: list[float] = []
+    if "head" in clip.bone_tracks:
+        for kf in clip.bone_tracks["head"]:
+            fwd = _rotate_vec_by_quat((0.0, 0.0, 1.0), kf.q)
+            head_pitches.append(abs(math.degrees(math.atan2(-fwd[1], math.hypot(fwd[0], fwd[2])))))
+    head_pitches.sort()
+    med_pitch = head_pitches[len(head_pitches) // 2] if head_pitches else 0.0
+
+    # Active hand coverage during stroke
+    active_cov = 1.0
+    if clip.source != "procedural":
+        side = "right" if clip.anchor_hand == "right" else ("left" if clip.anchor_hand == "left" else None)
+        if side is not None:
+            arm_ts = [k.t_ms for k in clip.bone_tracks.get(f"{side}UpperArm", []) if s0 <= k.t_ms <= s1]
+            hand_ts = [k.t_ms for k in clip.bone_tracks.get(f"{side}Hand", []) if s0 <= k.t_ms <= s1]
+            if arm_ts:
+                active_cov = len(hand_ts) / len(arm_ts)
+
+    def _fk_arm(side_name: str, t_ms: int) -> tuple[tuple[float, float, float], tuple[float, float, float]] | None:
+        u_kfs = clip.bone_tracks.get(f"{side_name}UpperArm", [])
+        if not u_kfs:
+            return None
+        uk = min(u_kfs, key=lambda k: abs(k.t_ms - t_ms))
+        l_kfs = clip.bone_tracks.get(f"{side_name}LowerArm", [])
+        ql = min(l_kfs, key=lambda k: abs(k.t_ms - t_ms)).q if l_kfs else (0.0, 0.0, 0.0, 1.0)
+        qw = _quat_mul(uk.q, ql)
+        sh = (-0.16 if side_name == "right" else 0.16, 1.41, 0.0)
+        ua = tuple(skel[f"{side_name}LowerArm"]["offset"])
+        la = tuple(skel[f"{side_name}Hand"]["offset"])
+        po = (-0.07, 0.0, 0.0) if side_name == "right" else (0.07, 0.0, 0.0)
+        el_d = _rotate_vec_by_quat(ua, uk.q)
+        la_d = _rotate_vec_by_quat(la, qw)
+        po_d = _rotate_vec_by_quat(po, qw)
+        el = (sh[0] + el_d[0], sh[1] + el_d[1], sh[2] + el_d[2])
+        wr = (el[0] + la_d[0], el[1] + la_d[1], el[2] + la_d[2])
+        pm = (wr[0] + po_d[0], wr[1] + po_d[1], wr[2] + po_d[2])
+        return el, pm
+
+    max_torso_pen = 0.0
+    min_arm_dist: float | None = None
+    max_palm_speed = 0.0
+    prev_palm: dict[str, tuple[int, tuple[float, float, float]]] = {}
+    for t in range(s0, s1 + 1, 33):
+        ra = _fk_arm("right", t)
+        la = _fk_arm("left", t)
+        if ra is not None and la is not None:
+            d = _seg_seg_dist(ra[0], ra[1], la[0], la[1])
+            min_arm_dist = d if min_arm_dist is None else min(min_arm_dist, d)
+        for side_name, arm in (("right", ra), ("left", la)):
+            if arm is None:
+                continue
+            if side_name in prev_palm:
+                pt_prev, p_prev = prev_palm[side_name]
+                dt_s = (t - pt_prev) / 1000.0
+                if dt_s > 0:
+                    max_palm_speed = max(max_palm_speed, math.dist(arm[1], p_prev) / dt_s)
+            prev_palm[side_name] = (t, arm[1])
+            for i in range(11):
+                u = i / 10.0
+                px = arm[0][0] + u * (arm[1][0] - arm[0][0])
+                py = arm[0][1] + u * (arm[1][1] - arm[0][1])
+                pz = arm[0][2] + u * (arm[1][2] - arm[0][2])
+                if (
+                    abs(px) < torso["half_width"]
+                    and torso["min_y"] < py < torso["max_y"]
+                    and torso["back_z"] < pz < torso["front_z"]
+                ):
+                    pen = min(torso["front_z"] - pz, torso["half_width"] - abs(px))
+                    max_torso_pen = max(max_torso_pen, pen)
+
+    return ClipGeometryMetrics(
+        max_forearm_torso_pen_m=round(max_torso_pen, 4),
+        min_arm_arm_dist_m=round(min_arm_dist, 4) if min_arm_dist is not None else None,
+        median_head_abs_pitch_deg=round(med_pitch, 2),
+        active_hand_stroke_coverage=round(active_cov, 4),
+        max_angular_velocity_rad_s=round(max_vel, 2),
+        max_palm_speed_m_s=round(max_palm_speed, 2),
+    )

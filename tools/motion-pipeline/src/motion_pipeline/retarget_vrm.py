@@ -511,6 +511,10 @@ def retarget_pose_sequence_to_vrm(
                 if len(qs) > 2:
                     qs = smooth_quaternion_track(qs, ts, min_cutoff=0.8, beta=0.02)
                 qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=14.0)
+            elif bone_name in ("rightUpperArm", "leftUpperArm", "rightLowerArm", "leftLowerArm"):
+                if len(qs) > 2:
+                    qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.5, beta=beta)
+                qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=13.5)
             else:
                 if len(qs) > 2:
                     qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.5, beta=beta)

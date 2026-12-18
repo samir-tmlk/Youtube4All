@@ -190,6 +190,77 @@ def _infer_anchor_hand(frames: list[PoseFrame], *, default: DominantHand = "righ
     return default
 
 
+def _interpolate_video_hands(
+    frames: list[PoseFrame],
+    *,
+    max_gap: int = 4,
+) -> None:
+    """In-place 1..max_gap frame linear interpolation for short hand-tracking dropouts (X-15)."""
+    n = len(frames)
+    for attr in ("right_hand", "left_hand"):
+        i = 0
+        while i < n:
+            if getattr(frames[i], attr) is not None:
+                i += 1
+                continue
+            start = i
+            while i < n and getattr(frames[i], attr) is None:
+                i += 1
+            end = i
+            gap_len = end - start
+            if 0 < start and end < n and gap_len <= max_gap:
+                h0 = getattr(frames[start - 1], attr)
+                h1 = getattr(frames[end], attr)
+                if h0 is not None and h1 is not None and len(h0) >= 21 and len(h1) >= 21:
+                    for k in range(gap_len):
+                        alpha = (k + 1) / (gap_len + 1)
+                        interp = [
+                            (
+                                h0[j][0] + (h1[j][0] - h0[j][0]) * alpha,
+                                h0[j][1] + (h1[j][1] - h0[j][1]) * alpha,
+                                h0[j][2] + (h1[j][2] - h0[j][2]) * alpha,
+                            )
+                            for j in range(21)
+                        ]
+                        setattr(frames[start + k], attr, interp)
+
+
+def _clean_captured_frames(frames: list[PoseFrame]) -> tuple[list[PoseFrame], DominantHand]:
+    """Trim dead lead-in/out frames, interpolate short hand dropouts, and drop untracked idle arms."""
+    # Trim dead leading/trailing frames where neither hand is tracked (+-2 context frames)
+    hand_pos = [
+        idx
+        for idx, fr in enumerate(frames)
+        if fr.right_hand is not None or fr.left_hand is not None
+    ]
+    if len(hand_pos) >= 4:
+        lo = max(0, hand_pos[0] - 2)
+        hi = min(len(frames) - 1, hand_pos[-1] + 2)
+        frames = frames[lo : hi + 1]
+        t0 = frames[0].t_ms
+        for fr in frames:
+            fr.t_ms = max(0, fr.t_ms - t0)
+
+    _interpolate_video_hands(frames, max_gap=4)
+
+    r_count = sum(1 for f in frames if f.right_hand is not None)
+    l_count = sum(1 for f in frames if f.left_hand is not None)
+    anchor_hand = _infer_anchor_hand(frames)
+
+    # X-14: When one hand is strictly never tracked (resting on desk / holding phone) while the
+    # active signing hand is tracked, drop the idle arm's elbow/wrist so it stays relaxed at rest.
+    if anchor_hand == "right" and l_count == 0 and r_count >= 3:
+        for fr in frames:
+            fr.pose_joints.pop("leftElbow", None)
+            fr.pose_joints.pop("leftWrist", None)
+    elif anchor_hand == "left" and r_count == 0 and l_count >= 3:
+        for fr in frames:
+            fr.pose_joints.pop("rightElbow", None)
+            fr.pose_joints.pop("rightWrist", None)
+
+    return frames, anchor_hand
+
+
 class ReusableHolisticExtractor:
     """Keeps one MediaPipe HolisticLandmarker alive across many videos to avoid cold-start overhead."""
 
@@ -272,14 +343,15 @@ class ReusableHolisticExtractor:
         if not frames:
             raise ValueError(f"No readable frames in video: {video_path}")
 
+        cleaned_frames, anchor_hand = _clean_captured_frames(frames)
         return PoseSequence(
             sign_id=sign_id.strip().upper().replace("-", "_").replace(" ", "_"),
             language=language,
             fps=fps,
             source="mocap_mediapipe",
             license=license_id,
-            frames=frames,
-            anchor_hand=_infer_anchor_hand(frames),
+            frames=cleaned_frames,
+            anchor_hand=anchor_hand,
         )
 
 

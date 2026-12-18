@@ -2,7 +2,7 @@
   "version": "1.0",
   "pack_id": "asl-starter",
   "language": "ASL",
-  "display_name": "ASL Core + PopSign Pack (292 signs, CC-BY-4.0)",
+  "display_name": "ASL Core + PopSign Pack (291 signs, CC-BY-4.0)",
   "license": "CC-BY-4.0",
   "has_fingerspelling": true,
   "signs": [
@@ -438,7 +438,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 1833,
+      "duration_ms": 467,
       "clip_path": "clips/BLACK.signclip.json"
     },
     {
@@ -457,7 +457,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 767,
+      "duration_ms": 733,
       "clip_path": "clips/BLOW.signclip.json"
     },
     {
@@ -653,7 +653,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 967,
+      "duration_ms": 1333,
       "clip_path": "clips/CAN.signclip.json"
     },
     {
@@ -1286,7 +1286,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 667,
+      "duration_ms": 400,
       "clip_path": "clips/ELEPHANT.signclip.json"
     },
     {
@@ -1306,7 +1306,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 1567,
+      "duration_ms": 333,
       "clip_path": "clips/EMPTY.signclip.json"
     },
     {
@@ -1390,7 +1390,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 1567,
+      "duration_ms": 767,
       "clip_path": "clips/FARM.signclip.json"
     },
     {
@@ -1453,7 +1453,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 1200,
+      "duration_ms": 1400,
       "clip_path": "clips/FEET.signclip.json"
     },
     {
@@ -1638,7 +1638,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 1033,
+      "duration_ms": 1700,
       "clip_path": "clips/FOOD.signclip.json"
     },
     {
@@ -1778,7 +1778,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 700,
+      "duration_ms": 733,
       "clip_path": "clips/GIRL.signclip.json"
     },
     {
@@ -2160,7 +2160,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 867,
+      "duration_ms": 900,
       "clip_path": "clips/HEAR.signclip.json"
     },
     {
@@ -2174,7 +2174,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 567,
+      "duration_ms": 3700,
       "clip_path": "clips/HELICOPTER.signclip.json"
     },
     {
@@ -2453,7 +2453,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 767,
+      "duration_ms": 567,
       "clip_path": "clips/IF.signclip.json"
     },
     {
@@ -3420,7 +3420,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 1333,
+      "duration_ms": 300,
       "clip_path": "clips/PEN.signclip.json"
     },
     {
@@ -3921,7 +3921,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 633,
+      "duration_ms": 1533,
       "clip_path": "clips/SAY.signclip.json"
     },
     {
@@ -4380,37 +4380,25 @@
       "clip_path": "clips/TASTE.signclip.json"
     },
     {
-      "sign_id": "THANKYOU",
+      "sign_id": "THANK_YOU",
       "gloss": "THANKYOU",
       "aliases": [
+        "appreciate",
+        "cheers",
         "grateful",
         "thank",
+        "thank you",
         "thanks",
         "thankyou"
       ],
       "tags": [
         "asl",
+        "core",
         "deaf-native",
-        "popsign"
+        "popsign",
+        "social"
       ],
       "duration_ms": 300,
-      "clip_path": "clips/THANKYOU.signclip.json"
-    },
-    {
-      "sign_id": "THANK_YOU",
-      "gloss": "THANK YOU",
-      "aliases": [
-        "appreciate",
-        "cheers",
-        "grateful",
-        "thank you",
-        "thanks"
-      ],
-      "tags": [
-        "social",
-        "core"
-      ],
-      "duration_ms": 700,
       "clip_path": "clips/THANK_YOU.signclip.json"
     },
     {
@@ -4426,7 +4414,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 2133,
+      "duration_ms": 1033,
       "clip_path": "clips/THAT.signclip.json"
     },
     {
@@ -5260,7 +5248,7 @@
         "deaf-native",
         "popsign"
       ],
-      "duration_ms": 2333,
+      "duration_ms": 400,
       "clip_path": "clips/YUCKY.signclip.json"
     },
     {

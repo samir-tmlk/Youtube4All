@@ -21,7 +21,7 @@ from pathlib import Path
 
 from sign_dsl import DominantHand, LexiconEntry, PackManifest, SignClip
 
-from motion_pipeline.biomechanical_qc import validate_sign_clip
+from motion_pipeline.biomechanical_qc import measure_clip_geometry, validate_sign_clip
 from motion_pipeline.retarget_vrm import (
     MP_LEFT_ELBOW,
     MP_LEFT_SHOULDER,
@@ -472,6 +472,11 @@ def select_best_sequence_for_sign(
     )
 
 
+_POPSIGN_CANONICAL_ID_MAP: dict[str, str] = {
+    "THANKYOU": "THANK_YOU",
+}
+
+
 def build_popsign_pack(
     *,
     dataset_root: Path,
@@ -505,7 +510,8 @@ def build_popsign_pack(
     for sign_name in sorted(grouped.keys()):
         if sign_limit is not None and len(entries) >= sign_limit:
             break
-        sign_id = sign_name.strip().upper().replace("-", "_").replace(" ", "_")
+        raw_id = sign_name.strip().upper().replace("-", "_").replace(" ", "_")
+        sign_id = _POPSIGN_CANONICAL_ID_MAP.get(raw_id, raw_id)
         candidates: list[tuple[PoseSequence, PopSignQualityScore]] = []
 
         for parquet_file in grouped[sign_name]:
@@ -519,25 +525,11 @@ def build_popsign_pack(
         if not candidates:
             continue
 
-        # Try candidates in descending quality order; require valid QC, >= min_clip_duration_ms,
-        # a bounded lexical stroke (250..2900 ms), and high active-hand tracking coverage (X-15).
-        # Prefer right-hand / two-handed takes for consistent avatar hand dominance.
-        ranked_candidates = sorted(
-            candidates,
-            key=lambda item: (
-                item[1].hand_completeness >= 0.70,
-                item[1].hand_completeness >= 0.50,
-                item[1].frame_count >= 10,
-                item[0].anchor_hand != "left",
-                item[1].overall_score,
-                item[1].hand_completeness,
-                item[1].pose_completeness,
-            ),
-            reverse=True,
-        )
-        chosen_clip: SignClip | None = None
-        fallback_clip: SignClip | None = None
-        for cand_seq, _ in ranked_candidates:
+        # Evaluate candidates and pick the best clip with valid QC, bounded stroke (250..2900 ms),
+        # minimal forearm-torso grazing (<= 0.5 cm preferred), high active-hand coverage, and
+        # consistent right-hand dominance.
+        valid_evaluated: list[tuple[tuple[bool, bool, bool, bool, bool, bool, float, float], SignClip]] = []
+        for cand_seq, cand_q in candidates:
             cand_clip = retarget_pose_sequence_to_vrm(cand_seq)
             if cand_clip.duration_ms < min_clip_duration_ms or cand_clip.stroke is None:
                 continue
@@ -545,17 +537,23 @@ def build_popsign_pack(
             if not qc.passed:
                 continue
             stroke_dur = cand_clip.stroke.end_ms - cand_clip.stroke.start_ms
-            if 250 <= stroke_dur <= 2900:
-                chosen_clip = cand_clip
-                break
-            if fallback_clip is None:
-                fallback_clip = cand_clip
+            geom = measure_clip_geometry(cand_clip)
+            rank_key = (
+                250 <= stroke_dur <= 2900,
+                geom.max_palm_speed_m_s <= 4.0,
+                geom.active_hand_stroke_coverage >= 0.50,
+                geom.max_forearm_torso_pen_m <= 0.005,
+                geom.active_hand_stroke_coverage >= 0.70,
+                cand_seq.anchor_hand != "left",
+                -geom.max_forearm_torso_pen_m,
+                cand_q.overall_score + 0.35 * geom.active_hand_stroke_coverage,
+            )
+            valid_evaluated.append((rank_key, cand_clip))
 
-        if chosen_clip is None:
-            chosen_clip = fallback_clip
-        if chosen_clip is None:
+        if not valid_evaluated:
             continue
-        clip = chosen_clip
+        valid_evaluated.sort(key=lambda item: item[0], reverse=True)
+        clip = valid_evaluated[0][1]
 
         rel_clip_path = f"clips/{clip.sign_id}.signclip.json"
         (output_pack_dir / rel_clip_path).write_text(
