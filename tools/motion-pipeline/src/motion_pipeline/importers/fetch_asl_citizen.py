@@ -93,11 +93,15 @@ def parse_asl_citizen_csv(csv_text: str) -> dict[str, list[str]]:
     return grouped
 
 
-def _init_worker(model_asset_path: str) -> None:
+def _init_worker(model_asset_path: str, max_width: int, hand_backend: str) -> None:
     global _WORKER_EXTRACTOR
     # Suppress verbose MediaPipe C++ logs in worker processes
     os.environ.setdefault("GLOG_minloglevel", "2")
-    _WORKER_EXTRACTOR = ReusableHolisticExtractor(Path(model_asset_path), max_width=640)
+    _WORKER_EXTRACTOR = ReusableHolisticExtractor(
+        Path(model_asset_path),
+        max_width=max_width,
+        hand_backend=hand_backend,
+    )
 
 
 def _extract_sign_worker(
@@ -206,6 +210,8 @@ def fetch_and_build_asl_citizen_pack(
     batch_size: int = 24,
     skip_existing_in_starter: bool = True,
     min_duration_ms: int = 300,
+    max_width: int = 640,
+    hand_backend: str = "mediapipe",
 ) -> PackManifest:
     """Stream selected ASL Citizen videos over HTTP Range and build a VRM 1.0 local pack."""
     try:
@@ -273,7 +279,7 @@ def fetch_and_build_asl_citizen_pack(
             ProcessPoolExecutor(
                 max_workers=max(1, workers),
                 initializer=_init_worker,
-                initargs=(str(model_path),),
+                initargs=(str(model_path), max_width, hand_backend),
             ) as pool,
         ):
             for start in range(0, len(pending_ids), batch_size):
@@ -403,7 +409,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--limit", type=int, default=None, help="Limit number of new signs (e.g. 50 or 500).")
     parser.add_argument("--candidates-per-sign", type=int, default=2, help="Max video retries per sign.")
-    parser.add_argument("--workers", type=int, default=4, help="Parallel MediaPipe worker processes.")
+    parser.add_argument("--workers", type=int, default=4, help="Parallel worker processes.")
+    parser.add_argument(
+        "--max-width",
+        type=int,
+        default=640,
+        help="Downscale video width before inference (0 = native full resolution).",
+    )
+    parser.add_argument(
+        "--hand-backend",
+        choices=("mediapipe", "wilor"),
+        default="mediapipe",
+        help="Hand 3D landmark backend: 'mediapipe' (CPU) or 'wilor' (GPU MANO 3D hands via ROCm/CUDA).",
+    )
     args = parser.parse_args(argv)
 
     if not args.accept_noncommercial_license:
@@ -422,6 +440,8 @@ def main(argv: list[str] | None = None) -> int:
         limit=args.limit,
         candidates_per_sign=args.candidates_per_sign,
         workers=args.workers,
+        max_width=args.max_width,
+        hand_backend=args.hand_backend,
     )
     print(
         f"[ASL Citizen] Built local pack '{manifest.pack_id}' with {len(manifest.signs)} signs -> {args.output_pack}",

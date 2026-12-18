@@ -262,9 +262,15 @@ def _clean_captured_frames(frames: list[PoseFrame]) -> tuple[list[PoseFrame], Do
 
 
 class ReusableHolisticExtractor:
-    """Keeps one MediaPipe HolisticLandmarker alive across many videos to avoid cold-start overhead."""
+    """Keeps one MediaPipe HolisticLandmarker (+ optional GPU WiLoR hand estimator) alive across videos."""
 
-    def __init__(self, model_asset_path: Path, *, max_width: int = 640) -> None:
+    def __init__(
+        self,
+        model_asset_path: Path,
+        *,
+        max_width: int = 640,
+        hand_backend: str = "mediapipe",
+    ) -> None:
         try:
             import cv2  # type: ignore[import-not-found]
             import mediapipe as mp  # type: ignore[import-not-found]
@@ -277,10 +283,14 @@ class ReusableHolisticExtractor:
 
         if not model_asset_path.is_file():
             raise FileNotFoundError(f"MediaPipe HolisticLandmarker model not found: {model_asset_path}")
+        if hand_backend not in ("mediapipe", "wilor"):
+            raise ValueError(f"Unsupported hand_backend '{hand_backend}' (expected 'mediapipe' or 'wilor')")
 
         self._cv2 = cv2
         self._mp = mp
         self._max_width = max_width
+        self._hand_backend = hand_backend
+        self._wilor_pipe: Any = None
         self._timestamp_offset_ms = 0
         options = vision.HolisticLandmarkerOptions(
             base_options=mp_python.BaseOptions(model_asset_path=str(model_asset_path)),
@@ -288,6 +298,54 @@ class ReusableHolisticExtractor:
             output_face_blendshapes=True,
         )
         self._landmarker = vision.HolisticLandmarker.create_from_options(options)
+
+        if hand_backend == "wilor":
+            try:
+                import torch  # type: ignore[import-not-found]
+                from wilor_mini.pipelines.wilor_hand_pose3d_estimation_pipeline import (  # type: ignore[import-not-found]
+                    WiLorHandPose3dEstimationPipeline,
+                )
+            except ImportError as exc:
+                self._landmarker.close()
+                raise RuntimeError(
+                    "WiLoR GPU hand backend requires `torch` (ROCm or CUDA) and `wilor-mini`. "
+                    "Install via: pip install git+https://github.com/warmshao/WiLoR-mini"
+                ) from exc
+
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            dtype = torch.float16 if device.type == "cuda" else torch.float32
+            self._wilor_pipe = WiLorHandPose3dEstimationPipeline(
+                device=device,
+                dtype=dtype,
+                verbose=False,
+            )
+
+    def _override_hands_with_wilor(self, rgb: Any, pose_frame: PoseFrame) -> None:
+        """Refine 21-point 3D hand landmarks using GPU WiLoR-mini MANO predictions when available."""
+        if self._wilor_pipe is None:
+            return
+        try:
+            outputs = self._wilor_pipe.predict(rgb)
+        except (RuntimeError, ValueError):
+            return
+
+        for out in outputs or ():
+            preds = out.get("wilor_preds") or {}
+            kp3d = preds.get("pred_keypoints_3d")
+            if kp3d is None:
+                continue
+            pts = kp3d[0] if getattr(kp3d, "ndim", 0) == 3 else kp3d
+            if len(pts) < 21:
+                continue
+            converted = [
+                convert_mediapipe_world_point(float(p[0]), float(p[1]), float(p[2]))
+                for p in pts[:21]
+            ]
+            is_right = float(out.get("is_right", 1.0)) >= 0.5
+            if is_right:
+                pose_frame.right_hand = converted
+            else:
+                pose_frame.left_hand = converted
 
     def close(self) -> None:
         self._landmarker.close()
@@ -334,7 +392,10 @@ class ReusableHolisticExtractor:
                 last_ts = abs_ms
                 mp_image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
                 result = self._landmarker.detect_for_video(mp_image, abs_ms)
-                frames.append(_mediapipe_result_to_pose_frame(result, rel_ms))
+                pose_frame = _mediapipe_result_to_pose_frame(result, rel_ms)
+                if self._wilor_pipe is not None:
+                    self._override_hands_with_wilor(rgb, pose_frame)
+                frames.append(pose_frame)
                 frame_idx += 1
         finally:
             cap.release()
