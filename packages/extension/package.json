@@ -9,11 +9,14 @@
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
+    "studio": "vite --config vite.studio.config.ts",
+    "studio:build": "vite build --config vite.studio.config.ts",
+    "studio:preview": "vite preview --config vite.studio.config.ts",
     "postinstall": "wxt prepare",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "npm run typecheck && npm run test && npm run build"
+    "verify": "npm run typecheck && npm run test && npm run build && npm run studio:build"
   },
   "dependencies": {
     "@pixiv/three-vrm": "3.6.1",

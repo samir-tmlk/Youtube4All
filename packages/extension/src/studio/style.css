@@ -1,0 +1,495 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f4;
+  --panel: #ffffff;
+  --fg: #16201f;
+  --muted: #55625f;
+  --line: #d3dad7;
+  --control-line: #84918d;
+  --accent: #0d5f63;
+  --on-accent: #ffffff;
+  --selected: #dcebe8;
+  /* Plain mid-dark backdrop: keeps light hands readable, as in sign videos. */
+  --stage: #233238;
+  --stage-fg: #f2f6f5;
+  --right-hand: #257de0;
+  --left-hand: #f47230;
+  --problem: #b3261e;
+  --check: #8a5a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10171a;
+    --panel: #191f22;
+    --fg: #e7eeec;
+    --muted: #9fb0ac;
+    --line: #2c373a;
+    --control-line: #6d7d7b;
+    --accent: #7fd0cb;
+    --on-accent: #0c1a1b;
+    --selected: #21383b;
+    --stage: #223036;
+    --right-hand: #338ced;
+    --left-hand: #e76624;
+    --problem: #ff9a90;
+    --check: #f0bd62;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+a {
+  color: var(--accent);
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 18px 24px 14px;
+}
+.top h1 {
+  font-size: 24px;
+  line-height: 1.2;
+}
+.top p {
+  color: var(--muted);
+}
+main {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 290px;
+  gap: 20px;
+  padding: 0 24px;
+  height: max(620px, calc(100vh - 96px));
+}
+
+/* Sign list ---------------------------------------------------------------- */
+.browse {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.filters {
+  display: grid;
+  gap: 10px;
+}
+label {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 13px;
+}
+label.tick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+}
+input[type="search"],
+select,
+button {
+  font: inherit;
+  font-size: 15px;
+  min-height: 34px;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+input[type="search"],
+.filters select,
+#skin {
+  width: 100%;
+  min-width: 0;
+}
+input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--fg);
+}
+button.primary {
+  min-width: 76px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.count {
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 12px;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.list button:hover {
+  background: var(--bg);
+}
+.list button:focus-visible {
+  outline-offset: -3px;
+}
+.list button[aria-current] {
+  background: var(--selected);
+  font-weight: 650;
+}
+.mark {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+}
+.mark[data-level="problem"],
+.issue[data-level="problem"] h4 {
+  color: var(--problem);
+}
+.mark[data-level="check"],
+.issue[data-level="check"] h4 {
+  color: var(--check);
+}
+.empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 4px 0;
+}
+
+/* Stage and timeline -------------------------------------------------------- */
+.viewer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--stage);
+  color: var(--stage-fg);
+}
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.stage canvas:active {
+  cursor: grabbing;
+}
+.now {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  max-width: 60%;
+  pointer-events: none;
+}
+.now h2 {
+  font-size: 26px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.letter {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.message {
+  position: absolute;
+  inset: auto 18px 64px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: #fff;
+  color: #8c1d18;
+}
+.views {
+  position: absolute;
+  left: 18px;
+  bottom: 14px;
+  display: flex;
+  gap: 6px;
+}
+.views button {
+  background: rgb(0 0 0 / 0.35);
+  border-color: rgb(255 255 255 / 0.45);
+  color: var(--stage-fg);
+}
+.views button[aria-pressed="true"] {
+  background: var(--stage-fg);
+  color: var(--stage);
+}
+.timeline {
+  padding-top: 8px;
+}
+.chart {
+  position: relative;
+  height: 112px;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.chart text {
+  font-size: 12px;
+  fill: var(--muted);
+}
+.chart .grid {
+  stroke: var(--line);
+}
+.chart .phase {
+  fill: var(--selected);
+}
+.chart .line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.chart .right {
+  stroke: var(--right-hand);
+}
+.chart .left {
+  stroke: var(--left-hand);
+}
+.chart .gap {
+  fill: var(--problem);
+}
+.chart .playhead {
+  stroke: var(--fg);
+  stroke-width: 2;
+}
+.chart .hover {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.legend i {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 3px solid;
+}
+.legend .right {
+  border-color: var(--right-hand);
+}
+.legend .left {
+  border-color: var(--left-hand);
+}
+.legend .gap {
+  border-top-width: 6px;
+  border-color: var(--problem);
+}
+.legend b {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+#seek {
+  display: block;
+  width: 100%;
+  margin: 2px 0 8px;
+  accent-color: var(--accent);
+}
+.transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.transport label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Details ------------------------------------------------------------------- */
+.details {
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 4px;
+}
+.details h3 {
+  margin: 18px 0 4px;
+  font-size: 15px;
+}
+.details h3:first-child {
+  margin-top: 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+}
+.issue {
+  margin-top: 8px;
+}
+.issue h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.issue p {
+  color: var(--muted);
+}
+fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 8px;
+  margin: 20px 0 12px;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+legend {
+  float: left;
+  padding: 0;
+  font-weight: 650;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+summary {
+  cursor: pointer;
+}
+.table {
+  max-height: 240px;
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 3px 8px 3px 0;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+footer {
+  display: grid;
+  gap: 8px;
+  max-width: 90ch;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  main {
+    grid-template-columns: 240px minmax(0, 1fr);
+    height: auto;
+  }
+  .browse {
+    height: 620px;
+  }
+  .viewer {
+    height: 620px;
+  }
+  .details {
+    grid-column: 1 / -1;
+    overflow: visible;
+  }
+}
+@media (max-width: 700px) {
+  .top,
+  main,
+  footer {
+    padding-inline: 14px;
+  }
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .viewer {
+    order: -1;
+    height: auto;
+  }
+  .stage {
+    flex: none;
+    height: min(62vh, 110vw);
+  }
+  .browse {
+    height: 480px;
+  }
+  button,
+  select,
+  input[type="search"] {
+    min-height: 44px;
+  }
+  .time {
+    margin-left: 0;
+  }
+}
