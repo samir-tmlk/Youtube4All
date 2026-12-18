@@ -11,10 +11,11 @@
  * (eye height ~1.62 m); renderers scale by the avatar's actual eye height.
  */
 
-import { type Quat, type Vec3 } from "../math/quat";
-import { type Side } from "./bones";
+import { type Quat, type Vec3, vAdd, vScale, vSub } from "../math/quat";
+import { type Side, armBones } from "./bones";
+import { handParts } from "./handGeometry";
 import { offsetArm } from "./ik";
-import { CANONICAL_TORSO, palmPosition } from "./kinematics";
+import { CANONICAL_TORSO, palmPosition, worldTransform } from "./kinematics";
 
 export const CANONICAL_EYE_HEIGHT = 1.62;
 
@@ -133,18 +134,35 @@ export function torsoPush(p: Readonly<Vec3>, margin = 0.04, feather = 0.1, torso
   return depth * wx * wy * wz;
 }
 
+/** Finger joints come closer to the chest than the palm center does. */
+const FINGER_MARGIN_M = 0.025;
+/** Forearm points kept out of the torso, as a fraction of the way from elbow to wrist. */
+const FOREARM_POINTS = [0.5, 0.75, 1];
+/** The elbow moves less than the wrist, so a forearm correction needs a second look. */
+const TORSO_PASSES = 2;
+
 /**
- * Keeps both palms out of the torso by translating them forward with the
- * two-bone IK (hand orientation preserved). Continuous in the input pose.
- * Mutates `bones`; returns true if anything moved.
+ * Keeps both hands (palm and fingers) and forearms out of the torso by moving
+ * them forward with the two-bone IK (hand orientation preserved). Continuous in
+ * the input pose. Mutates `bones`; returns true if anything moved.
  */
 export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04): boolean {
   let changed = false;
   for (const side of ["right", "left"] as Side[]) {
-    const push = torsoPush(palmPosition(side, bones), margin);
-    if (push < 1e-5) continue;
-    Object.assign(bones, offsetArm(side, bones, [0, 0, push]).bones);
-    changed = true;
+    for (let pass = 0; pass < TORSO_PASSES; pass++) {
+      let push = torsoPush(palmPosition(side, bones), margin);
+      for (const { line } of handParts(side, bones)) push = Math.max(push, torsoPush(line[1], Math.min(margin, FINGER_MARGIN_M)));
+      const arm = armBones(side);
+      const elbow = worldTransform(arm.lowerArm, bones).position;
+      const wrist = worldTransform(arm.hand, bones).position;
+      for (const f of FOREARM_POINTS) {
+        const p = vAdd(elbow, vScale(vSub(wrist, elbow), f));
+        push = Math.max(push, torsoPush(p, margin) / f);
+      }
+      if (push < 1e-5) break;
+      Object.assign(bones, offsetArm(side, bones, [0, 0, push]).bones);
+      changed = true;
+    }
   }
   return changed;
 }

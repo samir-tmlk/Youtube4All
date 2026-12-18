@@ -43,9 +43,11 @@ import { type InterpolationMode, sampleClip } from "./clipSampler";
 import { fingerspellFrame, normalizeFingerspellText, relaxedHandBones } from "./fingerspeller";
 import { palmPosition, swingArmForward, worldTransform } from "./kinematics";
 import { type ArmSeparation, applySeparation, findSeparation } from "./armContact";
+import { findHandSpread, spreadHands } from "./handContact";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
 import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
+import { repairThumbs } from "./thumbRepair";
 import { type StrokeWindow, resolveStroke } from "./stroke";
 import { type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
 
@@ -116,6 +118,8 @@ export interface Segment {
   /** Lazily cached distance-scaled durations (see `transitSpeed`). */
   prepFor?: { prev: Segment | undefined; ms: number };
   returnMs?: number;
+  /** Lazily cached offset that lets hands touch without overlapping (null: not needed). */
+  handSpread?: Vec3 | null;
   /** Lazily cached offset that keeps crossed arms apart (null: not needed). */
   separation?: ArmSeparation | null;
   /** Same, for the movement that leads here (`from`) and the one back to rest. */
@@ -220,6 +224,7 @@ export class MotionScheduler {
       delete s.endPose;
       delete s.prepFor;
       delete s.returnMs;
+      delete s.handSpread;
       delete s.separation;
       delete s.arrival;
       delete s.departure;
@@ -250,8 +255,9 @@ export class MotionScheduler {
           hand: tok.dominant_hand ?? "right",
         } as const;
         if (tok.kind === "sign") {
-          const clip = this.clips.getClip(tok.sign_id);
-          if (clip) {
+          const source = this.clips.getClip(tok.sign_id);
+          if (source) {
+            const clip = repairThumbs(source);
             const window: StrokeWindow = this.opts.useStroke
               ? resolveStroke(clip)
               : { start: 0, end: clip.duration_ms, source: "full" };
@@ -442,20 +448,23 @@ export class MotionScheduler {
     if (t >= seg.end && seg.endPose) return seg.endPose;
     const pose = this.rawSegmentPose(seg, clamp01((t - seg.start) / (seg.end - seg.start)));
     if (seg.kind === "clip") {
-      if (seg.separation === undefined) seg.separation = this.separationFor(seg);
+      if (seg.separation === undefined) this.resolveContacts(seg);
+      if (seg.handSpread) spreadHands(pose.bones, seg.handSpread);
       if (seg.separation) applySeparation(pose.bones, seg.separation);
     }
     if (t >= seg.end) seg.endPose = pose;
     return pose;
   }
 
-  /** Checks poses spread over the whole sign for arms that pass through each other. */
-  private separationFor(seg: Segment): ArmSeparation | null {
+  /** Checks poses spread over the whole sign for hands or arms that pass through each other. */
+  private resolveContacts(seg: Segment): void {
     const poses: Pose["bones"][] = [];
     for (let i = 0; i <= SEPARATION_SAMPLES; i++) {
       poses.push(this.rawSegmentPose(seg, i / SEPARATION_SAMPLES).bones);
     }
-    return findSeparation(poses, settle);
+    seg.handSpread = findHandSpread(poses, settle);
+    if (seg.handSpread) for (const bones of poses) spreadHands(bones, seg.handSpread);
+    seg.separation = findSeparation(poses, settle);
   }
 
   /**

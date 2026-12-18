@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { SignClip, SpatialLocus } from "@youtube4all/sign-dsl";
 import { describe, expect, it } from "vitest";
 import { ARM_OVERLAP_M, armDistance, findSeparation, segmentDistance } from "@/core/engine/armContact";
+import { handOverlap } from "@/core/engine/handContact";
 import { palmPosition } from "@/core/engine/kinematics";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { resolveStroke } from "@/core/engine/stroke";
@@ -98,15 +99,13 @@ describe("arms never pass through each other", () => {
     }
   });
 
-  it("keeps hands together in signs that are made with contact", () => {
+  it("lets hands touch in signs that are made with contact", () => {
     for (const id of ["FRIEND", "MORE"]) {
       const { scheduler, end } = schedule([id]);
-      let closest = Infinity;
-      for (let t = 1000; t < end; t += 10) {
-        const { bones } = scheduler.sample(t);
-        closest = Math.min(closest, vLength(vSub(palmPosition("right", bones), palmPosition("left", bones))));
-      }
-      expect(closest, id).toBeLessThan(0.12);
+      let deepest = -Infinity;
+      for (let t = 1000; t < end; t += 10) deepest = Math.max(deepest, handOverlap(scheduler.sample(t).bones));
+      expect(deepest, id).toBeGreaterThan(-0.01);
+      expect(deepest, id).toBeLessThan(0.008);
     }
   });
 });

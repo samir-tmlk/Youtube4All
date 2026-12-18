@@ -20,7 +20,7 @@ const STEP_MS = 30;
 /** Skin gives way a little on contact; deeper than this looks like a collision. */
 const VISIBLE_M = 0.01;
 /** Signs with a visible collision in the 291-sign pack of 2026-12-18. */
-const MAX_SIGNS = { hands: 28, body: 52 } as const;
+const MAX_SIGNS = { hands: 1, body: 0 } as const;
 
 interface Finding extends Overlap {
   id: string;

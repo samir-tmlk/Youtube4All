@@ -30,8 +30,12 @@ const STEP_M = 0.01;
 const MAX_FORWARD_M = 0.2;
 /** Only used when the front arm runs out of reach (signs directed at the viewer). */
 const MAX_BACKWARD_M = 0.12;
-/** Movements only: the rear arm may also dip under the front one. */
-const MAX_UNDER_M = 0.16;
+/** In a movement the rear arm may also pass right below the front one. */
+const MAX_DROP_M = 0.16;
+/** In a sign it may only sit slightly higher, with the front arm moved this far forward. */
+const RAISE_M = [0.02, 0.04, 0.06];
+const RAISE_FORWARD_M = [0.1, 0.14, 0.18];
+const RAISE_BACKWARD_M = [0, 0.05, 0.1];
 /** The left arm goes in front only when it already is, by this much (m). */
 const LEFT_IN_FRONT_M = 0.03;
 
@@ -42,8 +46,8 @@ export interface ArmSeparation {
   forward: number;
   /** How far the other arm moves toward the signer's body (m); usually 0. */
   backward: number;
-  /** How far the other arm dips to pass below (m); movements only. */
-  under?: number;
+  /** How far the other arm moves down (m); negative raises it. */
+  drop?: number;
 }
 
 /** Shortest distance (m) between two segments. */
@@ -87,10 +91,10 @@ export function armDistance(bones: Bones): number {
 export function applySeparation(bones: Record<string, Quat>, sep: ArmSeparation, weight = 1): void {
   if (weight <= 0) return;
   Object.assign(bones, offsetArm(sep.side, bones, [0, 0, sep.forward * weight]).bones);
-  const under = sep.under ?? 0;
-  if (sep.backward > 0 || under > 0) {
+  const drop = sep.drop ?? 0;
+  if (sep.backward > 0 || drop !== 0) {
     const other = sep.side === "right" ? "left" : "right";
-    Object.assign(bones, offsetArm(other, bones, [0, -under * weight, -sep.backward * weight]).bones);
+    Object.assign(bones, offsetArm(other, bones, [0, -drop * weight, -sep.backward * weight]).bones);
   }
 }
 
@@ -99,8 +103,8 @@ export function applySeparation(bones: Record<string, Quat>, sep: ArmSeparation,
  * when they never overlap. The right (usually dominant) arm goes in front
  * unless the left one already is. `settle` applies the corrections that follow
  * the separation at playback, so the result is measured as it will be seen. Pass `weights` (the share of the offset applied
- * to each pose) for a movement between signs; the arms may then also pass below
- * each other, which would change the meaning of a sign but not of a movement.
+ * to each pose) for a movement between signs; one arm may then also pass right
+ * below the other, which would change the look of a sign but not of a movement.
  */
 export function findSeparation(
   poses: readonly Bones[],
@@ -124,9 +128,9 @@ export function findSeparation(
   /** Keeps `sep` if it is an improvement; true once the arms are clear. */
   const tryOffset = (sep: ArmSeparation): boolean => {
     let distance = Infinity;
-    poses.forEach((b, i) => {
-      distance = Math.min(distance, armDistance(settled(b, sep, weights?.[i])));
-    });
+    for (let i = 0; i < poses.length && distance > bestDistance; i++) {
+      distance = Math.min(distance, armDistance(settled(poses[i]!, sep, weights?.[i])));
+    }
     if (distance > bestDistance + 1e-4) {
       best = sep;
       bestDistance = distance;
@@ -142,8 +146,16 @@ export function findSeparation(
   }
   if (weights) {
     for (const lead of [0, forward]) {
-      for (let cm = 1; cm * STEP_M <= MAX_UNDER_M + 1e-9; cm++) {
-        if (tryOffset({ side, forward: lead, backward: 0, under: cm * STEP_M })) return best;
+      for (let cm = 1; cm * STEP_M <= MAX_DROP_M + 1e-9; cm++) {
+        if (tryOffset({ side, forward: lead, backward: 0, drop: cm * STEP_M })) return best;
+      }
+    }
+  } else {
+    for (const back of RAISE_BACKWARD_M) {
+      for (const lead of RAISE_FORWARD_M) {
+        for (const raise of RAISE_M) {
+          if (tryOffset({ side, forward: lead, backward: back, drop: -raise })) return best;
+        }
       }
     }
   }

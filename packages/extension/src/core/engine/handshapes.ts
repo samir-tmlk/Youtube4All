@@ -161,17 +161,22 @@ export function handshapeToBones(hs: Handshape): Record<string, Quat> {
     out[fingerBone("right", name, 1)] = fromEuler(0, 0, curl[1] * MAX_FLEX[1]);
     out[fingerBone("right", name, 2)] = fromEuler(0, 0, curl[2] * MAX_FLEX[2]);
   }
-  const t = hs.thumb;
+  return { ...out, ...thumbToBones(hs.thumb) };
+}
+
+/** Converts a thumb shape into RIGHT-hand bone rotations. `tipCurl` bends the last joint separately. */
+export function thumbToBones(t: ThumbShape, tipCurl = t.curl): Record<string, Quat> {
   // Metacarpal, relative to the rest thumb (~45° from the index):
   //  - abduction about Y: 0 = adducted alongside the index, 0.5 = rest, 1 = "L";
   //  - opposition swings the thumb under the palm (-Y) toward the little finger.
   const abduction = THUMB_ADDUCTED + (THUMB_ABDUCTED - THUMB_ADDUCTED) * t.abduct;
-  out[fingerBone("right", "Thumb", 0)] = fromEuler(
-    0.9 * t.oppose,
-    abduction * (1 - 0.5 * t.oppose) - 0.45 * t.oppose,
-    0.15 * t.oppose,
-  );
-  out[fingerBone("right", "Thumb", 1)] = fromEuler(0.55 * t.curl, 0, 0.35 * t.curl);
-  out[fingerBone("right", "Thumb", 2)] = fromEuler(0.7 * t.curl, 0, 0.3 * t.curl);
-  return out;
+  return {
+    [fingerBone("right", "Thumb", 0)]: fromEuler(
+      0.9 * t.oppose,
+      abduction * (1 - 0.5 * t.oppose) - 0.45 * t.oppose,
+      0.15 * t.oppose,
+    ),
+    [fingerBone("right", "Thumb", 1)]: fromEuler(0.55 * t.curl, 0, 0.35 * t.curl),
+    [fingerBone("right", "Thumb", 2)]: fromEuler(0.7 * tipCurl, 0, 0.3 * tipCurl),
+  };
 }
