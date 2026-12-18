@@ -45,7 +45,9 @@ player. **Mock Mode is the default**, so no backend is needed.
 | `npm run build` | Production build to `dist/chrome-mv3` |
 | `npm test` | Vitest unit tests (node + happy-dom) |
 | `npm run typecheck` | `tsc --noEmit` over sources and tests |
-| `npm run verify` | All of the above |
+| `npm run studio` | Sign Studio dev server |
+| `npm run studio:build` | Static Sign Studio site in `dist/studio` (preview it with `npm run studio:preview`) |
+| `npm run verify` | Typecheck, tests, and both builds |
 
 ## Architecture
 
@@ -149,15 +151,28 @@ page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0
 copied to `avatars/` in the bundle. The default procedural mannequin (CC0) needs no assets.
 See `packs/asl-starter/avatars/README.md` to add open-licensed VRM files.
 
+## Sign Studio
+`src/studio` is a static web page (no extension, backend or API key) for browsing every sign of
+the pack with the same engine as the overlay:
+- search by gloss or English word; words without a sign can be fingerspelled;
+- play, loop, slow down to 0.1×, step frame by frame and turn the avatar;
+- a hand-speed timeline that shades the sign and marks stretches without hand tracking;
+- recording checks: hand tracking (problem below 50 %, check below 80 %), length (250 ms to 3 s)
+  and joint speed (18 rad/s, the pipeline's QC limit). They describe the recording, not
+  whether the ASL is correct.
+
+`vite.studio.config.ts` builds it into `dist/studio` with relative URLs, so it can be hosted under
+a sub-path. Only clips that are committed to git and licensed CC0-1.0 or CC-BY-4.0 are published.
+
 ## Testing
-184 unit tests cover:
+Unit tests cover:
 - **Math & motion:** quaternion math, clip sampling, kinematics plus golden-pose parity with
   the shared conventions, all 36 handshapes, scheduler continuity (1 ms sampling), torso
   avoidance, non-manuals, handedness.
 - **Strokes & IK:** stroke windows (FK bookend cross-check on every procedural clip; mocap
   clips play their authored stroke, or the full clip when it is missing) and two-bone IK
   (reach, joint limits, the straight-arm singularity, orientation preservation, loci).
-- **Whole pack (224 clips, incl. 171 PopSign mocap) × 5 loci:** palms stay in the signing
+- **Whole pack (292 clips, incl. 249 PopSign mocap) × 5 loci:** palms stay in the signing
   space and under 5 m/s, joints stay under the 18 rad/s QC limit at `center`, and the
   rendered mannequin, fingertips included, stays in frame at aspect ratios 0.6–1.78, even for
   a stiff T-pose clip. The torso push is continuous across the box edges.
@@ -180,4 +195,4 @@ See `packs/asl-starter/avatars/README.md` to add open-licensed VRM files.
 - VRM meta license display; a bundled permissively licensed VRM 1.0 skin (needs a vetted
   CC0/MIT model, then `skins.json`).
 - Optional host permissions for remote backends.
-- "Sign Studio" clip/skin previewer and Chrome Web Store packaging (CP3).
+- Publish Sign Studio on GitHub Pages; Chrome Web Store packaging (CP3).

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Browse, replay and inspect the ASL signs performed by the Youtube4All 3D avatar."
+    />
+    <title>Sign Studio · Youtube4All</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23233238'/%3E%3Ccircle cx='16' cy='11' r='5' fill='%23d9c2a7'/%3E%3Cpath d='M6 27c0-6 4-9 10-9s10 3 10 9z' fill='%232f6fde'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <h1>Sign Studio</h1>
+        <p id="summary">American Sign Language signs, performed by the Youtube4All avatar.</p>
+      </div>
+      <a href="https://github.com/samir-tmlk/Youtube4All">Source on GitHub</a>
+    </header>
+
+    <main>
+      <section class="browse" aria-label="Signs">
+        <div class="filters">
+          <label>
+            Find a sign
+            <input type="search" id="search" placeholder="English word or sign" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>
+            Show
+            <select id="filter">
+              <option value="all">All signs</option>
+              <option value="mocap">Recorded from signers</option>
+              <option value="authored">Authored in code</option>
+              <option value="flagged">Flagged by checks</option>
+            </select>
+          </label>
+        </div>
+        <p id="count" class="count" role="status"></p>
+        <ul id="list" class="list"></ul>
+        <div id="empty" class="empty" hidden>
+          <p id="empty-text"></p>
+          <button type="button" id="spell"></button>
+        </div>
+      </section>
+
+      <section class="viewer" aria-label="Avatar">
+        <div class="stage" id="stage">
+          <canvas id="canvas" role="img" aria-label="3D avatar performing the selected sign"></canvas>
+          <div class="now"><h2 id="title">Loading…</h2><span id="letter" class="letter"></span></div>
+          <p id="message" class="message" role="alert" hidden></p>
+          <div class="views" role="group" aria-label="View angle">
+            <button type="button" data-yaw="0">Front</button>
+            <button type="button" data-yaw="-45">Angled</button>
+            <button type="button" data-yaw="-90">Side</button>
+          </div>
+        </div>
+
+        <div class="timeline">
+          <div id="chart" class="chart"></div>
+          <input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="Position" />
+          <div class="transport">
+            <button type="button" id="play" class="primary">Play</button>
+            <button type="button" id="back" aria-label="Previous frame">‹ Frame</button>
+            <button type="button" id="forward" aria-label="Next frame">Frame ›</button>
+            <label>
+              Speed
+              <select id="rate">
+                <option value="0.1">0.1×</option>
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+              </select>
+            </label>
+            <label class="tick"><input type="checkbox" id="loop" checked /> Loop</label>
+            <span id="time" class="time"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="details" aria-label="About this sign">
+        <div id="details"></div>
+        <fieldset>
+          <legend>Avatar</legend>
+          <label>Style <select id="skin"></select></label>
+          <label class="tick"><input type="checkbox" id="face" checked /> Face close-up</label>
+        </fieldset>
+        <details>
+          <summary>Hand speed as a table</summary>
+          <div id="table" class="table"></div>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Experimental student project. The avatar’s signing has not been reviewed by fluent signers and does not replace
+        an interpreter. The recording checks look at tracking quality, not at whether the ASL is correct.
+      </p>
+      <p>
+        Recorded signs are adapted from
+        <a href="https://signdata.cc.gatech.edu/view/datasets/popsign_v1_0/">PopSign ASL v1.0</a> (Georgia Institute of
+        Technology, NTID, DPAN and Google), licensed under
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The recordings were filtered, smoothed and
+        converted to 3D avatar motion.
+      </p>
+    </footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
