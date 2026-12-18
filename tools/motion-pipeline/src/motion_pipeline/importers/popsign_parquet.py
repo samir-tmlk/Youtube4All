@@ -382,7 +382,12 @@ def select_best_sequence_for_sign(
         raise ValueError("At least one candidate sequence is required")
     return max(
         candidates,
-        key=lambda item: (item[1].overall_score, item[1].hand_completeness, item[1].pose_completeness),
+        key=lambda item: (
+            item[1].frame_count >= 9,
+            item[1].overall_score,
+            item[1].hand_completeness,
+            item[1].pose_completeness,
+        ),
     )
 
 
@@ -395,6 +400,7 @@ def build_popsign_pack(
     max_candidates_per_sign: int = 12,
     sign_limit: int | None = None,
     fps: int = 30,
+    min_clip_duration_ms: int = 300,
 ) -> PackManifest:
     """Convert a local PopSign ASL v1.0 / GISLR dataset into a CC-BY-4.0 VRM 1.0 pack."""
     grouped: dict[str, list[Path]] = {}
@@ -432,11 +438,31 @@ def build_popsign_pack(
         if not candidates:
             continue
 
-        best_seq, _ = select_best_sequence_for_sign(candidates)
-        clip: SignClip = retarget_pose_sequence_to_vrm(best_seq)
-        qc = validate_sign_clip(clip)
-        if not qc.passed:
+        # Try candidates in descending quality order; require valid QC, >= min_clip_duration_ms,
+        # and a detected lexical stroke so truncated captures (e.g. 167 ms) never enter the pack (R-10a).
+        ranked_candidates = sorted(
+            candidates,
+            key=lambda item: (
+                item[1].frame_count >= 9,
+                item[1].overall_score,
+                item[1].hand_completeness,
+                item[1].pose_completeness,
+            ),
+            reverse=True,
+        )
+        chosen_clip: SignClip | None = None
+        for cand_seq, _ in ranked_candidates:
+            cand_clip = retarget_pose_sequence_to_vrm(cand_seq)
+            if cand_clip.duration_ms < min_clip_duration_ms or cand_clip.stroke is None:
+                continue
+            qc = validate_sign_clip(cand_clip)
+            if qc.passed:
+                chosen_clip = cand_clip
+                break
+
+        if chosen_clip is None:
             continue
+        clip = chosen_clip
 
         rel_clip_path = f"clips/{clip.sign_id}.signclip.json"
         (output_pack_dir / rel_clip_path).write_text(

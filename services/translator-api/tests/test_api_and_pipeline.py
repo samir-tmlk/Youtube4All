@@ -561,3 +561,45 @@ def test_lru_translation_cache_reuses_draft_across_timestamps() -> None:
     assert repeat_score["cue_end_ms"] == 52000
     toks = repeat_score["clauses"][0]["tokens"]
     assert toks[0]["start_ms"] >= 50000 and toks[-1]["end_ms"] <= 52000
+
+
+def test_r10c_fallback_emits_sanitized_nonfatal_sse_error_alongside_score() -> None:
+    stub = _RecordingLlmClient(
+        error=LlmProviderError(
+            "LLM_API_ERROR",
+            "404 model gemini-2.5-flash-lite retired (key sk-secret1234567890)",
+        )
+    )
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        ENABLE_HEURISTIC_FALLBACK=True,
+    )
+    app = create_app(settings=settings, llm_client=stub)
+    client = TestClient(app)
+
+    resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-r10c",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [{"cue_id": "c-err", "start_ms": 0, "end_ms": 2000, "text": "Hello friend"}],
+        },
+    )
+    assert resp.status_code == 200
+    events = _parse_sse(resp.text)
+    scores = [data for evt, data in events if evt == "score"]
+    errors = [data for evt, data in events if evt == "error"]
+    done = next(data for evt, data in events if evt == "done")
+
+    assert len(scores) == 1
+    assert scores[0]["cue_id"] == "c-err"
+    assert len(errors) == 1
+    assert errors[0]["cue_id"] == "c-err"
+    assert errors[0]["code"] == "LLM_API_ERROR"
+    assert "gemini-2.5-flash-lite" in errors[0]["message"]
+    assert "sk-secret1234567890" not in errors[0]["message"]
+    assert "[REDACTED]" in errors[0]["message"]
+    assert done["translated_count"] == 1
+    assert done["error_count"] == 1

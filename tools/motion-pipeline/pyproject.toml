@@ -8,6 +8,13 @@ dependencies = [
     "youtube4all-sign-dsl",
 ]
 
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<9.0",
+    "ruff>=0.9,<1.0",
+    "jsonschema>=4.23,<5.0",
+]
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3,<9.0",

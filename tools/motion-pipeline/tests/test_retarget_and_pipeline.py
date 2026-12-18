@@ -278,3 +278,22 @@ def test_synonym_enrichment_preserves_primary_gloss_ownership() -> None:
     for sign in enriched.signs:
         if sign.sign_id != "WAIT":
             assert "wait" not in sign.aliases
+
+
+def test_r10b_quaternion_velocity_clamp_eliminates_wrist_spikes() -> None:
+    import math
+
+    from motion_pipeline.biomechanical_qc import quaternion_angle_rad
+    from motion_pipeline.smoothing import clamp_quaternion_track_velocity
+
+    # Simulate a single-frame 120-degree MediaPipe palm-normal roll spike over 33ms (~63 rad/s)
+    ts = [0, 33, 66, 99, 132]
+    half = math.radians(120.0) * 0.5
+    q_spike = (0.0, 0.0, math.sin(half), math.cos(half))
+    raw = [(0.0, 0.0, 0.0, 1.0), q_spike, (0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 1.0)]
+
+    clamped = clamp_quaternion_track_velocity(raw, ts, max_rad_per_sec=14.0)
+    for i in range(1, len(clamped)):
+        dt_s = (ts[i] - ts[i - 1]) / 1000.0
+        vel = quaternion_angle_rad(clamped[i - 1], clamped[i]) / dt_s
+        assert vel <= 14.05, f"Velocity {vel:.2f} rad/s exceeded clamp at step {i}"

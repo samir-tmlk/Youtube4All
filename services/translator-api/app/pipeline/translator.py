@@ -31,6 +31,18 @@ from app.providers.llm_client import (
 logger = logging.getLogger(__name__)
 
 _WORD_RE = re.compile(r"[a-zA-Z0-9']+")
+_SECRET_RE = re.compile(
+    r"(?i)(bearer\s+[a-z0-9._\-]+|sk-[a-z0-9_\-]{8,}|AIza[0-9A-Za-z_\-]{12,}|api[_-]?key[=:]\s*\S+)"
+)
+
+
+def sanitize_error_message(message: str, max_length: int = 220) -> str:
+    """Strip credentials/secrets and collapse whitespace before exposing upstream errors over SSE."""
+    redacted = _SECRET_RE.sub("[REDACTED]", message)
+    compact = " ".join(redacted.split())
+    if len(compact) > max_length:
+        return compact[: max_length - 1].rstrip() + "…"
+    return compact
 _CONTRACTION_MAP: dict[str, str] = {
     "i'm": "i",
     "i've": "i",
@@ -282,6 +294,7 @@ class LlmCircuitBreaker:
         self._consecutive_failures: dict[str, int] = {}
         self._opened_until: dict[str, float] = {}
         self._proven_healthy: set[str] = set()
+        self._last_error: dict[str, tuple[str, str]] = {}
 
     def is_open(self, endpoint_key: str) -> bool:
         until = self._opened_until.get(endpoint_key)
@@ -296,13 +309,24 @@ class LlmCircuitBreaker:
     def is_proven_healthy(self, endpoint_key: str) -> bool:
         return endpoint_key in self._proven_healthy and not self.is_open(endpoint_key)
 
+    def last_error(self, endpoint_key: str) -> tuple[str, str] | None:
+        return self._last_error.get(endpoint_key)
+
     def record_success(self, endpoint_key: str) -> None:
         self._consecutive_failures.pop(endpoint_key, None)
         self._opened_until.pop(endpoint_key, None)
+        self._last_error.pop(endpoint_key, None)
         self._proven_healthy.add(endpoint_key)
 
-    def record_failure(self, endpoint_key: str) -> None:
+    def record_failure(
+        self,
+        endpoint_key: str,
+        *,
+        code: str = "LLM_ERROR",
+        message: str = "Upstream LLM unavailable",
+    ) -> None:
         self._proven_healthy.discard(endpoint_key)
+        self._last_error[endpoint_key] = (code, sanitize_error_message(message))
         count = self._consecutive_failures.get(endpoint_key, 0) + 1
         self._consecutive_failures[endpoint_key] = count
         if count >= self._threshold:
@@ -381,6 +405,27 @@ class TranslationPipeline:
         llm_config: ResolvedLlmConfig,
         next_cue_start_ms: int | None = None,
     ) -> SignScore:
+        score, _ = await self.translate_cue_with_warning(
+            cue=cue,
+            pack=pack,
+            source_language=source_language,
+            target_language=target_language,
+            llm_config=llm_config,
+            next_cue_start_ms=next_cue_start_ms,
+        )
+        return score
+
+    async def translate_cue_with_warning(
+        self,
+        *,
+        cue: CaptionCue,
+        pack: LoadedPack,
+        source_language: str,
+        target_language: SignLanguageCode,
+        llm_config: ResolvedLlmConfig,
+        next_cue_start_ms: int | None = None,
+    ) -> tuple[SignScore, tuple[str, str] | None]:
+        """Translate a cue and also return a sanitized non-fatal (code, message) if fallback ran."""
         cleaned = clean_caption_text(cue.text)
         if not cleaned:
             pause_draft = LlmScoreDraft(
@@ -391,12 +436,15 @@ class TranslationPipeline:
                     )
                 ]
             )
-            return align_draft_to_cue(
-                draft=pause_draft,
-                cue=cue,
-                target_language=target_language,
-                entries_by_id=pack.entries_by_id,
-                next_cue_start_ms=next_cue_start_ms,
+            return (
+                align_draft_to_cue(
+                    draft=pause_draft,
+                    cue=cue,
+                    target_language=target_language,
+                    entries_by_id=pack.entries_by_id,
+                    next_cue_start_ms=next_cue_start_ms,
+                ),
+                None,
             )
 
         clauses_hint = segment_into_clauses(cleaned)
@@ -427,10 +475,15 @@ class TranslationPipeline:
             duration_bucket,
         )
 
+        fallback_warning: tuple[str, str] | None = None
         cached_draft = self._draft_cache.get(cache_key)
         if cached_draft is not None:
             draft = cached_draft
         elif self._settings.enable_heuristic_fallback and self._breaker.is_open(endpoint_key):
+            fallback_warning = self._breaker.last_error(endpoint_key) or (
+                "LLM_CONNECTION_ERROR",
+                "Upstream LLM circuit breaker is open; using lexicon fallback.",
+            )
             draft = heuristic_translate_draft(
                 clauses_hint=clauses_hint,
                 pack_id=pack.manifest.pack_id,
@@ -450,8 +503,9 @@ class TranslationPipeline:
                 self._breaker.record_success(endpoint_key)
                 self._draft_cache.put(cache_key, draft)
             except LlmProviderError as exc:
+                safe_msg = sanitize_error_message(exc.message)
                 if exc.code in ("LLM_CONNECTION_ERROR", "LLM_TIMEOUT", "LLM_API_ERROR"):
-                    self._breaker.record_failure(endpoint_key)
+                    self._breaker.record_failure(endpoint_key, code=exc.code, message=safe_msg)
                 # Never mask explicit missing API key configuration errors in online mode
                 if exc.code == "MISSING_API_KEY" or not self._settings.enable_heuristic_fallback:
                     raise
@@ -459,18 +513,20 @@ class TranslationPipeline:
                     "LLM failed for cue '%s' (%s: %s); falling back to deterministic lexicon translator",
                     cue.cue_id,
                     exc.code,
-                    exc.message,
+                    safe_msg,
                 )
+                fallback_warning = (exc.code, safe_msg)
                 draft = heuristic_translate_draft(
                     clauses_hint=clauses_hint,
                     pack_id=pack.manifest.pack_id,
                     retriever=self._retriever,
                 )
 
-        return align_draft_to_cue(
+        score = align_draft_to_cue(
             draft=draft,
             cue=cue,
             target_language=target_language,
             entries_by_id=pack.entries_by_id,
             next_cue_start_ms=next_cue_start_ms,
         )
+        return score, fallback_warning

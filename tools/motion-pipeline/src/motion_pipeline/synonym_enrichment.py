@@ -171,7 +171,45 @@ ASL_SYNONYMS: dict[str, tuple[str, ...]] = {
     "WORLD": ("earth", "global", "country", "city", "life", "universe", "internet", "web", "online"),
     "WRITE": ("type", "typing", "author", "draft", "record", "log", "post", "comment", "comments", "message", "email", "letter", "wrote", "written"),
     "YES": ("sure", "true", "right", "correct", "agree", "definitely", "absolutely", "of course", "indeed", "exactly", "totally"),
-    "YOU": ("yourself", "yours", "ya", "yall"),
+    "POLICE": ("cop", "officer", "law", "security", "arrest"),
+    "PRETEND": ("fake", "act", "simulate", "mock", "imagine"),
+    "PRETTY": ("beautiful", "gorgeous", "nice looking", "attractive"),
+    "PUZZLE": ("riddle", "mystery", "maze", "problem"),
+    "QUIET": ("silent", "silence", "mute", "calm", "peaceful", "soft"),
+    "RAIN": ("raining", "rainy", "storm", "drizzle", "umbrella"),
+    "ROOM": ("chamber", "studio", "hall", "space", "office"),
+    "SAME": ("equal", "identical", "exact", "alike", "match", "matching"),
+    "SAY": ("saying", "said", "state", "mention", "quote", "declare"),
+    "SHOWER": ("rinse", "wash up"),
+    "SICK": ("ill", "illness", "fever", "virus", "disease", "unwell", "flu"),
+    "SLEEP": ("sleeping", "asleep", "slumber", "bedtime", "doze"),
+    "SLEEPY": ("tired", "drowsy", "exhausted", "fatigued"),
+    "SMILE": ("smiling", "grin", "laugh", "laughing", "happy"),
+    "SNACK": ("bite", "treat", "munch"),
+    "SNOW": ("winter", "blizzard", "frost", "icy"),
+    "STAY": ("remain", "keep", "stick", "hold"),
+    "STORE": ("shop", "shopping", "market", "mall", "supermarket", "retail"),
+    "STORY": ("stories", "tale", "narrative", "plot", "episode", "chapter"),
+    "STUCK": ("trapped", "jammed", "frozen", "blocked"),
+    "SUN": ("sunny", "sunshine", "sunlight", "daylight", "solar"),
+    "TABLE": ("desk", "counter", "surface", "board"),
+    "TALK": ("talking", "chat", "chatting", "discuss", "discussion", "conversation", "interview"),
+    "THANKYOU": ("thank you", "thanks", "thank", "grateful"),
+    "THAT": ("those", "which"),
+    "TOMORROW": ("next day", "upcoming"),
+    "TOUCH": ("tap", "press", "click", "contact", "grab"),
+    "TREE": ("trees", "forest", "woods", "wood", "branch", "leaf", "leaves"),
+    "UP": ("upward", "rise", "rising", "lift", "climb", "above"),
+    "WAKE": ("woke", "wake up", "waking", "morning"),
+    "WATER": ("aqua", "h2o", "hydrate", "river", "lake", "ocean", "pool"),
+    "WET": ("damp", "soaked", "moist", "splash"),
+    "WEUS": ("we", "us", "ourselves", "our"),
+    "WHERE": ("location", "place", "spot", "address"),
+    "WHO": ("whom", "whose"),
+    "WILL": ("going to", "gonna", "shall", "future"),
+    "YESTERDAY": ("last day", "past"),
+    "YOURSELF": ("yours", "your own"),
+    "YOU": ("ya", "yall"),
 }
 
 
@@ -183,18 +221,22 @@ def enrich_manifest_aliases(manifest: PackManifest) -> PackManifest:
         primary_glosses.add(entry.sign_id.strip().lower().replace("_", " "))
 
     claimed_secondary: set[str] = set()
-    for entry in manifest.signs:
-        for alias in entry.aliases:
-            claimed_secondary.add(alias.strip().lower())
-
     updated_signs: list[LexiconEntry] = []
     for entry in manifest.signs:
         own_primary = {
             entry.gloss.strip().lower(),
             entry.sign_id.strip().lower().replace("_", " "),
         }
-        aliases = [a.strip().lower() for a in entry.aliases if a.strip()]
+        # Preserve own primary glosses and non-colliding existing aliases
+        aliases = [
+            a.strip().lower()
+            for a in entry.aliases
+            if a.strip() and a.strip().lower() not in (primary_glosses - own_primary)
+        ]
         seen = set(aliases)
+        for a in seen:
+            if a not in own_primary:
+                claimed_secondary.add(a)
 
         for syn in ASL_SYNONYMS.get(entry.sign_id, ()):
             norm = syn.strip().lower()

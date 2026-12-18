@@ -25,7 +25,13 @@ from sign_dsl import (
 from sign_dsl.models import ClipSource
 
 from .biomechanical_qc import normalize_quat
-from .smoothing import Quat, Vec3, smooth_quaternion_track, smooth_vec3_sequence
+from .smoothing import (
+    Quat,
+    Vec3,
+    clamp_quaternion_track_velocity,
+    smooth_quaternion_track,
+    smooth_vec3_sequence,
+)
 
 # MediaPipe Pose Landmark indices (subset needed for upper-body signing)
 MP_NOSE = 0
@@ -451,7 +457,9 @@ def retarget_pose_sequence_to_vrm(
     if not raw_tracks:
         raise ValueError("No valid upper-body or hand landmarks found to retarget")
 
-    # Apply quaternion hemisphere continuity + smoothing and emit SignClip tracks
+    # Apply quaternion hemisphere continuity + smoothing + geodesic angular-velocity clamping.
+    # Wrist tracks (rightHand/leftHand) receive stronger low-pass damping because MediaPipe's
+    # narrow palm-normal baseline is prone to single-frame roll jitter (R-10b).
     bone_tracks: dict[str, list[QuaternionKeyframe]] = {}
     for bone_name, entries in raw_tracks.items():
         dedup: dict[int, Quat] = {}
@@ -459,8 +467,15 @@ def retarget_pose_sequence_to_vrm(
             dedup[t_ms] = q
         ts = sorted(dedup.keys())
         qs = [dedup[t] for t in ts]
-        if smooth and len(qs) > 2:
-            qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.5, beta=beta)
+        if smooth and len(qs) >= 2:
+            if bone_name in ("rightHand", "leftHand"):
+                if len(qs) > 2:
+                    qs = smooth_quaternion_track(qs, ts, min_cutoff=0.8, beta=0.02)
+                qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=14.0)
+            else:
+                if len(qs) > 2:
+                    qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.5, beta=beta)
+                qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=16.5)
         bone_tracks[bone_name] = [
             QuaternionKeyframe(t_ms=t, q=q) for t, q in zip(ts, qs, strict=True)
         ]

@@ -136,3 +136,72 @@ def smooth_quaternion_track(
                 )
             )
     return enforce_quaternion_continuity(smoothed)
+
+
+def _slerp_quat(q0: Quat, q1: Quat, t: float) -> Quat:
+    """Spherical linear interpolation between two unit quaternions along the shortest arc."""
+    x0, y0, z0, w0 = q0
+    x1, y1, z1, w1 = q1
+    dot = x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1
+    if dot < 0.0:
+        x1, y1, z1, w1 = -x1, -y1, -z1, -w1
+        dot = -dot
+    dot = max(-1.0, min(1.0, dot))
+    if dot > 0.9995:
+        rx = x0 + t * (x1 - x0)
+        ry = y0 + t * (y1 - y0)
+        rz = z0 + t * (z1 - z0)
+        rw = w0 + t * (w1 - w0)
+    else:
+        theta_0 = math.acos(dot)
+        sin_theta_0 = math.sin(theta_0)
+        theta = theta_0 * t
+        s0 = math.sin(theta_0 - theta) / sin_theta_0
+        s1 = math.sin(theta) / sin_theta_0
+        rx = s0 * x0 + s1 * x1
+        ry = s0 * y0 + s1 * y1
+        rz = s0 * z0 + s1 * z1
+        rw = s0 * w0 + s1 * w1
+
+    norm = math.sqrt(rx * rx + ry * ry + rz * rz + rw * rw)
+    if norm < 1e-8:
+        return (0.0, 0.0, 0.0, 1.0)
+    return (
+        round(rx / norm, 6),
+        round(ry / norm, 6),
+        round(rz / norm, 6),
+        round(rw / norm, 6),
+    )
+
+
+def clamp_quaternion_track_velocity(
+    quats: list[Quat],
+    timestamps_ms: list[int],
+    *,
+    max_rad_per_sec: float = 14.0,
+) -> list[Quat]:
+    """Rate-limit frame-to-frame quaternion angular speed along exact SLERP geodesics.
+
+    Suppresses single-frame MediaPipe wrist-normal flips while preserving overall pose trajectory.
+    """
+    if len(quats) != len(timestamps_ms):
+        raise ValueError("quats and timestamps_ms must have equal length")
+    if len(quats) <= 1:
+        return list(quats)
+
+    aligned = enforce_quaternion_continuity(quats)
+    out: list[Quat] = [aligned[0]]
+
+    for i in range(1, len(aligned)):
+        prev = out[-1]
+        target = aligned[i]
+        dt_s = max((timestamps_ms[i] - timestamps_ms[i - 1]) / 1000.0, 1e-3)
+        dot = abs(prev[0] * target[0] + prev[1] * target[1] + prev[2] * target[2] + prev[3] * target[3])
+        angle = 2.0 * math.acos(max(-1.0, min(1.0, dot)))
+        max_step = max_rad_per_sec * dt_s
+        if angle > max_step and angle > 1e-6:
+            out.append(_slerp_quat(prev, target, max_step / angle))
+        else:
+            out.append(target)
+
+    return enforce_quaternion_continuity(out)
