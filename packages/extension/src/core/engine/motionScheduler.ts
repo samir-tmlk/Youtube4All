@@ -42,6 +42,7 @@ import { type Side, armBones } from "./bones";
 import { type InterpolationMode, sampleClip } from "./clipSampler";
 import { fingerspellFrame, normalizeFingerspellText, relaxedHandBones } from "./fingerspeller";
 import { palmPosition, swingArmForward, worldTransform } from "./kinematics";
+import { type ArmSeparation, applySeparation, findSeparation } from "./armContact";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
 import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
@@ -115,6 +116,8 @@ export interface Segment {
   /** Lazily cached distance-scaled durations (see `transitSpeed`). */
   prepFor?: { prev: Segment | undefined; ms: number };
   returnMs?: number;
+  /** Lazily cached offset that keeps crossed arms apart (null: not needed). */
+  separation?: ArmSeparation | null;
 }
 
 export interface ClauseSpan {
@@ -146,6 +149,9 @@ export const LOCUS_OFFSET: Record<SpatialLocus, Vec3> = {
   signer_self: [0, -0.02, -0.06],
   addressee: [0, 0, 0.1],
 };
+
+/** Poses checked per sign for crossed arms. */
+const SEPARATION_SAMPLES = 12;
 
 /** Gaze follows the locus: distance (m) of the virtual gaze target in front of the face. */
 const GAZE_DISTANCE_M = 0.6;
@@ -211,6 +217,7 @@ export class MotionScheduler {
       delete s.endPose;
       delete s.prepFor;
       delete s.returnMs;
+      delete s.separation;
     }
   }
 
@@ -434,7 +441,29 @@ export class MotionScheduler {
 
   private segmentPose(seg: Segment, t: number): Pose {
     if (t >= seg.end && seg.endPose) return seg.endPose;
-    const progress = clamp01((t - seg.start) / (seg.end - seg.start));
+    const pose = this.rawSegmentPose(seg, clamp01((t - seg.start) / (seg.end - seg.start)));
+    if (seg.kind === "clip") {
+      if (seg.separation === undefined) seg.separation = this.separationFor(seg);
+      if (seg.separation) applySeparation(pose.bones, seg.separation);
+    }
+    if (t >= seg.end) seg.endPose = pose;
+    return pose;
+  }
+
+  /** Checks poses spread over the whole sign for arms that pass through each other. */
+  private separationFor(seg: Segment): ArmSeparation | null {
+    const poses: Pose["bones"][] = [];
+    for (let i = 0; i <= SEPARATION_SAMPLES; i++) {
+      const { bones } = this.rawSegmentPose(seg, i / SEPARATION_SAMPLES);
+      constrainToSigningSpace(bones);
+      resolveTorsoContact(bones);
+      poses.push(bones);
+    }
+    return findSeparation(poses);
+  }
+
+  /** The sign's pose at `progress` (0..1), before arm separation. */
+  private rawSegmentPose(seg: Segment, progress: number): Pose {
     let pose: Pose;
     if (seg.kind === "clip" && seg.clip) {
       const w = seg.window ?? { start: 0, end: seg.clip.duration_ms };
@@ -447,7 +476,6 @@ export class MotionScheduler {
     }
     withBaseline(pose);
     this.applyLocus(pose, seg);
-    if (t >= seg.end) seg.endPose = pose;
     return pose;
   }
 
