@@ -415,3 +415,57 @@ def test_x16_love_crossed_arms_have_no_arm_overlap_or_torso_penetration() -> Non
     assert geom.min_arm_arm_dist_m is not None
     assert geom.min_arm_arm_dist_m >= 0.06, f"LOVE forearms too close: {geom.min_arm_arm_dist_m}m"
     assert geom.max_forearm_torso_pen_m == 0.0, f"LOVE grazes torso: {geom.max_forearm_torso_pen_m}m"
+
+
+def test_zero_phase_smoothing_eliminates_phase_lag() -> None:
+    from motion_pipeline.smoothing import smooth_vec3_sequence
+
+    # Symmetric triangular pulse peaking at index 5 (t = 250ms)
+    ts = [i * 50 for i in range(11)]
+    vals = [1.0 - abs(i - 5) / 5.0 for i in range(11)]
+    pts = [(v, 0.0, 0.0) for v in vals]
+
+    smoothed = smooth_vec3_sequence(pts, ts, min_cutoff=1.2, beta=0.02, zero_phase=True)
+    peak_idx = max(range(len(smoothed)), key=lambda i: smoothed[i][0])
+    assert peak_idx == 5, f"Zero-phase smoothing shifted peak from 5 to {peak_idx}"
+
+
+def test_finger_splay_and_3d_thumb_opposition() -> None:
+    from motion_pipeline.retarget_vrm import _solve_hand_fingers
+
+    # Synthetic right hand in VRM 1.0 T-pose (-X fingers, +Y dorsal, +Z thumb side)
+    pts = [(0.0, 0.0, 0.0)] * 21
+    pts[0] = (0.0, 0.0, 0.0)  # wrist
+    # Thumb opposed downward toward palm (-Y) and sweeping inward
+    pts[1] = (-0.03, -0.01, 0.03)
+    pts[2] = (-0.06, -0.05, 0.05)
+    pts[3] = (-0.09, -0.07, 0.04)
+    pts[4] = (-0.11, -0.08, 0.02)
+    # Index splayed strongly toward thumb (+Z) -> V-shape
+    pts[5] = (-0.08, 0.0, 0.03)
+    pts[6] = (-0.12, 0.0, 0.055)
+    pts[7] = (-0.15, 0.0, 0.075)
+    pts[8] = (-0.18, 0.0, 0.09)
+    # Middle straight (-X)
+    pts[9] = (-0.08, 0.0, 0.0)
+    pts[10] = (-0.12, 0.0, 0.0)
+    pts[11] = (-0.16, 0.0, 0.0)
+    pts[12] = (-0.19, 0.0, 0.0)
+    # Ring & Little splayed slightly toward pinky (-Z)
+    pts[13] = (-0.08, 0.0, -0.02)
+    pts[14] = (-0.12, 0.0, -0.035)
+    pts[15] = (-0.15, 0.0, -0.045)
+    pts[16] = (-0.18, 0.0, -0.055)
+    pts[17] = (-0.08, 0.0, -0.04)
+    pts[18] = (-0.11, 0.0, -0.06)
+    pts[19] = (-0.14, 0.0, -0.075)
+    pts[20] = (-0.16, 0.0, -0.085)
+
+    bones = _solve_hand_fingers(pts, "right")
+    assert "rightThumbMetacarpal" in bones
+    # Palmar opposition rotates thumb toward -Y -> positive X component
+    assert bones["rightThumbMetacarpal"][0] > 0.05
+    # Index splayed toward thumb (+Z) -> positive Y component on rightIndexProximal
+    assert bones["rightIndexProximal"][1] > 0.05
+    # Little splayed toward pinky (-Z) -> negative Y component on rightLittleProximal
+    assert bones["rightLittleProximal"][1] < -0.02

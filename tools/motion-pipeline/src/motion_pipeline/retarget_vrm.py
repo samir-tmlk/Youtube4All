@@ -331,15 +331,25 @@ def _finger_bend_angle(p0: Vec3, p1: Vec3, p2: Vec3) -> float:
     return min(math.radians(100.0), math.acos(cos_a))
 
 
+_FINGER_REST_SPLAY_RAD: dict[str, float] = {
+    "Index": 0.06,
+    "Middle": 0.0,
+    "Ring": -0.05,
+    "Little": -0.10,
+}
+
+
 def _solve_hand_fingers(
     hand_points: list[Vec3],
     side: str,
 ) -> dict[str, Quat]:
-    """Compute VRM 1.0 finger phalanx quaternions from 21 hand landmarks.
+    """Compute VRM 1.0 finger phalanx quaternions (curl + MCP splay + 3D thumb opposition).
 
     In VRM 1.0 normalized T-pose:
-    - Right hand fingers point -X, palm faces -Y -> flexion is +Z.
-    - Left hand fingers point +X, palm faces -Y -> flexion is -Z.
+    - Right hand fingers point -X, palm faces -Y, thumb is +Z:
+      flexion is +Z; splay toward thumb (+Z) is +Y.
+    - Left hand fingers point +X, palm faces -Y, thumb is +Z:
+      flexion is -Z; splay toward thumb (+Z) is -Y.
     """
     if len(hand_points) < 21:
         return {}
@@ -347,12 +357,45 @@ def _solve_hand_fingers(
     wrist = hand_points[0]
     curl_axis: Vec3 = (0.0, 0.0, 1.0) if side == "right" else (0.0, 0.0, -1.0)
     thumb_axis: Vec3 = (0.0, 1.0, 0.0) if side == "right" else (0.0, -1.0, 0.0)
+    splay_sign = 1.0 if side == "right" else -1.0
+
+    # Local palm orthonormal basis: hand_dir (wrist->middle MCP), dorsal (+Y), radial (+Z thumb side)
+    hand_dir = _unit(_sub(hand_points[9], wrist))
+    v_index = _sub(hand_points[5], wrist)
+    v_pinky = _sub(hand_points[17], wrist)
+    raw_dorsal = _cross(v_pinky, v_index) if side == "right" else _cross(v_index, v_pinky)
+    dorsal = _unit(raw_dorsal)
+    radial: Vec3 | None = None
+    if hand_dir is not None and dorsal is not None:
+        x_h = (-hand_dir[0], -hand_dir[1], -hand_dir[2]) if side == "right" else hand_dir
+        radial = _unit(_cross(x_h, dorsal))
 
     out: dict[str, Quat] = {}
     for finger, (i0, i1, i2, i3) in HAND_FINGER_CHAINS.items():
         p0, p1, p2, p3 = hand_points[i0], hand_points[i1], hand_points[i2], hand_points[i3]
         if finger == "Thumb":
-            prox_angle = _finger_bend_angle(wrist, p0, p1)
+            # 3D ThumbMetacarpal opposition (palmar pitch toward -Y + radial sweep across palm)
+            if hand_dir is not None and dorsal is not None and radial is not None:
+                v_cmc = _unit(_sub(p1, wrist))
+                v_mcp = _unit(_sub(p2, p1))
+                palmar_opp = 0.0
+                radial_sweep = 0.0
+                if v_cmc is not None:
+                    comp_palm = max(0.0, -_dot(v_cmc, dorsal))
+                    comp_rad = max(0.20, _dot(v_cmc, radial))
+                    palmar_opp = min(math.radians(50.0), math.atan2(comp_palm, comp_rad))
+                if v_mcp is not None:
+                    comp_fwd = _dot(v_mcp, hand_dir)
+                    comp_rad_m = max(0.15, _dot(v_mcp, radial))
+                    radial_sweep = max(
+                        0.0,
+                        min(math.radians(48.0), math.atan2(comp_fwd, comp_rad_m) - 0.30),
+                    )
+                q_palmar = _quat_from_axis_angle((1.0, 0.0, 0.0), palmar_opp)
+                q_sweep = _quat_from_axis_angle(thumb_axis, radial_sweep)
+                out[f"{side}ThumbMetacarpal"] = quat_mul(q_palmar, q_sweep)
+
+            prox_angle = _finger_bend_angle(p0, p1, p2)
             dist_angle = _finger_bend_angle(p1, p2, p3)
             out[f"{side}ThumbProximal"] = _quat_from_axis_angle(thumb_axis, prox_angle * 0.85)
             out[f"{side}ThumbDistal"] = _quat_from_axis_angle(thumb_axis, dist_angle * 0.85)
@@ -360,7 +403,26 @@ def _solve_hand_fingers(
             prox_angle = _finger_bend_angle(wrist, p0, p1)
             mid_angle = _finger_bend_angle(p0, p1, p2)
             dist_angle = _finger_bend_angle(p1, p2, p3)
-            out[f"{side}{finger}Proximal"] = _quat_from_axis_angle(curl_axis, prox_angle)
+            q_curl = _quat_from_axis_angle(curl_axis, prox_angle)
+
+            # MCP lateral abduction / splay (e.g., distinguishes V vs U, open 5 vs flat B)
+            if hand_dir is not None and radial is not None:
+                v_prox = _unit(_sub(p1, p0))
+                if v_prox is not None:
+                    comp_fwd = _dot(v_prox, hand_dir)
+                    comp_rad = _dot(v_prox, radial)
+                    raw_splay = math.atan2(comp_rad, max(0.18, comp_fwd))
+                    rel_splay = raw_splay - _FINGER_REST_SPLAY_RAD.get(finger, 0.0)
+                    # Anatomically, MCP splay narrows as the finger flexes toward a closed fist
+                    flex_atten = max(0.0, 1.0 - max(0.0, prox_angle - 0.55) / 0.85)
+                    clamped_splay = max(-math.radians(20.0), min(math.radians(20.0), rel_splay)) * flex_atten
+                    q_splay = _quat_from_axis_angle((0.0, 1.0, 0.0), splay_sign * clamped_splay)
+                    out[f"{side}{finger}Proximal"] = quat_mul(q_splay, q_curl)
+                else:
+                    out[f"{side}{finger}Proximal"] = q_curl
+            else:
+                out[f"{side}{finger}Proximal"] = q_curl
+
             out[f"{side}{finger}Intermediate"] = _quat_from_axis_angle(curl_axis, mid_angle)
             out[f"{side}{finger}Distal"] = _quat_from_axis_angle(curl_axis, dist_angle * 0.9)
     return out
