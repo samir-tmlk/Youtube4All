@@ -9,6 +9,7 @@
 import skinsManifest from "@avatars/skins.json";
 import { AvatarRenderer } from "../engine/avatarRenderer";
 import { MannequinAvatar } from "../engine/mannequinAvatar";
+import { mhrSkinLoader } from "../engine/mhrAvatar";
 import type { MotionScheduler } from "../engine/motionScheduler";
 import { CUSTOM_SKIN_ID, type SkinLoader, type SkinsManifest, SkinRegistry } from "../engine/skinRegistry";
 
@@ -29,7 +30,8 @@ export function createSkinRegistry(resolveFile: (file: string) => string, custom
 } {
   const registry = new SkinRegistry({ resolveFile })
     .registerLoader("procedural", proceduralSkinLoader)
-    .registerLoader("vrm", vrmSkinLoader);
+    .registerLoader("vrm", vrmSkinLoader)
+    .registerLoader("mhr", mhrSkinLoader);
   const errors = registry.loadManifest(skinsManifest as SkinsManifest);
   if (customVrmUrl) {
     registry.registerSkin({

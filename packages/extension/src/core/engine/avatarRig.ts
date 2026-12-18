@@ -12,6 +12,8 @@ export interface AvatarRig {
   readonly root: Object3D;
   /** Expression names the avatar can display (ARKit and/or VRM presets). */
   readonly expressionNames: readonly string[];
+  /** Photographic textures need studio lighting; flat-coloured avatars omit this. */
+  readonly look?: "studio";
   /** World-space height of the eyes, used for camera framing (meters). */
   readonly eyeHeight: number;
   /** Returns the normalized humanoid bone node, or null when absent. */

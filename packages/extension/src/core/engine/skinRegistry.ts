@@ -3,7 +3,8 @@
  *
  * Skins are declared in a manifest (`packs/<pack>/avatars/skins.json`) and
  * loaded through pluggable loaders keyed by `kind` ("vrm" for VRM 1.0 / 0.x
- * files, "procedural" for the built-in mannequin). Any open-licensed VRM can
+ * files, "mhr" for realistic avatars on the Momentum Human Rig, "procedural"
+ * for the built-in mannequin). Any open-licensed VRM can
  * be dropped in without code changes; a failing skin gracefully falls back
  * to the default skin.
  */
@@ -13,7 +14,7 @@ import type { AvatarRig } from "./avatarRig";
 /** Reserved skin id for the user-provided VRM URL from the popup. */
 export const CUSTOM_SKIN_ID = "custom";
 
-export type SkinKind = "vrm" | "procedural";
+export type SkinKind = "vrm" | "mhr" | "procedural";
 
 export interface SkinManifestEntry {
   skin_id: string;
@@ -56,8 +57,8 @@ export function validateSkinEntry(entry: unknown): string | null {
   const e = entry as Partial<SkinManifestEntry>;
   if (typeof e.skin_id !== "string" || !SKIN_ID_RE.test(e.skin_id)) return "invalid skin_id";
   if (typeof e.display_name !== "string" || !e.display_name) return `skin ${e.skin_id}: missing display_name`;
-  if (e.kind !== "vrm" && e.kind !== "procedural") return `skin ${e.skin_id}: unknown kind`;
-  if (e.kind === "vrm" && !e.file && !e.url) return `skin ${e.skin_id}: vrm skins need a file or url`;
+  if (e.kind !== "vrm" && e.kind !== "mhr" && e.kind !== "procedural") return `skin ${e.skin_id}: unknown kind`;
+  if (e.kind !== "procedural" && !e.file && !e.url) return `skin ${e.skin_id}: ${e.kind} skins need a file or url`;
   if (typeof e.license !== "string" || e.license.length < 2) return `skin ${e.skin_id}: missing license`;
   if (typeof e.author !== "string" || !e.author) return `skin ${e.skin_id}: missing author`;
   return null;
