@@ -45,20 +45,20 @@ def normalize_sign_id(sign_id: str) -> str:
 
 
 class PackRegistry:
-    """In-memory registry of validated language packs loaded from PACKS_ROOT."""
+    """In-memory registry of validated language packs loaded from PACKS_ROOT (+ optional EXTRA_PACKS_ROOT)."""
 
-    def __init__(self, packs_root: Path) -> None:
+    def __init__(self, packs_root: Path, extra_packs_root: Path | None = None) -> None:
         self._packs_root = packs_root
+        self._extra_packs_root = extra_packs_root
         self._packs: dict[str, LoadedPack] = {}
 
-    def load_all(self) -> None:
-        """Scan packs_root for directories containing manifest.json and load them."""
-        self._packs.clear()
-        if not self._packs_root.exists():
-            logger.warning("Packs root does not exist: %s", self._packs_root)
+    def _scan_root(self, root: Path, *, required: bool) -> None:
+        if not root.exists():
+            if required:
+                logger.warning("Packs root does not exist: %s", root)
             return
 
-        for child in sorted(self._packs_root.iterdir()):
+        for child in sorted(root.iterdir()):
             manifest_path = child / "manifest.json"
             if not child.is_dir() or not manifest_path.is_file():
                 continue
@@ -66,13 +66,21 @@ class PackRegistry:
                 loaded = self._load_pack(child, manifest_path)
                 self._packs[loaded.manifest.pack_id] = loaded
                 logger.info(
-                    "Loaded pack '%s' (%s) with %d signs",
+                    "Loaded pack '%s' (%s) with %d signs from %s",
                     loaded.manifest.pack_id,
                     loaded.manifest.language,
                     len(loaded.manifest.signs),
+                    root,
                 )
             except Exception:
                 logger.exception("Failed to load language pack from %s", child)
+
+    def load_all(self) -> None:
+        """Scan packs_root (and optional extra_packs_root) for directories containing manifest.json."""
+        self._packs.clear()
+        self._scan_root(self._packs_root, required=True)
+        if self._extra_packs_root is not None and self._extra_packs_root != self._packs_root:
+            self._scan_root(self._extra_packs_root, required=False)
 
     def _load_pack(self, pack_dir: Path, manifest_path: Path) -> LoadedPack:
         manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))

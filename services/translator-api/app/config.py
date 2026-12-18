@@ -98,6 +98,7 @@ class Settings(BaseSettings):
     # Language packs & API server
     default_pack_id: str = Field(default="asl-starter", alias="DEFAULT_PACK_ID")
     packs_root: str = Field(default="../../packs", alias="PACKS_ROOT")
+    extra_packs_root: str = Field(default="../../datasets/packs", alias="EXTRA_PACKS_ROOT")
     api_host: str = Field(default="127.0.0.1", alias="API_HOST")
     api_port: int = Field(default=8787, alias="API_PORT")
     allowed_extension_ids: str = Field(default="", alias="ALLOWED_EXTENSION_IDS")
@@ -119,6 +120,15 @@ class Settings(BaseSettings):
 
     def resolve_packs_root(self) -> Path:
         raw = Path(self.packs_root)
+        if raw.is_absolute():
+            return raw
+        service_dir = Path(__file__).resolve().parents[1]
+        return (service_dir / raw).resolve()
+
+    def resolve_extra_packs_root(self) -> Path | None:
+        if not self.extra_packs_root.strip():
+            return None
+        raw = Path(self.extra_packs_root)
         if raw.is_absolute():
             return raw
         service_dir = Path(__file__).resolve().parents[1]

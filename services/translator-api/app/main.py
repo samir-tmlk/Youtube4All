@@ -46,7 +46,7 @@ def create_app(
     cfg = settings or Settings()
     logging.basicConfig(level=getattr(logging, cfg.log_level.upper(), logging.INFO))
 
-    registry = PackRegistry(cfg.resolve_packs_root())
+    registry = PackRegistry(cfg.resolve_packs_root(), cfg.resolve_extra_packs_root())
     retriever = LexicalRetriever()
     client = llm_client or OpenAICompatLlmClient(timeout_seconds=cfg.llm_timeout_seconds)
     emb_client = embedding_client or OpenAICompatEmbeddingClient()

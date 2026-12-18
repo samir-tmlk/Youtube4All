@@ -16,7 +16,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 from sign_dsl import DominantHand, SignClip, SignLanguageCode
 
@@ -166,6 +166,7 @@ def extract_video_with_mediapipe(
     finally:
         cap.release()
 
+    detected_anchor = _infer_anchor_hand(frames, default=anchor_hand)
     return PoseSequence(
         sign_id=sign_id.strip().upper().replace("-", "_").replace(" ", "_"),
         language=language,
@@ -173,8 +174,113 @@ def extract_video_with_mediapipe(
         source="mocap_mediapipe",
         license=license_id,
         frames=frames,
-        anchor_hand=anchor_hand,
+        anchor_hand=detected_anchor,
     )
+
+
+def _infer_anchor_hand(frames: list[PoseFrame], *, default: DominantHand = "right") -> DominantHand:
+    r_count = sum(1 for f in frames if f.right_hand is not None)
+    l_count = sum(1 for f in frames if f.left_hand is not None)
+    if r_count > 0 and l_count > 0 and min(r_count, l_count) >= 0.4 * max(r_count, l_count):
+        return "both"
+    if l_count > r_count:
+        return "left"
+    if r_count > 0:
+        return "right"
+    return default
+
+
+class ReusableHolisticExtractor:
+    """Keeps one MediaPipe HolisticLandmarker alive across many videos to avoid cold-start overhead."""
+
+    def __init__(self, model_asset_path: Path, *, max_width: int = 640) -> None:
+        try:
+            import cv2  # type: ignore[import-not-found]
+            import mediapipe as mp  # type: ignore[import-not-found]
+            from mediapipe.tasks import python as mp_python  # type: ignore[import-not-found]
+            from mediapipe.tasks.python import vision  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise RuntimeError(
+                "MediaPipe extraction requires optional dependencies: mediapipe and opencv-python-headless."
+            ) from exc
+
+        if not model_asset_path.is_file():
+            raise FileNotFoundError(f"MediaPipe HolisticLandmarker model not found: {model_asset_path}")
+
+        self._cv2 = cv2
+        self._mp = mp
+        self._max_width = max_width
+        self._timestamp_offset_ms = 0
+        options = vision.HolisticLandmarkerOptions(
+            base_options=mp_python.BaseOptions(model_asset_path=str(model_asset_path)),
+            running_mode=vision.RunningMode.VIDEO,
+            output_face_blendshapes=True,
+        )
+        self._landmarker = vision.HolisticLandmarker.create_from_options(options)
+
+    def close(self) -> None:
+        self._landmarker.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def extract(
+        self,
+        video_path: Path,
+        *,
+        sign_id: str,
+        language: SignLanguageCode = "ASL",
+        license_id: str = "CC-BY-4.0",
+        max_frames: int = 150,
+    ) -> PoseSequence:
+        cap = self._cv2.VideoCapture(str(video_path))
+        if not cap.isOpened():
+            raise RuntimeError(f"OpenCV failed to open video: {video_path}")
+
+        fps = max(15, min(60, round(cap.get(self._cv2.CAP_PROP_FPS) or 30.0)))
+        frames: list[PoseFrame] = []
+        frame_idx = 0
+        # Advance monotonic clock by >= 60s between unrelated videos so MediaPipe's temporal tracker resets
+        base_ts = self._timestamp_offset_ms
+        last_ts = base_ts
+        try:
+            while frame_idx < max_frames:
+                ok, bgr = cap.read()
+                if not ok:
+                    break
+                h, w = bgr.shape[:2]
+                if self._max_width > 0 and w > self._max_width:
+                    scale = self._max_width / float(w)
+                    bgr = self._cv2.resize(bgr, (self._max_width, max(2, round(h * scale))))
+                rgb = self._cv2.cvtColor(bgr, self._cv2.COLOR_BGR2RGB)
+                rel_ms = round((frame_idx / fps) * 1000)
+                abs_ms = base_ts + rel_ms
+                if abs_ms <= last_ts and frame_idx > 0:
+                    abs_ms = last_ts + 1
+                last_ts = abs_ms
+                mp_image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
+                result = self._landmarker.detect_for_video(mp_image, abs_ms)
+                frames.append(_mediapipe_result_to_pose_frame(result, rel_ms))
+                frame_idx += 1
+        finally:
+            cap.release()
+            self._timestamp_offset_ms = last_ts + 60_000
+
+        if not frames:
+            raise ValueError(f"No readable frames in video: {video_path}")
+
+        return PoseSequence(
+            sign_id=sign_id.strip().upper().replace("-", "_").replace(" ", "_"),
+            language=language,
+            fps=fps,
+            source="mocap_mediapipe",
+            license=license_id,
+            frames=frames,
+            anchor_hand=_infer_anchor_hand(frames),
+        )
 
 
 def _mediapipe_result_to_pose_frame(result: Any, t_ms: int) -> PoseFrame:

@@ -297,3 +297,26 @@ def test_r10b_quaternion_velocity_clamp_eliminates_wrist_spikes() -> None:
         dt_s = (ts[i] - ts[i - 1]) / 1000.0
         vel = quaternion_angle_rad(clamped[i - 1], clamped[i]) / dt_s
         assert vel <= 14.05, f"Velocity {vel:.2f} rad/s exceeded clamp at step {i}"
+
+
+def test_asl_citizen_csv_parser_and_gloss_normalization() -> None:
+    from motion_pipeline.importers.fetch_asl_citizen import (
+        normalize_asl_citizen_gloss,
+        parse_asl_citizen_csv,
+    )
+
+    sid, aliases = normalize_asl_citizen_gloss("SOCCER2")
+    assert sid == "SOCCER2"
+    assert "soccer" in aliases
+
+    csv_sample = (
+        "Participant ID,Video file,Gloss,ASL-LEX Code\n"
+        "P1,123-APPLE.mp4,APPLE,A_01\n"
+        "P2,456-SOCCER 2.mp4,SOCCER2,F_03\n"
+        "P3,789-SOCCER.mp4,SOCCER,F_03\n"
+    )
+    grouped = parse_asl_citizen_csv(csv_sample)
+    assert "APPLE" in grouped
+    assert "SOCCER" in grouped
+    assert len(grouped["SOCCER"]) == 2
+    assert grouped["APPLE"][0] == "ASL_Citizen/videos/123-APPLE.mp4"
