@@ -56,6 +56,7 @@ describe("segmentDistance", () => {
     expect(segmentDistance([[0, 0, 0], [1, 0, 0]], [[0, 0.2, 0], [1, 0.2, 0]])).toBeCloseTo(0.2);
     expect(segmentDistance([[0, 0, 0], [1, 0, 0]], [[1.5, 0, 0], [2, 0, 0]])).toBeCloseTo(0.5);
     expect(segmentDistance([[0, 0, 0], [0, 0, 0]], [[0, 0.4, 0], [1, 0.4, 0]])).toBeCloseTo(0.4);
+    expect(segmentDistance([[0, 0, 0], [1, 0, 0]], [[0.7, 0.1, 0], [0.7, 0.1, 0]])).toBeCloseTo(0.1);
   });
 });
 

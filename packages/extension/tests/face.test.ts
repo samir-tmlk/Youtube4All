@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS, sanitizeSettings } from "@/core/settings";
 
 describe("face close-up inset", () => {
   it("sits in the top-right corner, scales with the canvas and disappears when too small", () => {
-    expect(faceInsetRect(300, 320)).toEqual({ x: 300 - 90 - 6, y: 6, size: 90 });
+    expect(faceInsetRect(300, 320)).toEqual({ x: 300 - 72 - 6, y: 6, size: 72 });
     expect(faceInsetRect(1000, 900)!.size).toBe(150);
     expect(faceInsetRect(170, 400)).toBeNull();
   });

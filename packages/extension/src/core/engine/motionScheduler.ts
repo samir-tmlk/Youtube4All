@@ -118,6 +118,9 @@ export interface Segment {
   returnMs?: number;
   /** Lazily cached offset that keeps crossed arms apart (null: not needed). */
   separation?: ArmSeparation | null;
+  /** Same, for the movement that leads here (`from`) and the one back to rest. */
+  arrival?: { from: Segment | undefined; separation: ArmSeparation | null };
+  departure?: { separation: ArmSeparation | null };
 }
 
 export interface ClauseSpan {
@@ -218,6 +221,8 @@ export class MotionScheduler {
       delete s.prepFor;
       delete s.returnMs;
       delete s.separation;
+      delete s.arrival;
+      delete s.departure;
     }
   }
 
@@ -314,30 +319,25 @@ export class MotionScheduler {
     const prev = idx > 0 ? this.segments[idx - 1] : undefined;
     let pose: Pose;
     if (seg && t < seg.end) {
-      const target = this.segmentPose(seg, t);
-      const windowEnd = seg.start + this.blendInMs(seg);
-      if (prev && this.coarticulated(prev, seg) && t < windowEnd) {
-        // One continuous epenthesis movement from the previous sign's end,
-        // converging onto the (already moving) stroke.
-        const s = (t - prev.end) / (windowEnd - prev.end);
-        pose = this.transition(this.segmentPose(prev, prev.end), target, s);
+      if (prev && this.coarticulated(prev, seg) && t < seg.start + this.blendInMs(seg)) {
+        pose = this.passagePose(prev, seg, t);
       } else {
         // Otherwise the preparation already happened before `seg.start`.
-        pose = target;
+        pose = this.segmentPose(seg, t);
       }
     } else {
       const next = this.segments[idx + 1];
       if (seg && next && this.coarticulated(seg, next)) {
         // Inside a short gap: already moving toward the next sign's first frame.
-        const windowEnd = next.start + this.blendInMs(next);
-        const s = (t - seg.end) / (windowEnd - seg.end);
-        pose = this.transition(this.segmentPose(seg, seg.end), this.segmentPose(next, next.start), s);
+        pose = this.passagePose(seg, next, t);
       } else {
         const prep = next ? this.prepMs(seg, next) : 0;
         if (next && t >= next.start - prep) {
           // Preparation: from wherever the idle motion is toward the stroke start.
-          const s = (t - (next.start - prep)) / prep;
-          pose = this.transition(this.idlePose(seg, t), this.segmentPose(next, next.start), s);
+          const at = (s: number): Pose =>
+            this.transition(this.idlePose(seg, next.start - prep + s * prep), this.segmentPose(next, next.start), s);
+          if (!next.arrival || next.arrival.from !== seg) next.arrival = { from: seg, separation: this.movementSeparation(at) };
+          pose = separated(at, (t - (next.start - prep)) / prep, next.arrival.separation);
         } else {
           pose = this.idlePose(seg, t);
         }
@@ -350,8 +350,7 @@ export class MotionScheduler {
       const breath = fromEuler(0.012 * Math.sin((2 * Math.PI * t) / 4200), 0, 0);
       pose.bones.upperChest = multiply(pose.bones.upperChest ?? IDENTITY, breath);
     }
-    constrainToSigningSpace(pose.bones);
-    resolveTorsoContact(pose.bones);
+    settle(pose.bones);
     return pose;
   }
 
@@ -454,12 +453,36 @@ export class MotionScheduler {
   private separationFor(seg: Segment): ArmSeparation | null {
     const poses: Pose["bones"][] = [];
     for (let i = 0; i <= SEPARATION_SAMPLES; i++) {
-      const { bones } = this.rawSegmentPose(seg, i / SEPARATION_SAMPLES);
-      constrainToSigningSpace(bones);
-      resolveTorsoContact(bones);
-      poses.push(bones);
+      poses.push(this.rawSegmentPose(seg, i / SEPARATION_SAMPLES).bones);
     }
-    return findSeparation(poses);
+    return findSeparation(poses, settle);
+  }
+
+  /**
+   * One continuous epenthesis movement from the end of `prev`, converging onto
+   * the (already moving) stroke of `next`. Arms that would cross on the way are
+   * led around each other.
+   */
+  private passagePose(prev: Segment, next: Segment, t: number): Pose {
+    const windowEnd = next.start + this.blendInMs(next);
+    const at = (s: number): Pose => {
+      const time = prev.end + s * (windowEnd - prev.end);
+      return this.transition(this.segmentPose(prev, prev.end), this.segmentPose(next, Math.max(time, next.start)), s);
+    };
+    if (!next.arrival || next.arrival.from !== prev) next.arrival = { from: prev, separation: this.movementSeparation(at) };
+    return separated(at, (t - prev.end) / (windowEnd - prev.end), next.arrival.separation);
+  }
+
+  /** Checks a movement `at(0..1)` for arms that cross on the way. */
+  private movementSeparation(at: (s: number) => Pose): ArmSeparation | null {
+    const poses: Pose["bones"][] = [];
+    const weights: number[] = [];
+    for (let i = 0; i <= SEPARATION_SAMPLES; i++) {
+      const s = i / SEPARATION_SAMPLES;
+      poses.push(at(s).bones);
+      weights.push(movementWeight(s));
+    }
+    return findSeparation(poses, settle, weights);
   }
 
   /** The sign's pose at `progress` (0..1), before arm separation. */
@@ -498,7 +521,9 @@ export class MotionScheduler {
     if (elapsed <= this.opts.holdMs) return held;
     const s = (elapsed - this.opts.holdMs) / this.restReturnMs(prev);
     if (s >= 1) return REST_WITH_HANDS as Pose;
-    return this.transition(held, REST_WITH_HANDS as Pose, s);
+    const at = (x: number): Pose => this.transition(held, REST_WITH_HANDS as Pose, x);
+    prev.departure ??= { separation: this.movementSeparation(at) };
+    return separated(at, s, prev.departure.separation);
   }
 
   /** Hermite-eased SLERP between two poses, with forward arcs on the arms. */
@@ -537,6 +562,23 @@ export class MotionScheduler {
       pose.bones.neck = multiply(pose.bones.neck ?? IDENTITY, neck);
     }
   }
+}
+
+/** Final corrections of every pose: inside the signing space, outside the torso. */
+function settle(bones: Pose["bones"]): void {
+  constrainToSigningSpace(bones);
+  resolveTorsoContact(bones);
+}
+
+/** Share of the arm separation applied during a movement: full in the middle, none at either sign. */
+function movementWeight(s: number): number {
+  return smoothstep(Math.min(s, 1 - s) / 0.3);
+}
+
+function separated(at: (s: number) => Pose, s: number, separation: ArmSeparation | null): Pose {
+  const pose = at(s);
+  if (separation) applySeparation(pose.bones, separation, movementWeight(s));
+  return pose;
 }
 
 /** Largest palm displacement (m) between two poses, over both hands. */

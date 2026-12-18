@@ -3,6 +3,7 @@ import type { SignClip, SignScore, SpatialLocus } from "@youtube4all/sign-dsl";
 import { FINGERSPELL_ARM_RIGHT } from "@/core/engine/fingerspeller";
 import { MAX_ELBOW_FLEXION, offsetArm, projectOutOfTorso, solveArmIk } from "@/core/engine/ik";
 import { CANONICAL_TORSO, palmPosition, worldTransform } from "@/core/engine/kinematics";
+import { constrainPalm } from "@/core/engine/signingSpace";
 import { LOCUS_OFFSET, MotionScheduler } from "@/core/engine/motionScheduler";
 import { type Quat, type Vec3, angleBetween, fromEuler, vAdd, vLength, vSub } from "@/core/math/quat";
 import { FIXTURE_HELLO_CLIP } from "@/core/mock/fixtures";
@@ -141,8 +142,9 @@ describe("spatial loci via IK in the scheduler", () => {
     for (const locus of ["left_near", "right_near", "right_far", "high_center", "addressee"] as const) {
       const base = palmAt("center", 1300);
       const moved = palmAt(locus, 1300);
-      const off = LOCUS_OFFSET[locus];
-      expect(vLength(vSub(vSub(moved.palm, base.palm), off)), locus).toBeLessThan(0.02);
+      // Far loci are drawn in softly, so wide signs stay inside the overlay.
+      const target = constrainPalm(vAdd(base.palm, LOCUS_OFFSET[locus]));
+      expect(vLength(vSub(moved.palm, target)), locus).toBeLessThan(0.02);
       expect(angleBetween(base.hand, moved.hand), locus).toBeLessThan(0.02);
     }
   });
