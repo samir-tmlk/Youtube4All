@@ -33,6 +33,11 @@ jobs:
           else
             echo "services/translator-api not initialized yet; skipping."
           fi
+      - name: Run motion-pipeline tests
+        run: |
+          cd tools/motion-pipeline
+          uv sync --dev --extra popsign
+          uv run pytest
 
   extension:
     name: Chrome Extension & 3D Engine (TypeScript)
