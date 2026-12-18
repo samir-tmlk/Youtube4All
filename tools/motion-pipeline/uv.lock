@@ -1662,6 +1662,18 @@ wheels = [
 ]
 
 [[package]]
+name = "remotezip"
+version = "0.12.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2d/59/fce81d37a393329b4604a3095fe8aa2df216f2de8d70fafced6c57ee7b24/remotezip-0.12.6.tar.gz", hash = "sha256:54a9d93bfe015ec79aa3a3869f0666360aa8d02626c16956e65ca7f33274b4fa", size = 8298, upload-time = "2026-08-29T10:10:13.068Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cd/75/da5d9332dd0e2d1aff6ee1e5eb84527f0bda6054bd16fe7789f0f51e953a/remotezip-0.12.6-py3-none-any.whl", hash = "sha256:ffbfe0d8658fd56b8de540686ae647e50150f6ee7ec25a2cd96fa6fbadb84418", size = 8573, upload-time = "2026-08-29T10:10:12.086Z" },
+]
+
+[[package]]
 name = "requests"
 version = "2.34.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1957,11 +1969,19 @@ dev = [
 mediapipe = [
     { name = "mediapipe" },
     { name = "opencv-python-headless" },
+    { name = "remotezip" },
 ]
 popsign = [
     { name = "kaggle" },
     { name = "pyarrow" },
     { name = "six" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "jsonschema" },
+    { name = "pytest" },
+    { name = "ruff" },
 ]
 
 [package.metadata]
@@ -1973,11 +1993,19 @@ requires-dist = [
     { name = "pyarrow", marker = "extra == 'popsign'", specifier = ">=17.0" },
     { name = "pydantic", specifier = ">=2.7,<3.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3,<9.0" },
+    { name = "remotezip", marker = "extra == 'mediapipe'", specifier = ">=0.12" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9,<1.0" },
     { name = "six", marker = "extra == 'popsign'", specifier = ">=1.16" },
     { name = "youtube4all-sign-dsl", editable = "../../packages/sign-dsl/python" },
 ]
 provides-extras = ["dev", "mediapipe", "popsign"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "jsonschema", specifier = ">=4.23,<5.0" },
+    { name = "pytest", specifier = ">=8.3,<9.0" },
+    { name = "ruff", specifier = ">=0.9,<1.0" },
+]
 
 [[package]]
 name = "youtube4all-sign-dsl"

@@ -156,6 +156,41 @@ def _mat3_to_quat(
     return normalize_quat((x, y, z, w))
 
 
+def _quat_rotate_vec(q: Quat, v: Vec3) -> Vec3:
+    qx, qy, qz, qw = q
+    vx, vy, vz = v
+    tx = 2.0 * (qy * vz - qz * vy)
+    ty = 2.0 * (qz * vx - qx * vz)
+    tz = 2.0 * (qx * vy - qy * vx)
+    return (
+        vx + qw * tx + (qy * tz - qz * ty),
+        vy + qw * ty + (qz * tx - qx * tz),
+        vz + qw * tz + (qx * ty - qy * tx),
+    )
+
+
+def _remove_head_neutral_pitch(entries: list[tuple[int, Quat]]) -> list[tuple[int, Quat]]:
+    """Remove static downward head pitch bias caused by MediaPipe nose-below-ears geometry (X-12).
+
+    Computes the median pitch angle of the head's +Z forward axis across the recording and
+    applies the inverse X-axis pitch offset so the neutral head faces straight ahead while
+    preserving all dynamic nods, shakes, and tilts around neutral.
+    """
+    if not entries:
+        return entries
+    pitches: list[float] = []
+    for _, q in entries:
+        fwd = _quat_rotate_vec(q, (0.0, 0.0, 1.0))
+        # In VRM 1.0 (+X left, +Y up, +Z forward), +X rotation pitches +Z downward (-Y)
+        pitch = math.atan2(-fwd[1], math.hypot(fwd[0], fwd[2]))
+        pitches.append(pitch)
+    pitches.sort()
+    median_pitch = pitches[len(pitches) // 2]
+    half = -median_pitch * 0.5
+    q_corr: Quat = (math.sin(half), 0.0, 0.0, math.cos(half))
+    return [(t_ms, quat_mul(q_corr, q)) for t_ms, q in entries]
+
+
 def quat_from_two_vectors(v_from: Vec3, v_to: Vec3) -> Quat:
     """Compute shortest-arc unit quaternion rotating v_from onto v_to."""
     u = _unit(v_from)
@@ -457,6 +492,10 @@ def retarget_pose_sequence_to_vrm(
     if not raw_tracks:
         raise ValueError("No valid upper-body or hand landmarks found to retarget")
 
+    # Remove static camera/nose-ear pitch bias on head track so neutral gaze faces forward (X-12)
+    if "head" in raw_tracks:
+        raw_tracks["head"] = _remove_head_neutral_pitch(raw_tracks["head"])
+
     # Apply quaternion hemisphere continuity + smoothing + geodesic angular-velocity clamping.
     # Wrist tracks (rightHand/leftHand) receive stronger low-pass damping because MediaPipe's
     # narrow palm-normal baseline is prone to single-frame roll jitter (R-10b).
@@ -495,7 +534,12 @@ def retarget_pose_sequence_to_vrm(
             ScalarKeyframe(t_ms=t, v=expr_dedup[t]) for t in sorted(expr_dedup.keys())
         ]
 
-    stroke = _estimate_mocap_stroke(smoothed_joints, rel_times, duration_ms)
+    stroke = _estimate_mocap_stroke(
+        smoothed_joints,
+        rel_times,
+        duration_ms,
+        anchor_hand=sequence.anchor_hand,
+    )
 
     return SignClip(
         version="1.0",
@@ -516,33 +560,83 @@ def _estimate_mocap_stroke(
     smoothed_joints: dict[str, list[Vec3 | None]],
     rel_times: list[int],
     duration_ms: int,
+    *,
+    anchor_hand: DominantHand = "right",
 ) -> SignStroke | None:
-    """Estimate core lexical stroke [start_ms, end_ms] via active wrist speed thresholding."""
+    """Estimate core lexical stroke [start_ms, end_ms] via active-hand wrist speed thresholding."""
     if len(rel_times) < 4:
         return None
     r_wr = smoothed_joints.get("rightWrist", [])
     l_wr = smoothed_joints.get("leftWrist", [])
-    speeds: list[tuple[int, float]] = []
+    if anchor_hand == "right" and any(p is not None for p in r_wr):
+        active_series = (r_wr,)
+    elif anchor_hand == "left" and any(p is not None for p in l_wr):
+        active_series = (l_wr,)
+    else:
+        active_series = (r_wr, l_wr)
 
+    raw_speeds: list[tuple[int, float]] = []
     for i in range(1, len(rel_times)):
         dt_s = max((rel_times[i] - rel_times[i - 1]) / 1000.0, 1e-3)
         v_max = 0.0
-        for series in (r_wr, l_wr):
+        for series in active_series:
             if i < len(series) and series[i] is not None and series[i - 1] is not None:
                 v_max = max(v_max, _norm(_sub(series[i], series[i - 1])) / dt_s)  # type: ignore[arg-type]
-        speeds.append((min(duration_ms, rel_times[i]), v_max))
+        raw_speeds.append((min(duration_ms, rel_times[i]), v_max))
 
-    peak_speed = max((v for _, v in speeds), default=0.0)
-    if peak_speed < 0.08:
+    # 3-frame moving average suppresses single-frame jitter spikes before thresholding
+    speeds: list[tuple[int, float]] = []
+    for idx, (t_ms, _) in enumerate(raw_speeds):
+        lo = max(0, idx - 1)
+        hi = min(len(raw_speeds), idx + 2)
+        avg_v = sum(v for _, v in raw_speeds[lo:hi]) / (hi - lo)
+        speeds.append((t_ms, avg_v))
+
+    peak_idx, (peak_t, peak_speed) = max(enumerate(speeds), key=lambda item: item[1][1])
+    if peak_speed < 0.05:
         return None
 
-    threshold = peak_speed * 0.22
-    active_times = [t for t, v in speeds if v >= threshold]
-    if len(active_times) < 2:
+    # Progressively tighten threshold if untrimmed quiet fidgeting stretches stroke > 2600 ms (X-15)
+    start_ms = 0
+    end_ms = duration_ms
+    found = False
+    for ratio in (0.22, 0.30, 0.38, 0.48):
+        threshold = peak_speed * ratio
+        active_indices = [i for i, (_, v) in enumerate(speeds) if v >= threshold]
+        if len(active_indices) < 2:
+            continue
+        cand_start = max(0, speeds[active_indices[0]][0])
+        cand_end = min(duration_ms, speeds[active_indices[-1]][0])
+        start_ms, end_ms = cand_start, cand_end
+        found = True
+        if end_ms - start_ms <= 2600:
+            break
+
+    if not found:
         return None
 
-    start_ms = max(0, active_times[0])
-    end_ms = min(duration_ms, active_times[-1])
+    # If the clip is long enough (>= 300ms) but peak burst was brief, pad symmetrically around the
+    # peak so valid signs (e.g. WILL) cover at least max(260ms, 35% of duration) (X-15).
+    min_stroke_ms = min(2800, max(260, round(0.35 * duration_ms)))
+    if duration_ms >= 300 and (end_ms - start_ms) < min_stroke_ms:
+        needed = min_stroke_ms - (end_ms - start_ms)
+        pad_left = needed // 2
+        pad_right = needed - pad_left
+        start_ms = max(0, start_ms - pad_left)
+        end_ms = min(duration_ms, end_ms + pad_right)
+        if end_ms - start_ms < min_stroke_ms:
+            if start_ms == 0:
+                end_ms = min(duration_ms, min_stroke_ms)
+            elif end_ms == duration_ms:
+                start_ms = max(0, duration_ms - min_stroke_ms)
+
+    # Cap pathological untrimmed strokes at 2800ms centered on peak_t
+    if end_ms - start_ms > 2800:
+        half = 1400
+        start_ms = max(0, min(peak_t - half, duration_ms - 2800))
+        end_ms = min(duration_ms, start_ms + 2800)
+
     if end_ms - start_ms < 80:
         return None
+    _ = peak_idx
     return SignStroke(start_ms=start_ms, end_ms=end_ms)
