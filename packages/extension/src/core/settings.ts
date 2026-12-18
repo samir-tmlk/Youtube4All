@@ -23,6 +23,8 @@ export interface ExtensionSettings {
   overlayRect: RelRect | null;
   /** Preferred caption language for proactive track capture (ISO 639-1). */
   captionLang: string;
+  /** Picture-in-picture face close-up so non-manual markers stay legible. */
+  faceCloseUp: boolean;
 }
 
 export const SETTINGS_KEY = "youtube4all.settings";
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: Readonly<ExtensionSettings> = Object.freeze<Exten
   interpolation: "hermite",
   overlayRect: null,
   captionLang: "en",
+  faceCloseUp: true,
 });
 
 function str(v: unknown, fallback: string, max = 2048): string {
@@ -75,6 +78,7 @@ export function sanitizeSettings(raw: unknown): ExtensionSettings {
     interpolation: r.interpolation === "slerp" ? "slerp" : "hermite",
     overlayRect: isValidRelRect(r.overlayRect) ? r.overlayRect : null,
     captionLang: typeof r.captionLang === "string" && /^[a-z]{2,3}$/.test(r.captionLang) ? r.captionLang : "en",
+    faceCloseUp: typeof r.faceCloseUp === "boolean" ? r.faceCloseUp : DEFAULT_SETTINGS.faceCloseUp,
   };
 }
 

@@ -221,3 +221,25 @@ export function vNormalize(a: Readonly<Vec3>): Vec3 {
   const len = vLength(a);
   return len < 1e-12 ? [0, 0, 0] : [a[0] / len, a[1] / len, a[2] / len];
 }
+
+export function vDot(a: Readonly<Vec3>, b: Readonly<Vec3>): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/**
+ * Shortest-arc rotation taking direction `from` onto direction `to` (both
+ * need not be unit length). Antiparallel inputs rotate by pi about any
+ * axis orthogonal to `from`.
+ */
+export function fromUnitVectors(from: Readonly<Vec3>, to: Readonly<Vec3>): Quat {
+  const a = vNormalize(from);
+  const b = vNormalize(to);
+  const d = vDot(a, b);
+  if (d < -0.999999) {
+    let axis = vCross([1, 0, 0], a);
+    if (vLength(axis) < 1e-6) axis = vCross([0, 1, 0], a);
+    return fromAxisAngle(vNormalize(axis), Math.PI);
+  }
+  const c = vCross(a, b);
+  return normalize([c[0], c[1], c[2], 1 + d]);
+}

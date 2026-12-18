@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { FINGERSPELL_ARM_RIGHT } from "@/core/engine/fingerspeller";
-import { CANONICAL_TORSO, palmPosition, resolveTorsoCollision, torsoPenetration, worldTransform } from "@/core/engine/kinematics";
+import { CANONICAL_TORSO, palmPosition, torsoPenetration, worldTransform } from "@/core/engine/kinematics";
+import { resolveTorsoContact, torsoPush } from "@/core/engine/signingSpace";
 import { REST_POSE } from "@/core/engine/pose";
-import { type Quat, fromEuler, rotateVec } from "@/core/math/quat";
+import { type Quat, fromAxisAngle, fromEuler, rotateVec } from "@/core/math/quat";
 import { FIXTURE_HELLO_CLIP } from "@/core/mock/fixtures";
-import { vrm0ToVrm1 } from "@/core/mock/mockClips";
+import { CONVENTIONS } from "@/core/engine/conventions";
 
 describe("canonical kinematics (VRM 1.0 normalized space, facing +Z)", () => {
   it("T-pose puts the right hand on -X and the left hand on +X", () => {
@@ -33,7 +34,7 @@ describe("canonical kinematics (VRM 1.0 normalized space, facing +Z)", () => {
     expect(rotateVec(hand, [-1, 0, 0])[1]).toBeGreaterThan(0.9);
   });
 
-  it("resolveTorsoCollision pushes a hand that is inside the chest back out", () => {
+  it("resolveTorsoContact pushes a hand that is inside the chest back out", () => {
     // Fold the right arm across the chest so the palm lands inside the torso.
     const bones: Record<string, Quat> = {
       rightUpperArm: fromEuler(0, 0, 1.3),
@@ -41,27 +42,68 @@ describe("canonical kinematics (VRM 1.0 normalized space, facing +Z)", () => {
     };
     const before = torsoPenetration(palmPosition("right", bones));
     expect(before).toBeGreaterThan(0);
-    expect(resolveTorsoCollision("right", bones)).toBe(true);
+    expect(resolveTorsoContact(bones)).toBe(true);
     expect(torsoPenetration(palmPosition("right", bones))).toBeLessThan(before * 0.2);
   });
 
-  // Tripwire for a known contract issue: the frozen HELLO fixture is authored
-  // in VRM 0.x axes. When Track B fixes it, this test fails on purpose so that
-  // HELLO_FIXTURE_NEEDS_VRM0_SHIM in src/core/mock/mockClips.ts gets removed.
-  it("documents that the HELLO fixture uses legacy VRM 0.x axes (shim required)", () => {
+  it("torso push is continuous across the box edges (no pop when a hand slides off the chest)", () => {
+    const T = CANONICAL_TORSO;
+    let prev = torsoPush([0, 1.2, 0]);
+    expect(prev).toBeCloseTo(T.frontZ + 0.04 - 0, 6);
+    for (let x = 0.001; x < T.halfWidth + 0.2; x += 0.001) {
+      const cur = torsoPush([x, 1.2, 0]);
+      expect(Math.abs(cur - prev), `x=${x}`).toBeLessThan(0.006);
+      prev = cur;
+    }
+    expect(prev).toBe(0);
+    prev = torsoPush([0, T.maxY - 0.05, 0]);
+    for (let y = T.maxY - 0.05; y < T.maxY + 0.2; y += 0.001) {
+      const cur = torsoPush([0, y, 0]);
+      expect(Math.abs(cur - prev), `y=${y}`).toBeLessThan(0.006);
+      prev = cur;
+    }
+  });
+
+  it("frozen HELLO fixture (Sign DSL v1.1) is native VRM 1.0: rest at the side, salute at the forehead", () => {
     const track = FIXTURE_HELLO_CLIP.bone_tracks;
-    const at = (i: number, conv: (q: readonly number[]) => Quat) => ({
-      rightUpperArm: conv(track.rightUpperArm![i]!.q),
-      rightLowerArm: conv(track.rightLowerArm![i]!.q),
-      rightHand: conv(track.rightHand![i]!.q),
+    const at = (i: number) => ({
+      rightUpperArm: [...track.rightUpperArm![i]!.q] as Quat,
+      rightLowerArm: [...track.rightLowerArm![i]!.q] as Quat,
+      rightHand: [...track.rightHand![i]!.q] as Quat,
     });
-    const literal = (q: readonly number[]) => [...q] as Quat;
-    // Literal VRM 1.0 reading: the "rest" keyframe raises the hand above the head (~1.95 m).
-    expect(palmPosition("right", at(0, literal))[1]).toBeGreaterThan(1.8);
-    // Converted: rest keyframe hangs at the side, salute keyframe reaches the forehead in front.
-    expect(palmPosition("right", at(0, vrm0ToVrm1))[1]).toBeLessThan(1.0);
-    const salute = palmPosition("right", at(1, vrm0ToVrm1));
-    expect(salute[1]).toBeGreaterThan(1.6);
-    expect(salute[2]).toBeGreaterThan(0.2);
+    const qc = CONVENTIONS.qc_bounds;
+    const rest = palmPosition("right", at(0));
+    expect(rest[1]).toBeGreaterThan(qc.rest_palm_y_min);
+    expect(rest[1]).toBeLessThan(qc.rest_palm_y_max);
+    const salute = palmPosition("right", at(1));
+    expect(salute[1]).toBeGreaterThan(1.5);
+    expect(salute[2]).toBeGreaterThan(0.1);
+  });
+});
+
+describe("shared conventions parity (vrm1_canonical.json, also used by Track B QC)", () => {
+  it("golden rest_right pose lands on the expected palm position", () => {
+    const g = CONVENTIONS.golden_poses.rest_right;
+    const p = palmPosition("right", g.rotations);
+    for (let i = 0; i < 3; i++) expect(Math.abs(p[i]! - g.expected_right_palm[i]!)).toBeLessThan(g.tolerance_m);
+  });
+
+  it("golden hello_salute_right pose is high and in front of the body", () => {
+    const g = CONVENTIONS.golden_poses.hello_salute_right;
+    const p = palmPosition("right", g.rotations);
+    expect(p[1]).toBeGreaterThanOrEqual(g.expected_right_palm_y_range[0]);
+    expect(p[1]).toBeLessThanOrEqual(g.expected_right_palm_y_range[1]);
+    expect(p[2]).toBeGreaterThanOrEqual(g.expected_right_palm_min_z);
+  });
+
+  it("declared per-side axes agree with the engine's FK", () => {
+    for (const side of ["left", "right"] as const) {
+      const ax = CONVENTIONS.axes[side];
+      const upper = side === "right" ? "rightUpperArm" : "leftUpperArm";
+      // Lowering the arm by +angle about arm_lower_axis moves the palm down.
+      const lowered = palmPosition(side, { [upper]: fromAxisAngle(ax.arm_lower_axis, 0.8) });
+      expect(lowered[1]).toBeLessThan(palmPosition(side, {})[1] - 0.3);
+      expect(Math.sign(palmPosition(side, {})[0])).toBe(Math.sign(ax.arm_tpose_dir[0]));
+    }
   });
 });

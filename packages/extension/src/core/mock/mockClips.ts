@@ -4,14 +4,6 @@
  * - HELLO comes from the frozen golden fixture.
  * - YOU and WANT (listed in the fixture manifest without clips) are generated
  *   procedurally here as CC0 placeholders so the golden score plays fully.
- *
- * KNOWN CONTRACT ISSUE (reported to the user, see packages/extension/README.md):
- * `sample_sign_clip_hello.json` is authored in the legacy VRM 0.x axis
- * convention (avatar facing -Z). Played literally in VRM 1.0 normalized space,
- * as the contract specifies, its rest keyframe lifts the right hand above the
- * head. Until the fixture is corrected at a sync checkpoint, Mock Mode converts
- * it with `(x, y, z, w) -> (-x, y, -z, w)`. Live clips from the backend are
- * always used as-is.
  */
 
 import type { QuaternionKeyframe, SignClip } from "@youtube4all/sign-dsl";
@@ -19,22 +11,6 @@ import { type Quat, fromEuler, normalize } from "../math/quat";
 import { handshapeToBones, type Handshape } from "../engine/handshapes";
 import { mirrorPose } from "../engine/pose";
 import { FIXTURE_HELLO_CLIP } from "./fixtures";
-
-/** Toggle for the VRM 0.x -> 1.0 compatibility shim on the HELLO fixture. */
-export const HELLO_FIXTURE_NEEDS_VRM0_SHIM = true;
-
-/** Converts a quaternion from the VRM 0.x (facing -Z) frame to VRM 1.0 (facing +Z). */
-export function vrm0ToVrm1(q: readonly number[]): Quat {
-  return [-q[0]!, q[1]!, -q[2]!, q[3]!];
-}
-
-function convertClipAxes(clip: SignClip): SignClip {
-  const bone_tracks: SignClip["bone_tracks"] = {};
-  for (const [bone, track] of Object.entries(clip.bone_tracks)) {
-    bone_tracks[bone] = track.map((k) => ({ t_ms: k.t_ms, q: vrm0ToVrm1(k.q) }));
-  }
-  return { ...clip, bone_tracks };
-}
 
 const round5 = (v: number) => Math.round(v * 1e5) / 1e5;
 
@@ -134,9 +110,8 @@ let library: Map<string, SignClip> | null = null;
 /** All clips available in Mock Mode, keyed by sign_id. */
 export function mockClipLibrary(): Map<string, SignClip> {
   if (!library) {
-    const hello = HELLO_FIXTURE_NEEDS_VRM0_SHIM ? convertClipAxes(FIXTURE_HELLO_CLIP) : FIXTURE_HELLO_CLIP;
     library = new Map([
-      ["HELLO", hello],
+      ["HELLO", FIXTURE_HELLO_CLIP],
       ["YOU", buildYou()],
       ["WANT", buildWant()],
     ]);

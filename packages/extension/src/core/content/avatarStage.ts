@@ -84,6 +84,13 @@ export class AvatarStage {
     this.dirty = true;
   }
 
+  /** Toggles the face close-up inset. */
+  setFaceCloseUp(on: boolean): void {
+    if (this.renderer.faceInset === on) return;
+    this.renderer.faceInset = on;
+    this.dirty = true;
+  }
+
   /** Loads a skin (falling back to the default) and swaps it in. */
   async setSkin(skinId: string | null): Promise<{ skinId: string; fallbackReason?: string }> {
     const token = ++this.loadToken;

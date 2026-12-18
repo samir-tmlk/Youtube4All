@@ -19,8 +19,23 @@ Open any YouTube video with captions: the avatar appears in the top-right corner
 player. **Mock Mode is the default**, so no backend is needed.
 
 - **Popup** — avatar on/off, Mock vs Live, backend URL, LLM mode (`X-LLM-Mode`), optional
-  BYOK (`X-LLM-Base-Url`, `X-LLM-Model`, `X-LLM-Api-Key`), skin picker, custom VRM URL,
-  interpolation, caption language.
+  BYOK (`X-LLM-Base-Url`, `X-LLM-Model`, `X-LLM-Api-Key`) with provider presets (Gemini
+  OpenAI-compatible, OpenAI, Groq, local Ollama) and warnings for retired model ids or missing
+  keys, skin picker, custom VRM URL, interpolation, face close-up, caption language, and a
+  button that opens the side panel.
+- **Side Panel** — the same settings plus:
+  - a live **gloss debugger** for the active tab: current gloss/letter, the source caption,
+    non-manual markers, a timeline around the playhead, and per-sign locus, hand and played
+    clip window (`contract` stroke, `detected` bookends or `full` clip);
+  - backend health, including `llm_reachable` for *your* LLM overrides (mode, base URL and
+    model are sent to `/health`; the key never is);
+  - **Test LLM**: translates a two-cue probe with your overrides, then reports whether the
+    LLM translated it, an explicit error (e.g. `MISSING_API_KEY`), or a silent fallback to
+    the lexicon translator (bad key, retired model id). In live mode the overlay badge also
+    shows "· lexicon only" while your model is unreachable;
+  - clip-cache statistics with a "Clear cache" action.
+
+  It polls the content script only while it is visible.
 - **Playground** (`/playground.html`, linked from the popup) — the complete pipeline on a
   simulated video clock with editable captions, a gloss timeline, play/pause/seek/rate.
 
@@ -37,21 +52,36 @@ player. **Mock Mode is the default**, so no backend is needed.
 ```
 YouTube page
  ├─ youtube-main.content.ts (MAIN world, document_start)
- │    hooks fetch/XHR /api/timedtext ──postMessage──┐
- └─ youtube.content.ts (isolated world)             ▼
+ │    caption bridge: hooks fetch/XHR /api/timedtext, buffers tracks,
+ │    replays them / activates a track via the player ◀─request─┐
+ │                                     ──postMessage (track)──┐ │
+ └─ youtube.content.ts (isolated world)                       ▼ │
       YoutubeSignController ── timedtext.ts parsers (json3 / srv3 / srv1 / VTT)
         │                   └─ DomCaptionObserver (fallback: .ytp-caption-segment)
         ├─ TranslationQueue ──Port──▶ background.ts ─▶ TranslationService
         │    (lookahead batches,                       ├─ Mock: fixtures + glossifier
         │     seek-aware, retries)                     └─ Live: SSE client + BYOK headers
-        ├─ ClipStore ──sendMessage──▶ background (clip cache / mock clips)
+        ├─ ClipStore ──sendMessage──▶ background: memory LRU → IndexedDB → GET clip?v=<version+revision>
         ├─ MotionScheduler (pure: sample(t) -> Pose)
         │    clip sampler (SLERP / Hermite) · fingerspeller · non-manuals · loci
         │    coarticulation · torso-avoidance arcs · handedness mirroring
         └─ AvatarStage ─ AvatarRenderer (three.js) ─ ExpressionMapper (ARKit 52 -> VRM 1.0)
+             ├─ face close-up inset (second camera, top-right corner)
              └─ SkinRegistry: procedural mannequin | VRM 1.0 (bundled or by URL)
            inside SignOverlay (Shadow DOM in #movie_player) synced by VideoClock
 ```
+
+### Captions on live YouTube
+- YouTube gates timedtext behind a proof-of-origin token: a direct `baseUrl` fetch returns
+  `200` with an empty body. Only the player's own requests (which carry `pot`) deliver cues,
+  so the extension never fetches captions itself.
+- The MAIN-world bridge captures every timedtext response and buffers it per video. When
+  the isolated controller asks for the current video, the bridge replays a buffered track.
+  Otherwise (CC off) it selects the preferred track through the player API (manual over
+  ASR, then auto-translation), lets the player fetch it, then restores the user's CC state.
+- The controller retries the request while no track is installed and shows explicit
+  statuses ("no captions on this video", "captions unavailable · turn on CC").
+- Shorts (`/shorts/`) are out of scope.
 
 Translation runs in the service worker (extension origin + host permissions), which avoids
 page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0.1`.
@@ -66,6 +96,53 @@ page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0
 - Expressions are emitted with ARKit names; avatars with all 52 ("perfect sync") get them
   directly, others fall back to VRM 1.0 presets (`surprised`, `aa`, `happy`, ...).
 - Signs whose clip is missing are fingerspelled from their gloss (graceful fallback).
+- Skeleton proportions, the torso box and per-side axes are **loaded from the shared
+  `packages/sign-dsl/conventions/vrm1_canonical.json`**, the same file Track B's QC uses.
+  Golden-pose parity tests keep both tracks honest.
+- **Stroke windows:** the engine plays only each clip's lexical stroke.
+  - It uses `SignClip.stroke` when present. Otherwise it detects rest-pose bookends with
+    forward kinematics, falling back to the whole clip.
+  - Preparation is synthesized in the gap *before* the token, so the stroke onset lands on
+    `start_ms`.
+  - Gaps up to 400 ms become one coarticulated movement.
+  - Preparation and rest return are scaled by palm travel (1.5 m/s average, 300–650 ms,
+    within the gap), so long trips such as rest to forehead never whip.
+- **Spatial loci** use closed-form two-bone IK:
+  - the elbow angle comes from the law of cosines, about the arm-plane hinge;
+  - a shortest-arc shoulder aim follows;
+  - the hand's world orientation is preserved;
+  - elbow flexion is limited to 150° and reach saturates smoothly in the last 6 cm;
+  - limits only bound *changes*: a zero offset returns the pose unchanged, so mocap arms that
+    are already straighter or more bent than the limits never snap when the solver engages.
+- **Torso contact:** a smooth push field (full inside the torso box, feathered over 10 cm
+  outside it) moves palms forward through the IK. It is continuous, so hands sliding across
+  the chest edge never pop.
+- **Signing space:** after loci, palms are softly limited (a C1-continuous knee) to the ASL
+  signing space. Lateral excess becomes forward reach, through the IK.
+- **Framing:** the camera distance is solved in closed form from the FOV and aspect ratio so
+  the signing-space box always fits, at any overlay size. It is fitted at the nearest depth
+  hands reach (perspective enlarges forward hands), scaled to the avatar and recomputed on
+  resize.
+- **Face:** a picture-in-picture close-up of the face in the top-right corner (the signer's
+  non-dominant side above the shoulder; palms enter it in < 0.05% of stroke frames) keeps
+  eyebrows and mouth morphemes legible. The mannequin has bold brows with ~2 cm of travel, an
+  open-mouth cavity ("cha"), pressed lips ("mm") and a round pucker ("oo").
+- **Fingerspelling:** with the token duration known, each letter morphs in over 120 ms and
+  then holds still. Wrist re-orientations take at least 200 ms, and traced motions (J, Z) are
+  damped when letters get shorter than ~220 ms, so tight cues do not jitter.
+
+### Clip delivery (live mode)
+- The service worker fetches the pack manifest (for the version and sign list, with a 10 min
+  TTL), then serves clips from a memory LRU, then from IndexedDB, then from the network.
+- The cache version is `<manifest.version>+<X-Pack-Revision>`: the API's content hash over the
+  manifest and every clip. `manifest.version` is the frozen schema version and cannot signal
+  clip changes on its own.
+- Clips are fetched from the immutable URL `/v1/packs/{pack}/clips/{sign}?v=<that version>`.
+- Concurrent requests are deduplicated.
+- Signs missing from the manifest are rejected without a network round-trip, and are
+  fingerspelled instead.
+- A new pack version or revision evicts older persisted clips. The store is bounded at 4000
+  clips (LRU).
 
 ### Skins
 `packs/asl-starter/avatars/skins.json` declares skins; every file in that directory is
@@ -73,31 +150,34 @@ copied to `avatars/` in the bundle. The default procedural mannequin (CC0) needs
 See `packs/asl-starter/avatars/README.md` to add open-licensed VRM files.
 
 ## Testing
-108 unit tests cover quaternion math, clip sampling, kinematics, all 36 handshapes,
-scheduler continuity (1 ms sampling), torso avoidance, non-manuals, loci, handedness, the
-expression mapper, the skin registry, SSE framing (arbitrary chunk splits, CRLF), the
-translator client (headers, errors), the mock translator (validated with Ajv against the
-**frozen** JSON Schemas plus the contract's timing invariants), timedtext parsing, the MAIN
-world hook, the Shadow DOM overlay (drag/resize/event isolation), the video clock, the
-translation queue (end-to-end in mock mode, seeks, live-cue retiming, back-off) and settings
-sanitization.
+184 unit tests cover:
+- **Math & motion:** quaternion math, clip sampling, kinematics plus golden-pose parity with
+  the shared conventions, all 36 handshapes, scheduler continuity (1 ms sampling), torso
+  avoidance, non-manuals, handedness.
+- **Strokes & IK:** stroke windows (FK bookend cross-check on every procedural clip; mocap
+  clips play their authored stroke, or the full clip when it is missing) and two-bone IK
+  (reach, joint limits, the straight-arm singularity, orientation preservation, loci).
+- **Whole pack (224 clips, incl. 171 PopSign mocap) × 5 loci:** palms stay in the signing
+  space and under 5 m/s, joints stay under the 18 rad/s QC limit at `center`, and the
+  rendered mannequin, fingertips included, stays in frame at aspect ratios 0.6–1.78, even for
+  a stiff T-pose clip. The torso push is continuous across the box edges.
+- **Fingerspelling:** letter dwell, damping at tight tempo, and wrist/arm speed under
+  18 rad/s at 80 ms per letter.
+- **Avatar:** the expression mapper, the skin registry, the expressive face rig and the face
+  close-up inset (placement, aim, hands rarely behind it).
+- **Network & cache:** SSE framing (arbitrary chunk splits, CRLF), the translator client, and
+  the IndexedDB clip cache with versioning, `X-Pack-Revision` cache busting, LRU,
+  deduplication and manifest TTL.
+- **Mock mode:** the mock translator, validated with Ajv against the frozen JSON Schemas and
+  the contract's timing invariants.
+- **Captions:** timedtext parsing, the MAIN-world hook, and the caption bridge (replay,
+  activation and restore, track choice, error statuses).
+- **UI:** the Shadow DOM overlay, the video clock, the translation queue, settings
+  sanitization, the side-panel debugger and health views (rendering is XSS-safe), BYOK
+  presets, override-aware `/health`, and the Test LLM verdicts.
 
-## Known contract issue (needs a sync-checkpoint fix)
-`packages/sign-dsl/fixtures/sample_sign_clip_hello.json` is authored in the legacy
-**VRM 0.x axis convention** (avatar facing -Z). Read literally in VRM 1.0 normalized space
-(as `sign_clip.schema.json` and `ts/index.ts` specify), its rest keyframe lifts the right
-hand ~1.95 m high, above the head. Converting every quaternion with
-`(x, y, z, w) -> (-x, y, -z, w)` yields a correct HELLO (hand at the side, then a salute from
-the forehead outward).
-
-- Mock Mode applies that conversion to this one fixture only
-  (`HELLO_FIXTURE_NEEDS_VRM0_SHIM` in `src/core/mock/mockClips.ts`); live clips are used as-is.
-- `tests/kinematics.test.ts` contains a tripwire that fails once the fixture is corrected,
-  as a reminder to remove the shim.
-- Proposed fix (Track B / frozen zone): negate the x and z components of every `q` in
-  `sample_sign_clip_hello.json`, and have `tools/motion-pipeline` export VRM 1.0 (+Z facing)
-  quaternions.
-
-## CP2 backlog (Track A)
-Analytical two-bone IK for loci, IndexedDB clip cache, Side Panel UI with a gloss debugger,
-VRM meta license display, optional host permissions for remote backends.
+## Backlog (Track A)
+- VRM meta license display; a bundled permissively licensed VRM 1.0 skin (needs a vetted
+  CC0/MIT model, then `skins.json`).
+- Optional host permissions for remote backends.
+- "Sign Studio" clip/skin previewer and Chrome Web Store packaging (CP3).

@@ -143,18 +143,29 @@ export async function streamTranslate(
   return done;
 }
 
-async function getJson<T>(config: ClientConfig, path: string, signal?: AbortSignal): Promise<T> {
+async function getJson<T>(
+  config: ClientConfig,
+  path: string,
+  signal?: AbortSignal,
+  extraHeaders: Record<string, string> = {},
+): Promise<T> {
   const doFetch = config.fetch ?? fetch;
   const res = await doFetch(joinUrl(config.baseUrl, path), {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...extraHeaders },
     signal,
   });
   if (!res.ok) throw new TranslatorHttpError(`GET ${path} failed with HTTP ${res.status}`, res.status);
   return (await res.json()) as T;
 }
 
+/**
+ * GET /health. The LLM override headers (mode, base URL, model — never the
+ * API key) are sent so `llm_reachable` / `active_model` describe the user's
+ * own BYOK model, not the server default.
+ */
 export function getHealth(config: ClientConfig, signal?: AbortSignal): Promise<HealthResponse> {
-  return getJson(config, "/health", signal);
+  const { "X-LLM-Api-Key": _key, ...headers } = buildLlmHeaders(config.llm);
+  return getJson(config, "/health", signal, headers);
 }
 
 export function listPacks(config: ClientConfig, signal?: AbortSignal): Promise<PacksListResponse> {
@@ -165,15 +176,42 @@ export function getPackManifest(config: ClientConfig, packId: string, signal?: A
   return getJson(config, `/v1/packs/${encodeURIComponent(packId)}/manifest`, signal);
 }
 
+const REVISION_RE = /^[A-Za-z0-9._-]{1,64}$/;
+
+/**
+ * Pack manifest plus its content revision: the API's `X-Pack-Revision` header
+ * (a hash over the manifest and every clip), or null when absent/invalid.
+ * `manifest.version` is the frozen DSL schema version ("1.0"), so it cannot
+ * signal clip content changes on its own.
+ */
+export async function getPackManifestWithRevision(
+  config: ClientConfig,
+  packId: string,
+  signal?: AbortSignal,
+): Promise<{ manifest: PackManifest; revision: string | null }> {
+  const path = `/v1/packs/${encodeURIComponent(packId)}/manifest`;
+  const doFetch = config.fetch ?? fetch;
+  const res = await doFetch(joinUrl(config.baseUrl, path), { headers: { Accept: "application/json" }, signal });
+  if (!res.ok) throw new TranslatorHttpError(`GET ${path} failed with HTTP ${res.status}`, res.status);
+  const header = res.headers.get("X-Pack-Revision")?.trim() ?? "";
+  return { manifest: (await res.json()) as PackManifest, revision: REVISION_RE.test(header) ? header : null };
+}
+
+/**
+ * GET a sign clip. Passing the pack `version` requests the immutable,
+ * version-pinned URL (`?v=`), which the API serves with long-lived caching.
+ */
 export function getSignClip(
   config: ClientConfig,
   packId: string,
   signId: string,
   signal?: AbortSignal,
+  version?: string,
 ): Promise<SignClip> {
+  const query = version ? `?v=${encodeURIComponent(version)}` : "";
   return getJson(
     config,
-    `/v1/packs/${encodeURIComponent(packId)}/clips/${encodeURIComponent(signId)}`,
+    `/v1/packs/${encodeURIComponent(packId)}/clips/${encodeURIComponent(signId)}${query}`,
     signal,
   );
 }

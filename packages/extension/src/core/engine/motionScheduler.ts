@@ -28,20 +28,24 @@ import type {
 } from "@youtube4all/sign-dsl";
 import {
   type Quat,
+  type Vec3,
   IDENTITY,
   angleBetween,
   clamp01,
-  conjugate,
   fromEuler,
   multiply,
-  normalize,
   smoothstep,
+  vLength,
+  vSub,
 } from "../math/quat";
 import { type Side, armBones } from "./bones";
 import { type InterpolationMode, sampleClip } from "./clipSampler";
 import { fingerspellFrame, normalizeFingerspellText, relaxedHandBones } from "./fingerspeller";
-import { resolveTorsoCollision, swingArmForward, worldTransform } from "./kinematics";
+import { palmPosition, swingArmForward, worldTransform } from "./kinematics";
+import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
+import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
+import { type StrokeWindow, resolveStroke } from "./stroke";
 import { type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
 
 export interface ClipResolver {
@@ -67,6 +71,26 @@ export interface SchedulerOptions {
   coarticulationGapMs?: number;
   /** Enables subtle idle breathing on the upper chest. */
   breathing?: boolean;
+  /**
+   * Duration of the synthesized preparation movement (rest -> first frame of
+   * the stroke). It is placed in the gap *before* the token so the stroke
+   * itself lines up with the token's start time.
+   */
+  prepMs?: number;
+  /**
+   * Average palm speed (m/s) for synthesized preparation / rest-return
+   * movements. Long trips (rest at the hip -> forehead) get proportionally
+   * more time, up to `maxTransitMs` and the available gap, so the hands never
+   * whip faster than a human signer (peak ~1.5x the average).
+   */
+  transitSpeed?: number;
+  /** Upper bound for distance-scaled preparation / rest-return (ms). */
+  maxTransitMs?: number;
+  /**
+   * Play only each clip's stroke window (`SignClip.stroke`, or detected
+   * rest-pose bookends) and let the engine synthesize prep/retraction.
+   */
+  useStroke?: boolean;
 }
 
 export type SegmentKind = "clip" | "fingerspell";
@@ -77,6 +101,8 @@ export interface Segment {
   end: number;
   kind: SegmentKind;
   clip?: SignClip;
+  /** Clip-time window played across [start, end] (the stroke, or the whole clip). */
+  window?: StrokeWindow;
   text?: string;
   /** Human-readable label for gloss inspectors (sign_id or #WORD). */
   label: string;
@@ -86,9 +112,12 @@ export interface Segment {
   fallback: boolean;
   /** Lazily cached pose at `end`. */
   endPose?: Pose;
+  /** Lazily cached distance-scaled durations (see `transitSpeed`). */
+  prepFor?: { prev: Segment | undefined; ms: number };
+  returnMs?: number;
 }
 
-interface ClauseSpan {
+export interface ClauseSpan {
   cueId: string;
   start: number;
   end: number;
@@ -102,22 +131,24 @@ export interface ActiveInfo {
   letter: string | null;
 }
 
-interface LocusSwing {
-  yaw: number;
-  pitch: number;
-}
-
-/** Shoulder-pivot swings toward each spatial locus ("left" = signer's left, +X). */
-const LOCUS_SWING: Record<SpatialLocus, LocusSwing> = {
-  center: { yaw: 0, pitch: 0 },
-  left_near: { yaw: 0.18, pitch: 0 },
-  left_far: { yaw: 0.36, pitch: -0.05 },
-  right_near: { yaw: -0.18, pitch: 0 },
-  right_far: { yaw: -0.36, pitch: -0.05 },
-  high_center: { yaw: 0, pitch: -0.22 },
-  signer_self: { yaw: 0, pitch: 0.08 },
-  addressee: { yaw: 0, pitch: -0.05 },
+/**
+ * Where each spatial locus moves the signing hand(s), as a world-space offset
+ * in meters ("left" = signer's left = +X, +Z toward the viewer). Applied with
+ * analytical two-bone IK so handshape orientation is preserved.
+ */
+export const LOCUS_OFFSET: Record<SpatialLocus, Vec3> = {
+  center: [0, 0, 0],
+  left_near: [0.12, 0, 0.02],
+  left_far: [0.25, 0.02, 0.06],
+  right_near: [-0.12, 0, 0.02],
+  right_far: [-0.25, 0.02, 0.06],
+  high_center: [0, 0.15, 0.03],
+  signer_self: [0, -0.02, -0.06],
+  addressee: [0, 0, 0.1],
 };
+
+/** Gaze follows the locus: distance (m) of the virtual gaze target in front of the face. */
+const GAZE_DISTANCE_M = 0.6;
 
 function buildRestPose(): Pose {
   const pose = clonePose(REST_POSE as Pose);
@@ -150,13 +181,6 @@ function applyHandedness(pose: Pose, hand: DominantHand, anchor: DominantHand): 
   return mirrorPose(pose);
 }
 
-/** Pre-multiplies a world-space rotation onto a bone's local rotation. */
-function rotateBoneInWorld(pose: Pose, bone: string, parentBone: string, delta: Quat): void {
-  const local = pose.bones[bone] ?? IDENTITY;
-  const parent = worldTransform(parentBone, pose.bones).rotation;
-  pose.bones[bone] = normalize(multiply(conjugate(parent), multiply(delta, multiply(parent, local))));
-}
-
 export class MotionScheduler {
   private readonly clips: ClipResolver;
   private segments: Segment[] = [];
@@ -174,12 +198,20 @@ export class MotionScheduler {
       arcStrength: options.arcStrength ?? 0.35,
       coarticulationGapMs: options.coarticulationGapMs ?? 400,
       breathing: options.breathing ?? true,
+      prepMs: options.prepMs ?? 300,
+      transitSpeed: options.transitSpeed ?? 1.5,
+      maxTransitMs: options.maxTransitMs ?? 650,
+      useStroke: options.useStroke ?? true,
     };
   }
 
   setInterpolation(mode: InterpolationMode): void {
     this.opts.interpolation = mode;
-    for (const s of this.segments) delete s.endPose;
+    for (const s of this.segments) {
+      delete s.endPose;
+      delete s.prepFor;
+      delete s.returnMs;
+    }
   }
 
   /**
@@ -208,7 +240,10 @@ export class MotionScheduler {
         if (tok.kind === "sign") {
           const clip = this.clips.getClip(tok.sign_id);
           if (clip) {
-            this.segments.push({ ...base, kind: "clip", clip, label: tok.sign_id, fallback: false });
+            const window: StrokeWindow = this.opts.useStroke
+              ? resolveStroke(clip)
+              : { start: 0, end: clip.duration_ms, source: "full" };
+            this.segments.push({ ...base, kind: "clip", clip, window, label: tok.sign_id, fallback: false });
           } else {
             const text = tok.sign_id.replace(/_/g, "");
             this.segments.push({ ...base, kind: "fingerspell", text, label: `#${text}`, fallback: true });
@@ -251,6 +286,10 @@ export class MotionScheduler {
     return this.segments;
   }
 
+  getClauses(): readonly Readonly<ClauseSpan>[] {
+    return this.clauses;
+  }
+
   hasCue(cueId: string): boolean {
     return this.sources.has(cueId);
   }
@@ -270,16 +309,13 @@ export class MotionScheduler {
     if (seg && t < seg.end) {
       const target = this.segmentPose(seg, t);
       const windowEnd = seg.start + this.blendInMs(seg);
-      if (t < windowEnd) {
-        if (prev && this.coarticulated(prev, seg)) {
-          // One continuous epenthesis movement from the previous sign's end.
-          const s = (t - prev.end) / (windowEnd - prev.end);
-          pose = this.transition(this.segmentPose(prev, prev.end), target, s);
-        } else {
-          const from = this.idlePose(prev, seg.start);
-          pose = this.transition(from, target, (t - seg.start) / (windowEnd - seg.start));
-        }
+      if (prev && this.coarticulated(prev, seg) && t < windowEnd) {
+        // One continuous epenthesis movement from the previous sign's end,
+        // converging onto the (already moving) stroke.
+        const s = (t - prev.end) / (windowEnd - prev.end);
+        pose = this.transition(this.segmentPose(prev, prev.end), target, s);
       } else {
+        // Otherwise the preparation already happened before `seg.start`.
         pose = target;
       }
     } else {
@@ -290,7 +326,14 @@ export class MotionScheduler {
         const s = (t - seg.end) / (windowEnd - seg.end);
         pose = this.transition(this.segmentPose(seg, seg.end), this.segmentPose(next, next.start), s);
       } else {
-        pose = this.idlePose(seg, t);
+        const prep = next ? this.prepMs(seg, next) : 0;
+        if (next && t >= next.start - prep) {
+          // Preparation: from wherever the idle motion is toward the stroke start.
+          const s = (t - (next.start - prep)) / prep;
+          pose = this.transition(this.idlePose(seg, t), this.segmentPose(next, next.start), s);
+        } else {
+          pose = this.idlePose(seg, t);
+        }
       }
     }
     pose = clonePose(pose);
@@ -300,8 +343,8 @@ export class MotionScheduler {
       const breath = fromEuler(0.012 * Math.sin((2 * Math.PI * t) / 4200), 0, 0);
       pose.bones.upperChest = multiply(pose.bones.upperChest ?? IDENTITY, breath);
     }
-    resolveTorsoCollision("right", pose.bones);
-    resolveTorsoCollision("left", pose.bones);
+    constrainToSigningSpace(pose.bones);
+    resolveTorsoContact(pose.bones);
     return pose;
   }
 
@@ -346,6 +389,28 @@ export class MotionScheduler {
     return Math.min(this.opts.transitionMs, 0.35 * (seg.end - seg.start));
   }
 
+  private prepMs(prev: Segment | undefined, next: Segment): number {
+    const room = prev ? next.start - prev.end : Infinity;
+    let cached = next.prepFor;
+    if (!cached || cached.prev !== prev) {
+      // Conservative trip length: from rest or from the previous sign's hold.
+      const to = this.segmentPose(next, next.start);
+      let dist = palmDistance(REST_WITH_HANDS as Pose, to);
+      if (prev) dist = Math.max(dist, palmDistance(this.segmentPose(prev, prev.end), to));
+      cached = next.prepFor = { prev, ms: this.transitMs(dist, this.opts.prepMs) };
+    }
+    return Math.max(1, Math.min(cached.ms, room));
+  }
+
+  private restReturnMs(seg: Segment): number {
+    seg.returnMs ??= this.transitMs(palmDistance(this.segmentPose(seg, seg.end), REST_WITH_HANDS as Pose), this.opts.restReturnMs);
+    return seg.returnMs;
+  }
+
+  private transitMs(distM: number, minMs: number): number {
+    return Math.min(Math.max(minMs, this.opts.maxTransitMs), Math.max(minMs, (1000 * distM) / this.opts.transitSpeed));
+  }
+
   private coarticulated(a: Segment, b: Segment): boolean {
     return b.start - a.end <= this.opts.coarticulationGapMs;
   }
@@ -372,10 +437,13 @@ export class MotionScheduler {
     const progress = clamp01((t - seg.start) / (seg.end - seg.start));
     let pose: Pose;
     if (seg.kind === "clip" && seg.clip) {
-      pose = sampleClip(seg.clip, progress * seg.clip.duration_ms, this.opts.interpolation);
+      const w = seg.window ?? { start: 0, end: seg.clip.duration_ms };
+      pose = sampleClip(seg.clip, w.start + progress * (w.end - w.start), this.opts.interpolation);
       pose = applyHandedness(pose, seg.hand, seg.clip.anchor_hand ?? "right");
     } else {
-      pose = fingerspellFrame(seg.text ?? "", progress, seg.hand === "left" ? "left" : "right").pose;
+      pose = fingerspellFrame(seg.text ?? "", progress, seg.hand === "left" ? "left" : "right", {
+        durationMs: seg.end - seg.start,
+      }).pose;
     }
     withBaseline(pose);
     this.applyLocus(pose, seg);
@@ -384,15 +452,15 @@ export class MotionScheduler {
   }
 
   private applyLocus(pose: Pose, seg: Segment): void {
-    const swing = LOCUS_SWING[seg.locus] ?? LOCUS_SWING.center;
-    if (swing.yaw === 0 && swing.pitch === 0) return;
-    const delta = fromEuler(swing.pitch, swing.yaw, 0);
+    const off = LOCUS_OFFSET[seg.locus] ?? LOCUS_OFFSET.center;
+    if (off[0] === 0 && off[1] === 0 && off[2] === 0) return;
     for (const side of sidesOf(seg.hand)) {
-      const bones = armBones(side);
-      rotateBoneInWorld(pose, bones.upperArm, bones.shoulder, delta);
+      Object.assign(pose.bones, offsetArm(side, pose.bones, off).bones);
     }
     // Eye gaze / head orientation follows the locus.
-    pose.bones.head = multiply(pose.bones.head ?? IDENTITY, fromEuler(-swing.pitch * 0.3, swing.yaw * 0.35, 0));
+    const yaw = Math.atan2(off[0], GAZE_DISTANCE_M);
+    const pitch = -Math.atan2(off[1], GAZE_DISTANCE_M);
+    pose.bones.head = multiply(pose.bones.head ?? IDENTITY, fromEuler(pitch * 0.5, yaw * 0.6, 0));
   }
 
   private idlePose(prev: Segment | undefined, t: number): Pose {
@@ -400,7 +468,7 @@ export class MotionScheduler {
     const held = this.segmentPose(prev, prev.end);
     const elapsed = t - prev.end;
     if (elapsed <= this.opts.holdMs) return held;
-    const s = (elapsed - this.opts.holdMs) / this.opts.restReturnMs;
+    const s = (elapsed - this.opts.holdMs) / this.restReturnMs(prev);
     if (s >= 1) return REST_WITH_HANDS as Pose;
     return this.transition(held, REST_WITH_HANDS as Pose, s);
   }
@@ -441,4 +509,13 @@ export class MotionScheduler {
       pose.bones.neck = multiply(pose.bones.neck ?? IDENTITY, neck);
     }
   }
+}
+
+/** Largest palm displacement (m) between two poses, over both hands. */
+function palmDistance(a: Pose, b: Pose): number {
+  let d = 0;
+  for (const side of ["right", "left"] as const) {
+    d = Math.max(d, vLength(vSub(palmPosition(side, a.bones), palmPosition(side, b.bones))));
+  }
+  return d;
 }
