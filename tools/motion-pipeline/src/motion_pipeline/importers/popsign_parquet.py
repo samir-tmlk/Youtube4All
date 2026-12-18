@@ -21,7 +21,7 @@ from pathlib import Path
 
 from sign_dsl import DominantHand, LexiconEntry, PackManifest, SignClip
 
-from motion_pipeline.biomechanical_qc import validate_sign_clip
+from motion_pipeline.biomechanical_qc import measure_clip_geometry, validate_sign_clip
 from motion_pipeline.retarget_vrm import (
     MP_LEFT_ELBOW,
     MP_LEFT_SHOULDER,
@@ -211,17 +211,55 @@ def _interpolate_missing_points(
     return out
 
 
+def _interpolate_hand_series(
+    raw_hands: list[list[Vec3] | None],
+    max_gap: int = 4,
+) -> list[list[Vec3] | None]:
+    """Linearly interpolate short hand-tracking dropouts (<= max_gap frames) across all 21 landmarks."""
+    n = len(raw_hands)
+    out = list(raw_hands)
+    i = 0
+    while i < n:
+        if out[i] is not None:
+            i += 1
+            continue
+        start = i
+        while i < n and out[i] is None:
+            i += 1
+        end = i
+        gap_len = end - start
+        if 0 < start and end < n and gap_len <= max_gap:
+            h0 = out[start - 1]
+            h1 = out[end]
+            assert h0 is not None and h1 is not None
+            for k in range(gap_len):
+                alpha = (k + 1) / (gap_len + 1)
+                out[start + k] = [
+                    (
+                        h0[j][0] + (h1[j][0] - h0[j][0]) * alpha,
+                        h0[j][1] + (h1[j][1] - h0[j][1]) * alpha,
+                        h0[j][2] + (h1[j][2] - h0[j][2]) * alpha,
+                    )
+                    for j in range(21)
+                ]
+    return out
+
+
 def rows_to_pose_sequence(
     rows: Iterable[PopSignRow],
     *,
     sign_id: str,
     fps: int = 30,
     aspect_ratio: float = 0.75,
+    pose_z_scale: float = 0.14,
 ) -> tuple[PoseSequence, PopSignQualityScore]:
     """Convert GISLR/PopSign landmark rows into a shoulder-normalized VRM PoseSequence + QC score.
 
     PopSign smartphone portrait videos (Pixel 4A, ~3:4 aspect) normalize x by width and y by height
     independently; multiplying x by `aspect_ratio` (w/h, default 0.75) restores isotropic geometry.
+    MediaPipe Pose image-space `z` is ~5-6x exaggerated relative to real meter depth (wrists appear
+    1.2-1.8 m ahead of shoulders); scaling pose `z` by `pose_z_scale` (default 0.16) restores
+    natural face-contact depth (X-13).
     MediaPipe (+X signer-left, +Y down, +Z away) maps via proper rotation (det=+1) to
     VRM 1.0 (+X signer-left, +Y up, +Z forward): `(x * aspect_ratio, -y, -z)`.
     """
@@ -233,11 +271,26 @@ def rows_to_pose_sequence(
             continue
         frame_bucket = by_frame.setdefault(row.frame, {})
         type_bucket = frame_bucket.setdefault(row.landmark_type, {})
-        type_bucket[row.landmark_index] = (row.x * aspect_ratio, -row.y, -row.z)
+        if row.landmark_type == "pose":
+            type_bucket[row.landmark_index] = (row.x * aspect_ratio, -row.y, -row.z * pose_z_scale)
+        else:
+            type_bucket[row.landmark_index] = (row.x * aspect_ratio, -row.y, -row.z * aspect_ratio)
 
     frame_ids = sorted(by_frame.keys())
     if not frame_ids:
         raise ValueError("No valid pose or hand landmarks found in PopSign sequence")
+
+    # Trim dead leading/trailing frames where neither hand is detected (keeps +-2 context frames) (X-15)
+    hand_frame_positions = [
+        idx
+        for idx, fid in enumerate(frame_ids)
+        if len(by_frame[fid].get("right_hand", {})) >= 21
+        or len(by_frame[fid].get("left_hand", {})) >= 21
+    ]
+    if len(hand_frame_positions) >= 4:
+        trim_lo = max(0, hand_frame_positions[0] - 2)
+        trim_hi = min(len(frame_ids) - 1, hand_frame_positions[-1] + 2)
+        frame_ids = frame_ids[trim_lo : trim_hi + 1]
 
     # Estimate median shoulder width & shoulder midpoint for signer-invariant meter scaling
     shoulder_widths: list[float] = []
@@ -277,6 +330,17 @@ def rows_to_pose_sequence(
             raw_series.append(_norm_pt(pt) if pt is not None else None)
         joint_series[jname] = _interpolate_missing_points(raw_series, max_gap=3)
 
+    # Interpolate short 1..4 frame hand-tracking dropouts across 21 landmarks (X-15)
+    raw_r_hands: list[list[Vec3] | None] = []
+    raw_l_hands: list[list[Vec3] | None] = []
+    for fid in frame_ids:
+        r_raw = by_frame[fid].get("right_hand", {})
+        l_raw = by_frame[fid].get("left_hand", {})
+        raw_r_hands.append([_norm_pt(r_raw[k]) for k in range(21)] if len(r_raw) >= 21 else None)
+        raw_l_hands.append([_norm_pt(l_raw[k]) for k in range(21)] if len(l_raw) >= 21 else None)
+    r_hand_series = _interpolate_hand_series(raw_r_hands, max_gap=4)
+    l_hand_series = _interpolate_hand_series(raw_l_hands, max_gap=4)
+
     frames: list[PoseFrame] = []
     pose_complete_frames = 0
     hand_complete_frames = 0
@@ -293,6 +357,15 @@ def rows_to_pose_sequence(
             if series[i] is not None:
                 joints[jname] = series[i]  # type: ignore[assignment]
 
+        r_hand = r_hand_series[i]
+        l_hand = l_hand_series[i]
+
+        # Anchor pose wrist (x, y) to the higher-precision 21-point hand wrist when tracked (X-13)
+        if r_hand is not None and "rightWrist" in joints:
+            joints["rightWrist"] = (r_hand[0][0], r_hand[0][1], joints["rightWrist"][2])
+        if l_hand is not None and "leftWrist" in joints:
+            joints["leftWrist"] = (l_hand[0][0], l_hand[0][1], joints["leftWrist"][2])
+
         if all(k in joints for k in _REQUIRED_POSE_JOINTS):
             pose_complete_frames += 1
 
@@ -307,10 +380,6 @@ def rows_to_pose_sequence(
                 wrist_steps.append(step)
             prev_wrist = rw
 
-        r_raw = by_frame[fid].get("right_hand", {})
-        l_raw = by_frame[fid].get("left_hand", {})
-        r_hand = [_norm_pt(r_raw[k]) for k in range(21)] if len(r_raw) >= 21 else None
-        l_hand = [_norm_pt(l_raw[k]) for k in range(21)] if len(l_raw) >= 21 else None
         if r_hand is not None:
             right_hand_count += 1
         if l_hand is not None:
@@ -332,21 +401,6 @@ def rows_to_pose_sequence(
     hand_comp = hand_complete_frames / n_frames
     mean_jitter = (sum(wrist_steps) / len(wrist_steps)) if wrist_steps else 0.25
 
-    # Prefer natural isolated sign durations (~15..75 frames at 30fps)
-    if 15 <= n_frames <= 75:
-        duration_bonus = 1.0
-    elif 8 <= n_frames < 15 or 75 < n_frames <= 120:
-        duration_bonus = 0.65
-    else:
-        duration_bonus = 0.25
-
-    overall = (
-        0.45 * pose_comp
-        + 0.35 * hand_comp
-        + 0.20 * duration_bonus
-        - min(0.5, mean_jitter * 1.5)
-    )
-
     anchor_hand: DominantHand
     if right_hand_count > 0 and left_hand_count > 0 and min(right_hand_count, left_hand_count) >= 0.4 * max(right_hand_count, left_hand_count):
         anchor_hand = "both"
@@ -354,6 +408,33 @@ def rows_to_pose_sequence(
         anchor_hand = "left"
     else:
         anchor_hand = "right"
+
+    # X-14: PopSign signers hold the smartphone in the non-signing hand. When one hand is
+    # strictly never detected (0 frames) while the active hand is tracked, drop the phone-holding
+    # arm's elbow/wrist so the avatar keeps the idle arm relaxed at rest instead of raised forward.
+    if anchor_hand == "right" and left_hand_count == 0 and right_hand_count >= 3:
+        for frame in frames:
+            frame.pose_joints.pop("leftElbow", None)
+            frame.pose_joints.pop("leftWrist", None)
+    elif anchor_hand == "left" and right_hand_count == 0 and left_hand_count >= 3:
+        for frame in frames:
+            frame.pose_joints.pop("rightElbow", None)
+            frame.pose_joints.pop("rightWrist", None)
+
+    # Prefer natural isolated sign durations (~15..75 frames at 30fps)
+    if 15 <= n_frames <= 75:
+        duration_bonus = 1.0
+    elif 9 <= n_frames < 15 or 75 < n_frames <= 105:
+        duration_bonus = 0.65
+    else:
+        duration_bonus = 0.20
+
+    overall = (
+        0.55 * hand_comp
+        + 0.25 * pose_comp
+        + 0.20 * duration_bonus
+        - min(0.5, mean_jitter * 1.5)
+    )
 
     sequence = PoseSequence(
         sign_id=sign_id.strip().upper().replace("-", "_").replace(" ", "_"),
@@ -391,6 +472,11 @@ def select_best_sequence_for_sign(
     )
 
 
+_POPSIGN_CANONICAL_ID_MAP: dict[str, str] = {
+    "THANKYOU": "THANK_YOU",
+}
+
+
 def build_popsign_pack(
     *,
     dataset_root: Path,
@@ -424,7 +510,8 @@ def build_popsign_pack(
     for sign_name in sorted(grouped.keys()):
         if sign_limit is not None and len(entries) >= sign_limit:
             break
-        sign_id = sign_name.strip().upper().replace("-", "_").replace(" ", "_")
+        raw_id = sign_name.strip().upper().replace("-", "_").replace(" ", "_")
+        sign_id = _POPSIGN_CANONICAL_ID_MAP.get(raw_id, raw_id)
         candidates: list[tuple[PoseSequence, PopSignQualityScore]] = []
 
         for parquet_file in grouped[sign_name]:
@@ -438,31 +525,35 @@ def build_popsign_pack(
         if not candidates:
             continue
 
-        # Try candidates in descending quality order; require valid QC, >= min_clip_duration_ms,
-        # and a detected lexical stroke so truncated captures (e.g. 167 ms) never enter the pack (R-10a).
-        ranked_candidates = sorted(
-            candidates,
-            key=lambda item: (
-                item[1].frame_count >= 9,
-                item[1].overall_score,
-                item[1].hand_completeness,
-                item[1].pose_completeness,
-            ),
-            reverse=True,
-        )
-        chosen_clip: SignClip | None = None
-        for cand_seq, _ in ranked_candidates:
+        # Evaluate candidates and pick the best clip with valid QC, bounded stroke (250..2900 ms),
+        # minimal forearm-torso grazing (<= 0.5 cm preferred), high active-hand coverage, and
+        # consistent right-hand dominance.
+        valid_evaluated: list[tuple[tuple[bool, bool, bool, bool, bool, bool, float, float], SignClip]] = []
+        for cand_seq, cand_q in candidates:
             cand_clip = retarget_pose_sequence_to_vrm(cand_seq)
             if cand_clip.duration_ms < min_clip_duration_ms or cand_clip.stroke is None:
                 continue
             qc = validate_sign_clip(cand_clip)
-            if qc.passed:
-                chosen_clip = cand_clip
-                break
+            if not qc.passed:
+                continue
+            stroke_dur = cand_clip.stroke.end_ms - cand_clip.stroke.start_ms
+            geom = measure_clip_geometry(cand_clip)
+            rank_key = (
+                250 <= stroke_dur <= 2900,
+                geom.max_palm_speed_m_s <= 4.0,
+                geom.active_hand_stroke_coverage >= 0.50,
+                geom.max_forearm_torso_pen_m <= 0.005,
+                geom.active_hand_stroke_coverage >= 0.70,
+                cand_seq.anchor_hand != "left",
+                -geom.max_forearm_torso_pen_m,
+                cand_q.overall_score + 0.35 * geom.active_hand_stroke_coverage,
+            )
+            valid_evaluated.append((rank_key, cand_clip))
 
-        if chosen_clip is None:
+        if not valid_evaluated:
             continue
-        clip = chosen_clip
+        valid_evaluated.sort(key=lambda item: item[0], reverse=True)
+        clip = valid_evaluated[0][1]
 
         rel_clip_path = f"clips/{clip.sign_id}.signclip.json"
         (output_pack_dir / rel_clip_path).write_text(

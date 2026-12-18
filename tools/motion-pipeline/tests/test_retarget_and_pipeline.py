@@ -320,3 +320,152 @@ def test_asl_citizen_csv_parser_and_gloss_normalization() -> None:
     assert "SOCCER" in grouped
     assert len(grouped["SOCCER"]) == 2
     assert grouped["APPLE"][0] == "ASL_Citizen/videos/123-APPLE.mp4"
+
+
+def test_x12_head_pitch_bias_neutralized_while_preserving_nods() -> None:
+    import math
+
+    from motion_pipeline.retarget_vrm import (
+        PoseFrame,
+        PoseSequence,
+        _quat_rotate_vec,
+        retarget_pose_sequence_to_vrm,
+    )
+
+    # MediaPipe nose sits below ear_mid (-0.08 in Y, +0.08 in Z -> 45 deg downward raw vector)
+    frames = []
+    for i in range(6):
+        # Frame 3 adds a slight downward nod (-0.02 extra Y)
+        nod_dy = -0.02 if i == 3 else 0.0
+        frames.append(
+            PoseFrame(
+                t_ms=i * 100,
+                pose_joints={
+                    "leftEar": (0.08, 0.25, 0.0),
+                    "rightEar": (-0.08, 0.25, 0.0),
+                    "nose": (0.0, 0.17 + nod_dy, 0.08),
+                    "leftShoulder": (0.18, 0.0, 0.0),
+                    "rightShoulder": (-0.18, 0.0, 0.0),
+                    "rightElbow": (-0.25, -0.22, 0.05),
+                    "rightWrist": (-0.20, -0.10, 0.20),
+                },
+            )
+        )
+    seq = PoseSequence(
+        sign_id="HEAD_TEST",
+        language="ASL",
+        fps=10,
+        source="mocap_mediapipe",
+        license="CC0-1.0",
+        frames=frames,
+    )
+    clip = retarget_pose_sequence_to_vrm(seq, smooth=False)
+    pitches_deg = []
+    for kf in clip.bone_tracks["head"]:
+        fwd = _quat_rotate_vec(kf.q, (0.0, 0.0, 1.0))
+        pitches_deg.append(math.degrees(math.atan2(-fwd[1], math.hypot(fwd[0], fwd[2]))))
+    pitches_sorted = sorted(abs(p) for p in pitches_deg)
+    assert pitches_sorted[len(pitches_sorted) // 2] < 3.0
+    # Dynamic nod at frame 3 is preserved relative to frame 0
+    assert pitches_deg[3] > pitches_deg[0] + 3.0
+
+
+def test_x14_popsign_drops_phone_holding_idle_arm_when_other_hand_never_tracked() -> None:
+    from motion_pipeline.importers.popsign_parquet import PopSignRow, rows_to_pose_sequence
+
+    rows: list[PopSignRow] = []
+    for f in range(10):
+        # Pose has BOTH arms, but only right_hand has 21 landmarks (left hand holds phone)
+        pose_pts = {
+            0: (0.5, 0.35, -0.5),
+            7: (0.6, 0.30, -0.1),
+            8: (0.4, 0.30, -0.1),
+            11: (0.65, 0.55, 0.0),
+            12: (0.35, 0.55, 0.0),
+            13: (0.70, 0.70, -0.5),  # left elbow raised holding phone
+            14: (0.30, 0.70, -0.5),
+            15: (0.65, 0.55, -0.9),  # left wrist raised holding phone
+            16: (0.35, 0.55, -0.9),
+        }
+        for idx, (x, y, z) in pose_pts.items():
+            rows.append(PopSignRow(f, "pose", idx, x, y, z))
+        for idx in range(21):
+            rows.append(PopSignRow(f, "right_hand", idx, 0.35 + idx * 0.002, 0.50, -0.02))
+
+    seq, _ = rows_to_pose_sequence(rows, sign_id="ONE_HAND_TEST")
+    assert seq.anchor_hand == "right"
+    assert all("leftElbow" not in fr.pose_joints and "leftWrist" not in fr.pose_joints for fr in seq.frames)
+    assert all("rightElbow" in fr.pose_joints and "rightWrist" in fr.pose_joints for fr in seq.frames)
+
+
+def test_x16_love_crossed_arms_have_no_arm_overlap_or_torso_penetration() -> None:
+    from sign_dsl import SignClip
+
+    from motion_pipeline.biomechanical_qc import measure_clip_geometry
+
+    love_path = (
+        Path(__file__).resolve().parents[3]
+        / "packs"
+        / "asl-starter"
+        / "clips"
+        / "LOVE.signclip.json"
+    )
+    clip = SignClip.model_validate_json(love_path.read_text(encoding="utf-8"))
+    geom = measure_clip_geometry(clip)
+    assert geom.min_arm_arm_dist_m is not None
+    assert geom.min_arm_arm_dist_m >= 0.06, f"LOVE forearms too close: {geom.min_arm_arm_dist_m}m"
+    assert geom.max_forearm_torso_pen_m == 0.0, f"LOVE grazes torso: {geom.max_forearm_torso_pen_m}m"
+
+
+def test_zero_phase_smoothing_eliminates_phase_lag() -> None:
+    from motion_pipeline.smoothing import smooth_vec3_sequence
+
+    # Symmetric triangular pulse peaking at index 5 (t = 250ms)
+    ts = [i * 50 for i in range(11)]
+    vals = [1.0 - abs(i - 5) / 5.0 for i in range(11)]
+    pts = [(v, 0.0, 0.0) for v in vals]
+
+    smoothed = smooth_vec3_sequence(pts, ts, min_cutoff=1.2, beta=0.02, zero_phase=True)
+    peak_idx = max(range(len(smoothed)), key=lambda i: smoothed[i][0])
+    assert peak_idx == 5, f"Zero-phase smoothing shifted peak from 5 to {peak_idx}"
+
+
+def test_finger_splay_and_3d_thumb_opposition() -> None:
+    from motion_pipeline.retarget_vrm import _solve_hand_fingers
+
+    # Synthetic right hand in VRM 1.0 T-pose (-X fingers, +Y dorsal, +Z thumb side)
+    pts = [(0.0, 0.0, 0.0)] * 21
+    pts[0] = (0.0, 0.0, 0.0)  # wrist
+    # Thumb opposed downward toward palm (-Y) and sweeping inward
+    pts[1] = (-0.03, -0.01, 0.03)
+    pts[2] = (-0.06, -0.05, 0.05)
+    pts[3] = (-0.09, -0.07, 0.04)
+    pts[4] = (-0.11, -0.08, 0.02)
+    # Index splayed strongly toward thumb (+Z) -> V-shape
+    pts[5] = (-0.08, 0.0, 0.03)
+    pts[6] = (-0.12, 0.0, 0.055)
+    pts[7] = (-0.15, 0.0, 0.075)
+    pts[8] = (-0.18, 0.0, 0.09)
+    # Middle straight (-X)
+    pts[9] = (-0.08, 0.0, 0.0)
+    pts[10] = (-0.12, 0.0, 0.0)
+    pts[11] = (-0.16, 0.0, 0.0)
+    pts[12] = (-0.19, 0.0, 0.0)
+    # Ring & Little splayed slightly toward pinky (-Z)
+    pts[13] = (-0.08, 0.0, -0.02)
+    pts[14] = (-0.12, 0.0, -0.035)
+    pts[15] = (-0.15, 0.0, -0.045)
+    pts[16] = (-0.18, 0.0, -0.055)
+    pts[17] = (-0.08, 0.0, -0.04)
+    pts[18] = (-0.11, 0.0, -0.06)
+    pts[19] = (-0.14, 0.0, -0.075)
+    pts[20] = (-0.16, 0.0, -0.085)
+
+    bones = _solve_hand_fingers(pts, "right")
+    assert "rightThumbMetacarpal" in bones
+    # Palmar opposition rotates thumb toward -Y -> positive X component
+    assert bones["rightThumbMetacarpal"][0] > 0.05
+    # Index splayed toward thumb (+Z) -> positive Y component on rightIndexProximal
+    assert bones["rightIndexProximal"][1] > 0.05
+    # Little splayed toward pinky (-Z) -> negative Y component on rightLittleProximal
+    assert bones["rightLittleProximal"][1] < -0.02

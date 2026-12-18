@@ -61,28 +61,60 @@ class OneEuroFilter1D:
         return x_hat
 
 
+def _smooth_vec3_one_pass(
+    points: list[Vec3],
+    timestamps_ms: list[int],
+    *,
+    min_cutoff: float,
+    beta: float,
+) -> list[Vec3]:
+    fx = OneEuroFilter1D(min_cutoff=min_cutoff, beta=beta)
+    fy = OneEuroFilter1D(min_cutoff=min_cutoff, beta=beta)
+    fz = OneEuroFilter1D(min_cutoff=min_cutoff, beta=beta)
+    return [
+        (fx.filter(x, t_ms / 1000.0), fy.filter(y, t_ms / 1000.0), fz.filter(z, t_ms / 1000.0))
+        for (x, y, z), t_ms in zip(points, timestamps_ms, strict=True)
+    ]
+
+
 def smooth_vec3_sequence(
     points: list[Vec3],
     timestamps_ms: list[int],
     *,
     min_cutoff: float = 1.5,
     beta: float = 0.04,
+    zero_phase: bool = True,
 ) -> list[Vec3]:
-    """Smooth a 3D trajectory with independent per-axis One-Euro filters."""
+    """Smooth a 3D trajectory with One-Euro filtering (zero-phase forward+backward by default)."""
     if len(points) != len(timestamps_ms):
         raise ValueError("points and timestamps_ms must have equal length")
     if len(points) <= 1:
         return list(points)
 
-    fx = OneEuroFilter1D(min_cutoff=min_cutoff, beta=beta)
-    fy = OneEuroFilter1D(min_cutoff=min_cutoff, beta=beta)
-    fz = OneEuroFilter1D(min_cutoff=min_cutoff, beta=beta)
+    fwd = _smooth_vec3_one_pass(points, timestamps_ms, min_cutoff=min_cutoff, beta=beta)
+    if not zero_phase or len(points) <= 2:
+        return fwd
 
-    result: list[Vec3] = []
-    for (x, y, z), t_ms in zip(points, timestamps_ms, strict=True):
-        t_s = t_ms / 1000.0
-        result.append((fx.filter(x, t_s), fy.filter(y, t_s), fz.filter(z, t_s)))
-    return result
+    t_end = timestamps_ms[-1]
+    rev_ts = [t_end - t for t in reversed(timestamps_ms)]
+    bwd = list(
+        reversed(
+            _smooth_vec3_one_pass(
+                list(reversed(points)),
+                rev_ts,
+                min_cutoff=min_cutoff,
+                beta=beta,
+            )
+        )
+    )
+    return [
+        (
+            0.5 * (f[0] + b[0]),
+            0.5 * (f[1] + b[1]),
+            0.5 * (f[2] + b[2]),
+        )
+        for f, b in zip(fwd, bwd, strict=True)
+    ]
 
 
 def enforce_quaternion_continuity(quats: list[Quat]) -> list[Quat]:
@@ -103,22 +135,14 @@ def enforce_quaternion_continuity(quats: list[Quat]) -> list[Quat]:
     return out
 
 
-def smooth_quaternion_track(
-    quats: list[Quat],
+def _smooth_quat_one_pass(
+    aligned: list[Quat],
     timestamps_ms: list[int],
     *,
-    min_cutoff: float = 2.0,
-    beta: float = 0.06,
+    min_cutoff: float,
+    beta: float,
 ) -> list[Quat]:
-    """Smooth a quaternion sequence via hemisphere-aligned One-Euro filtering + renormalization."""
-    if len(quats) != len(timestamps_ms):
-        raise ValueError("quats and timestamps_ms must have equal length")
-    if len(quats) <= 1:
-        return list(quats)
-
-    aligned = enforce_quaternion_continuity(quats)
     filters = [OneEuroFilter1D(min_cutoff=min_cutoff, beta=beta) for _ in range(4)]
-
     smoothed: list[Quat] = []
     for q, t_ms in zip(aligned, timestamps_ms, strict=True):
         t_s = t_ms / 1000.0
@@ -136,6 +160,35 @@ def smooth_quaternion_track(
                 )
             )
     return enforce_quaternion_continuity(smoothed)
+
+
+def smooth_quaternion_track(
+    quats: list[Quat],
+    timestamps_ms: list[int],
+    *,
+    min_cutoff: float = 2.0,
+    beta: float = 0.06,
+    zero_phase: bool = True,
+) -> list[Quat]:
+    """Smooth a quaternion track via hemisphere-aligned zero-phase One-Euro filtering."""
+    if len(quats) != len(timestamps_ms):
+        raise ValueError("quats and timestamps_ms must have equal length")
+    if len(quats) <= 1:
+        return list(quats)
+
+    aligned = enforce_quaternion_continuity(quats)
+    fwd = _smooth_quat_one_pass(aligned, timestamps_ms, min_cutoff=min_cutoff, beta=beta)
+    if not zero_phase or len(quats) <= 2:
+        return fwd
+
+    t_end = timestamps_ms[-1]
+    rev_ts = [t_end - t for t in reversed(timestamps_ms)]
+    rev_aligned = enforce_quaternion_continuity(list(reversed(aligned)))
+    bwd = list(
+        reversed(_smooth_quat_one_pass(rev_aligned, rev_ts, min_cutoff=min_cutoff, beta=beta))
+    )
+    blended = [_slerp_quat(f, b, 0.5) for f, b in zip(fwd, bwd, strict=True)]
+    return enforce_quaternion_continuity(blended)
 
 
 def _slerp_quat(q0: Quat, q1: Quat, t: float) -> Quat:

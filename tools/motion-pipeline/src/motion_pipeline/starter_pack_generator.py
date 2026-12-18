@@ -454,17 +454,41 @@ STARTER_SPECS: list[StarterSignSpec] = [
         curls={"Thumb": 30, "Index": 10, "Middle": 45, "Ring": 10, "Little": 10},
         expressions={"mouthSmileLeft": 0.45, "mouthSmileRight": 0.45},
     ),
-    _symmetric_both_arm_spec(
+    # X-16: Asymmetric crossed-arms X-pose on the chest (right arm in front by ~8.5 cm in Z,
+    # both wrists past midline with fists near opposite shoulders, >= 7.5 cm forearm clearance).
+    StarterSignSpec(
         sign_id="LOVE",
         gloss="LOVE",
         aliases=["love", "adore"],
         tags=["verb", "core"],
         duration_ms=750,
-        ru_mid=_deg(16, 30, -24),
-        ru_end=_deg(18, 36, -26),
-        rl_mid=_deg(0, 96, 20),
-        rl_end=_deg(0, 104, 24),
-        curls=FIST_CURLS,
+        anchor_hand="both",
+        right_upper=[
+            (0, REST_RIGHT_UPPER),
+            (210, _deg(48, 82, -74)),
+            (510, _deg(50, 85, -75)),
+            (750, REST_RIGHT_UPPER),
+        ],
+        right_lower=[
+            (0, REST_LOWER),
+            (210, _deg(0, 92, 8)),
+            (510, _deg(0, 95, 10)),
+            (750, REST_LOWER),
+        ],
+        left_upper=[
+            (0, REST_LEFT_UPPER),
+            (210, _deg(10, -88, 52)),
+            (510, _deg(10, -90, 50)),
+            (750, REST_LEFT_UPPER),
+        ],
+        left_lower=[
+            (0, REST_LOWER),
+            (210, _deg(0, -112, -14)),
+            (510, _deg(0, -115, -15)),
+            (750, REST_LOWER),
+        ],
+        right_curls=FIST_CURLS,
+        left_curls=FIST_CURLS,
         expressions={"mouthSmileLeft": 0.6, "mouthSmileRight": 0.6},
     ),
     _right_hand_spec(

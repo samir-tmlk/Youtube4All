@@ -190,10 +190,87 @@ def _infer_anchor_hand(frames: list[PoseFrame], *, default: DominantHand = "righ
     return default
 
 
-class ReusableHolisticExtractor:
-    """Keeps one MediaPipe HolisticLandmarker alive across many videos to avoid cold-start overhead."""
+def _interpolate_video_hands(
+    frames: list[PoseFrame],
+    *,
+    max_gap: int = 4,
+) -> None:
+    """In-place 1..max_gap frame linear interpolation for short hand-tracking dropouts (X-15)."""
+    n = len(frames)
+    for attr in ("right_hand", "left_hand"):
+        i = 0
+        while i < n:
+            if getattr(frames[i], attr) is not None:
+                i += 1
+                continue
+            start = i
+            while i < n and getattr(frames[i], attr) is None:
+                i += 1
+            end = i
+            gap_len = end - start
+            if 0 < start and end < n and gap_len <= max_gap:
+                h0 = getattr(frames[start - 1], attr)
+                h1 = getattr(frames[end], attr)
+                if h0 is not None and h1 is not None and len(h0) >= 21 and len(h1) >= 21:
+                    for k in range(gap_len):
+                        alpha = (k + 1) / (gap_len + 1)
+                        interp = [
+                            (
+                                h0[j][0] + (h1[j][0] - h0[j][0]) * alpha,
+                                h0[j][1] + (h1[j][1] - h0[j][1]) * alpha,
+                                h0[j][2] + (h1[j][2] - h0[j][2]) * alpha,
+                            )
+                            for j in range(21)
+                        ]
+                        setattr(frames[start + k], attr, interp)
 
-    def __init__(self, model_asset_path: Path, *, max_width: int = 640) -> None:
+
+def _clean_captured_frames(frames: list[PoseFrame]) -> tuple[list[PoseFrame], DominantHand]:
+    """Trim dead lead-in/out frames, interpolate short hand dropouts, and drop untracked idle arms."""
+    # Trim dead leading/trailing frames where neither hand is tracked (+-2 context frames)
+    hand_pos = [
+        idx
+        for idx, fr in enumerate(frames)
+        if fr.right_hand is not None or fr.left_hand is not None
+    ]
+    if len(hand_pos) >= 4:
+        lo = max(0, hand_pos[0] - 2)
+        hi = min(len(frames) - 1, hand_pos[-1] + 2)
+        frames = frames[lo : hi + 1]
+        t0 = frames[0].t_ms
+        for fr in frames:
+            fr.t_ms = max(0, fr.t_ms - t0)
+
+    _interpolate_video_hands(frames, max_gap=4)
+
+    r_count = sum(1 for f in frames if f.right_hand is not None)
+    l_count = sum(1 for f in frames if f.left_hand is not None)
+    anchor_hand = _infer_anchor_hand(frames)
+
+    # X-14: When one hand is strictly never tracked (resting on desk / holding phone) while the
+    # active signing hand is tracked, drop the idle arm's elbow/wrist so it stays relaxed at rest.
+    if anchor_hand == "right" and l_count == 0 and r_count >= 3:
+        for fr in frames:
+            fr.pose_joints.pop("leftElbow", None)
+            fr.pose_joints.pop("leftWrist", None)
+    elif anchor_hand == "left" and r_count == 0 and l_count >= 3:
+        for fr in frames:
+            fr.pose_joints.pop("rightElbow", None)
+            fr.pose_joints.pop("rightWrist", None)
+
+    return frames, anchor_hand
+
+
+class ReusableHolisticExtractor:
+    """Keeps one MediaPipe HolisticLandmarker (+ optional GPU WiLoR hand estimator) alive across videos."""
+
+    def __init__(
+        self,
+        model_asset_path: Path,
+        *,
+        max_width: int = 640,
+        hand_backend: str = "mediapipe",
+    ) -> None:
         try:
             import cv2  # type: ignore[import-not-found]
             import mediapipe as mp  # type: ignore[import-not-found]
@@ -206,10 +283,14 @@ class ReusableHolisticExtractor:
 
         if not model_asset_path.is_file():
             raise FileNotFoundError(f"MediaPipe HolisticLandmarker model not found: {model_asset_path}")
+        if hand_backend not in ("mediapipe", "wilor"):
+            raise ValueError(f"Unsupported hand_backend '{hand_backend}' (expected 'mediapipe' or 'wilor')")
 
         self._cv2 = cv2
         self._mp = mp
         self._max_width = max_width
+        self._hand_backend = hand_backend
+        self._wilor_pipe: Any = None
         self._timestamp_offset_ms = 0
         options = vision.HolisticLandmarkerOptions(
             base_options=mp_python.BaseOptions(model_asset_path=str(model_asset_path)),
@@ -217,6 +298,54 @@ class ReusableHolisticExtractor:
             output_face_blendshapes=True,
         )
         self._landmarker = vision.HolisticLandmarker.create_from_options(options)
+
+        if hand_backend == "wilor":
+            try:
+                import torch  # type: ignore[import-not-found]
+                from wilor_mini.pipelines.wilor_hand_pose3d_estimation_pipeline import (  # type: ignore[import-not-found]
+                    WiLorHandPose3dEstimationPipeline,
+                )
+            except ImportError as exc:
+                self._landmarker.close()
+                raise RuntimeError(
+                    "WiLoR GPU hand backend requires `torch` (ROCm or CUDA) and `wilor-mini`. "
+                    "Install via: pip install git+https://github.com/warmshao/WiLoR-mini"
+                ) from exc
+
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            dtype = torch.float16 if device.type == "cuda" else torch.float32
+            self._wilor_pipe = WiLorHandPose3dEstimationPipeline(
+                device=device,
+                dtype=dtype,
+                verbose=False,
+            )
+
+    def _override_hands_with_wilor(self, rgb: Any, pose_frame: PoseFrame) -> None:
+        """Refine 21-point 3D hand landmarks using GPU WiLoR-mini MANO predictions when available."""
+        if self._wilor_pipe is None:
+            return
+        try:
+            outputs = self._wilor_pipe.predict(rgb)
+        except (RuntimeError, ValueError):
+            return
+
+        for out in outputs or ():
+            preds = out.get("wilor_preds") or {}
+            kp3d = preds.get("pred_keypoints_3d")
+            if kp3d is None:
+                continue
+            pts = kp3d[0] if getattr(kp3d, "ndim", 0) == 3 else kp3d
+            if len(pts) < 21:
+                continue
+            converted = [
+                convert_mediapipe_world_point(float(p[0]), float(p[1]), float(p[2]))
+                for p in pts[:21]
+            ]
+            is_right = float(out.get("is_right", 1.0)) >= 0.5
+            if is_right:
+                pose_frame.right_hand = converted
+            else:
+                pose_frame.left_hand = converted
 
     def close(self) -> None:
         self._landmarker.close()
@@ -263,7 +392,10 @@ class ReusableHolisticExtractor:
                 last_ts = abs_ms
                 mp_image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
                 result = self._landmarker.detect_for_video(mp_image, abs_ms)
-                frames.append(_mediapipe_result_to_pose_frame(result, rel_ms))
+                pose_frame = _mediapipe_result_to_pose_frame(result, rel_ms)
+                if self._wilor_pipe is not None:
+                    self._override_hands_with_wilor(rgb, pose_frame)
+                frames.append(pose_frame)
                 frame_idx += 1
         finally:
             cap.release()
@@ -272,14 +404,15 @@ class ReusableHolisticExtractor:
         if not frames:
             raise ValueError(f"No readable frames in video: {video_path}")
 
+        cleaned_frames, anchor_hand = _clean_captured_frames(frames)
         return PoseSequence(
             sign_id=sign_id.strip().upper().replace("-", "_").replace(" ", "_"),
             language=language,
             fps=fps,
             source="mocap_mediapipe",
             license=license_id,
-            frames=frames,
-            anchor_hand=_infer_anchor_hand(frames),
+            frames=cleaned_frames,
+            anchor_hand=anchor_hand,
         )
 
 

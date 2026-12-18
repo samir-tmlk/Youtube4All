@@ -26,7 +26,7 @@ from pathlib import Path
 
 from sign_dsl import LexiconEntry, PackManifest, SignClip
 
-from ..biomechanical_qc import validate_sign_clip
+from ..biomechanical_qc import measure_clip_geometry, validate_sign_clip
 from ..build_pack import merge_pack_into_target
 from ..extract_pose import ReusableHolisticExtractor
 from ..retarget_vrm import retarget_pose_sequence_to_vrm
@@ -93,11 +93,15 @@ def parse_asl_citizen_csv(csv_text: str) -> dict[str, list[str]]:
     return grouped
 
 
-def _init_worker(model_asset_path: str) -> None:
+def _init_worker(model_asset_path: str, max_width: int, hand_backend: str) -> None:
     global _WORKER_EXTRACTOR
     # Suppress verbose MediaPipe C++ logs in worker processes
     os.environ.setdefault("GLOG_minloglevel", "2")
-    _WORKER_EXTRACTOR = ReusableHolisticExtractor(Path(model_asset_path), max_width=640)
+    _WORKER_EXTRACTOR = ReusableHolisticExtractor(
+        Path(model_asset_path),
+        max_width=max_width,
+        hand_backend=hand_backend,
+    )
 
 
 def _extract_sign_worker(
@@ -108,6 +112,7 @@ def _extract_sign_worker(
     assert _WORKER_EXTRACTOR is not None
 
     last_err = "no candidates"
+    best_fallback: tuple[tuple[bool, bool, float, float], SignClip] | None = None
     for blob in candidate_blobs:
         with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf:
             tf.write(blob)
@@ -128,16 +133,44 @@ def _extract_sign_worker(
                 last_err = "; ".join(i.code for i in qc.issues if i.severity == "error")
                 continue
 
-            payload = clip.model_dump(mode="json", exclude_none=True)
-            Path(out_clip_path).write_text(
-                json.dumps(payload, separators=(",", ":")) + "\n",
-                encoding="utf-8",
+            stroke_dur = clip.stroke.end_ms - clip.stroke.start_ms
+            geom = measure_clip_geometry(clip)
+            # Accept immediately if clip meets strict quality targets (no torso graze, >=65% hand coverage)
+            is_clean = (
+                250 <= stroke_dur <= 2900
+                and geom.max_palm_speed_m_s <= 4.0
+                and geom.max_forearm_torso_pen_m <= 0.015
+                and geom.active_hand_stroke_coverage >= 0.65
             )
-            return sign_id, out_clip_path, clip.duration_ms, None
+            if is_clean:
+                payload = clip.model_dump(mode="json", exclude_none=True)
+                Path(out_clip_path).write_text(
+                    json.dumps(payload, separators=(",", ":")) + "\n",
+                    encoding="utf-8",
+                )
+                return sign_id, out_clip_path, clip.duration_ms, None
+
+            rank = (
+                250 <= stroke_dur <= 2900,
+                geom.active_hand_stroke_coverage >= 0.50,
+                -geom.max_forearm_torso_pen_m,
+                geom.active_hand_stroke_coverage,
+            )
+            if best_fallback is None or rank > best_fallback[0]:
+                best_fallback = (rank, clip)
         except (RuntimeError, ValueError, OSError) as exc:
             last_err = str(exc)
         finally:
             tmp_path.unlink(missing_ok=True)
+
+    if best_fallback is not None:
+        chosen = best_fallback[1]
+        payload = chosen.model_dump(mode="json", exclude_none=True)
+        Path(out_clip_path).write_text(
+            json.dumps(payload, separators=(",", ":")) + "\n",
+            encoding="utf-8",
+        )
+        return sign_id, out_clip_path, chosen.duration_ms, None
 
     return sign_id, None, 0, last_err
 
@@ -177,6 +210,8 @@ def fetch_and_build_asl_citizen_pack(
     batch_size: int = 24,
     skip_existing_in_starter: bool = True,
     min_duration_ms: int = 300,
+    max_width: int = 640,
+    hand_backend: str = "mediapipe",
 ) -> PackManifest:
     """Stream selected ASL Citizen videos over HTTP Range and build a VRM 1.0 local pack."""
     try:
@@ -207,15 +242,21 @@ def fetch_and_build_asl_citizen_pack(
                     bucket.append(m)
 
     starter_ids: set[str] = set()
+    starter_compact_ids: set[str] = set()
     if skip_existing_in_starter and merge_starter_dir and (merge_starter_dir / "manifest.json").is_file():
         starter_manifest = PackManifest.model_validate_json(
             (merge_starter_dir / "manifest.json").read_text(encoding="utf-8")
         )
         starter_ids = {s.sign_id for s in starter_manifest.signs}
+        starter_compact_ids = {s.sign_id.replace("_", "") for s in starter_manifest.signs}
 
-    # Prioritize common clean single-word signs (alphabetical within length tiers)
+    # Prioritize common clean single-word signs and avoid near-duplicates like THANKYOU vs THANK_YOU
     all_target_ids = sorted(
-        (sid for sid in grouped if sid not in starter_ids),
+        (
+            sid
+            for sid in grouped
+            if sid not in starter_ids and sid.replace("_", "") not in starter_compact_ids
+        ),
         key=lambda sid: ("_" in sid, len(sid) > 9, sid),
     )
     if limit is not None:
@@ -238,7 +279,7 @@ def fetch_and_build_asl_citizen_pack(
             ProcessPoolExecutor(
                 max_workers=max(1, workers),
                 initializer=_init_worker,
-                initargs=(str(model_path),),
+                initargs=(str(model_path), max_width, hand_backend),
             ) as pool,
         ):
             for start in range(0, len(pending_ids), batch_size):
@@ -368,7 +409,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--limit", type=int, default=None, help="Limit number of new signs (e.g. 50 or 500).")
     parser.add_argument("--candidates-per-sign", type=int, default=2, help="Max video retries per sign.")
-    parser.add_argument("--workers", type=int, default=4, help="Parallel MediaPipe worker processes.")
+    parser.add_argument("--workers", type=int, default=4, help="Parallel worker processes.")
+    parser.add_argument(
+        "--max-width",
+        type=int,
+        default=640,
+        help="Downscale video width before inference (0 = native full resolution).",
+    )
+    parser.add_argument(
+        "--hand-backend",
+        choices=("mediapipe", "wilor"),
+        default="mediapipe",
+        help="Hand 3D landmark backend: 'mediapipe' (CPU) or 'wilor' (GPU MANO 3D hands via ROCm/CUDA).",
+    )
     args = parser.parse_args(argv)
 
     if not args.accept_noncommercial_license:
@@ -387,6 +440,8 @@ def main(argv: list[str] | None = None) -> int:
         limit=args.limit,
         candidates_per_sign=args.candidates_per_sign,
         workers=args.workers,
+        max_width=args.max_width,
+        hand_backend=args.hand_backend,
     )
     print(
         f"[ASL Citizen] Built local pack '{manifest.pack_id}' with {len(manifest.signs)} signs -> {args.output_pack}",
