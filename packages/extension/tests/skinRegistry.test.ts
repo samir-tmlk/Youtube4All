@@ -50,6 +50,22 @@ describe("SkinRegistry", () => {
     expect(seen).toEqual(["ext://avatars/girl.vrm"]);
   });
 
+  it("hands a preloaded skin to the next load of the same skin, once", async () => {
+    const loaded: string[] = [];
+    const registry = new SkinRegistry({ resolveFile: (f) => f }).registerLoader("procedural", async (e) => {
+      loaded.push(e.skin_id);
+      return fakeRig(e.skin_id);
+    });
+    registry.registerSkin(entry("a")).registerSkin(entry("b"));
+    registry.preload("a");
+    expect((await registry.load("a")).skinId).toBe("a");
+    expect(loaded).toEqual(["a"]);
+    await registry.load("a");
+    registry.preload("a");
+    expect((await registry.load("b")).skinId).toBe("b");
+    expect(loaded).toEqual(["a", "a", "a", "b"]);
+  });
+
   it("falls back to the default skin when a skin is unknown or fails to load", async () => {
     const r = new SkinRegistry({ resolveFile: (f) => f });
     r.registerLoader("procedural", async (e) => fakeRig(e.skin_id));

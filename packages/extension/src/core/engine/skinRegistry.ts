@@ -68,6 +68,7 @@ export class SkinRegistry {
   private readonly loaders = new Map<SkinKind, SkinLoader>();
   private readonly skins = new Map<string, SkinManifestEntry>();
   private defaultSkinId: string | null = null;
+  private early: { skinId: string | null | undefined; result: Promise<SkinLoadResult> } | null = null;
 
   constructor(private readonly ctx: SkinLoadContext) {}
 
@@ -114,11 +115,22 @@ export class SkinRegistry {
     return this.defaultSkinId;
   }
 
+  /** Starts loading `skinId`; the next `load` of the same skin picks up the result. */
+  preload(skinId?: string | null): void {
+    const result = this.load(skinId);
+    // A failure is reported by `load`, or not at all when the skin is never shown.
+    result.catch(() => undefined);
+    this.early = { skinId, result };
+  }
+
   /**
    * Loads `skinId` (or the default). If it is unknown or its loader fails,
    * the default skin is loaded instead and `fallbackReason` explains why.
    */
   async load(skinId?: string | null): Promise<SkinLoadResult> {
+    const early = this.early;
+    this.early = null;
+    if (early && early.skinId === skinId) return early.result;
     const requested = skinId && this.skins.has(skinId) ? skinId : this.defaultSkinId;
     let fallbackReason = skinId && !this.skins.has(skinId) ? `unknown skin '${skinId}'` : undefined;
     if (!requested) throw new Error("SkinRegistry has no skins registered");

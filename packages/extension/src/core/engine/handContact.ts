@@ -8,7 +8,7 @@
  */
 
 import { type Quat, type Vec3, vAdd, vLength, vScale, vSub } from "../math/quat";
-import { segmentDistance } from "./armContact";
+import { type Steps, finish, segmentDistance } from "./armContact";
 import { handParts } from "./handGeometry";
 import { offsetArm } from "./ik";
 import { palmPosition } from "./kinematics";
@@ -48,6 +48,11 @@ export function spreadHands(bones: Bones, offset: Readonly<Vec3>): void {
  * applies the corrections that follow at playback.
  */
 export function findHandSpread(poses: readonly Readonly<Bones>[], settle: (bones: Bones) => void): Vec3 | null {
+  return finish(handSpreadSearch(poses, settle));
+}
+
+/** `findHandSpread` in short steps, so it can be spread over several frames. */
+export function* handSpreadSearch(poses: readonly Readonly<Bones>[], settle: (bones: Bones) => void): Steps<Vec3 | null> {
   const settled = (pose: Readonly<Bones>, offset?: Vec3): Bones => {
     const bones = { ...pose };
     if (offset) spreadHands(bones, offset);
@@ -74,6 +79,12 @@ export function findHandSpread(poses: readonly Readonly<Bones>[], settle: (bones
   // Search from the outside in: from the inside, the first gap found can be one
   // where the fingers are interlocked without touching.
   let m = MAX_OFFSET_M;
-  for (const step of [COARSE_M, FINE_M]) while (m - step > 0 && clear(m - step)) m -= step;
+  for (const step of [COARSE_M, FINE_M]) {
+    while (m - step > 0 && clear(m - step)) {
+      m -= step;
+      yield;
+    }
+    yield;
+  }
   return vScale(apart, m);
 }

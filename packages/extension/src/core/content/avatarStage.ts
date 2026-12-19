@@ -46,6 +46,9 @@ export function createSkinRegistry(resolveFile: (file: string) => string, custom
   return { registry, errors };
 }
 
+/** Time per frame spent on getting upcoming signs ready. */
+const PREPARE_BUDGET_MS = 3;
+
 export interface StageOptions {
   canvas: HTMLCanvasElement;
   scheduler: MotionScheduler;
@@ -101,6 +104,11 @@ export class AvatarStage {
       result.rig.dispose();
       return { skinId: result.skinId, fallbackReason: "superseded" };
     }
+    await this.renderer.warmUp(result.rig);
+    if (token !== this.loadToken) {
+      result.rig.dispose();
+      return { skinId: result.skinId, fallbackReason: "superseded" };
+    }
     this.renderer.setAvatar(result.rig);
     this.currentSkinId = result.skinId;
     this.dirty = true;
@@ -125,6 +133,8 @@ export class AvatarStage {
       this.dirty = false;
       this.renderer.applyPose(this.opts.scheduler.sample(t));
       this.renderer.render(dt);
+      const frameStart = performance.now();
+      this.opts.scheduler.prepare(t, () => performance.now() - frameStart < PREPARE_BUDGET_MS);
       const info = this.opts.scheduler.describe(t);
       const label = info ? `${info.cueId}|${info.label}|${info.letter}` : "";
       if (label !== this.lastLabel) {
@@ -142,6 +152,7 @@ export class AvatarStage {
 
   dispose(): void {
     this.stop();
+    this.loadToken++; // drop an avatar that is still loading
     this.renderer.dispose();
   }
 }

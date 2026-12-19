@@ -7,11 +7,13 @@ import {
   DirectionalLight,
   HemisphereLight,
   type Light,
+  Mesh,
   NeutralToneMapping,
   NoToneMapping,
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
+  type Texture,
   Vector3,
   type WebGLRenderTarget,
   WebGLRenderer,
@@ -21,6 +23,11 @@ import type { AvatarRig } from "./avatarRig";
 import { CANONICAL_EYE_HEIGHT, faceCameraFrame, faceInsetRect, fitSigningSpace } from "./signingSpace";
 import { ExpressionMapper } from "./expressionMapper";
 import type { Pose } from "./pose";
+
+/** Lets the page handle input and draw before the next piece of work. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 export interface RendererOptions {
   /** Upper bound on devicePixelRatio to keep the overlay cheap. */
@@ -71,6 +78,27 @@ export class AvatarRenderer {
 
   get avatar(): AvatarRig | null {
     return this.rig;
+  }
+
+  /**
+   * Gets an avatar ready on the GPU before it is shown: compiles its shaders in
+   * the background and uploads one texture per frame. Without this the first
+   * frame does it all at once, which freezes the page.
+   */
+  async warmUp(rig: AvatarRig): Promise<void> {
+    // With another avatar on screen the light must stay as it is until the swap.
+    if (!this.rig) this.applyLook(rig.look === "studio");
+    const textures = new Set<Texture>();
+    rig.root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      for (const m of [o.material].flat() as { map?: Texture | null }[]) if (m.map) textures.add(m.map);
+    });
+    const compiled = this.renderer.compileAsync(rig.root, this.camera, this.scene);
+    for (const texture of textures) {
+      this.renderer.initTexture(texture);
+      await nextTask();
+    }
+    await compiled;
   }
 
   /** Swaps the displayed avatar; the previous one is disposed. */

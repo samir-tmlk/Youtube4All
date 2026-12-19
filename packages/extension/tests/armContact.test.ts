@@ -112,3 +112,29 @@ describe("arms never pass through each other", () => {
     }
   });
 });
+
+describe("preparing contacts ahead of time", () => {
+  const signs = ["LOVE", "MORE", "HELLO", "WORK", "LOVE", "FRIEND"];
+
+  it("works in short steps and never changes the performance", () => {
+    const { scheduler: prepared, end } = schedule(signs);
+    const { scheduler: direct } = schedule(signs);
+    let steps = 0;
+    for (let calls = 0; !prepared.prepare(0, () => steps++ % 2 === 0, end); calls++) expect(calls).toBeLessThan(5000);
+    expect(steps).toBeGreaterThan(50);
+    for (const s of prepared.getSegments()) {
+      expect(s.separation, s.label).not.toBeUndefined();
+      expect(s.arrival, s.label).toBeDefined();
+    }
+    for (let t = 0; t <= end; t += 20) expect(prepared.sample(t), `t=${t}`).toEqual(direct.sample(t));
+  });
+
+  it("starts over when the score changes half-way", () => {
+    const { scheduler } = schedule(signs);
+    let left = 5;
+    expect(scheduler.prepare(0, () => left-- > 0)).toBe(false);
+    scheduler.removeCue("c");
+    expect(scheduler.prepare(0, () => true)).toBe(true);
+    expect(scheduler.getSegments()).toHaveLength(0);
+  });
+});
