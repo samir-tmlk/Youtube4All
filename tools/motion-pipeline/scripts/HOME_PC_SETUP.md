@@ -19,7 +19,27 @@ cd Youtube4All
 
 ---
 
-## Option A — Maximum Hand Precision on RX 7800 XT GPU (WSL2 Ubuntu + ROCm + WiLoR 3D Hands)
+## Option A — Native Windows 11 PowerShell on RX 7800 XT GPU (ROCm + WiLoR 3D Hands, Recommended)
+
+No WSL2 required. Uses AMD's official native Windows 11 PyTorch ROCm wheels (`gfx1101`) with **WiLoR-mini 3D MANO hands** + MediaPipe Pose.
+Requires Windows 11 with a recent **AMD Software: Adrenalin Edition** driver (tested with 26.11.2).
+
+```powershell
+# Quick 20-sign GPU smoke test
+powershell -ExecutionPolicy Bypass -File tools/motion-pipeline/scripts/run_windows11_rx7800xt.ps1 -Limit 20
+
+# Full ~2,450-sign build (100% resumable if interrupted — Ctrl-C safe!)
+powershell -ExecutionPolicy Bypass -File tools/motion-pipeline/scripts/run_windows11_rx7800xt.ps1
+
+# Faster full build at 640px width with 3 GPU workers (~7.5 GB VRAM)
+powershell -ExecutionPolicy Bypass -File tools/motion-pipeline/scripts/run_windows11_rx7800xt.ps1 -MaxWidth 640 -Workers 3
+```
+
+When finished, you will get `datasets/asl-citizen-local.zip` (~50–70 MB).
+
+---
+
+## Option A2 — WSL2 Ubuntu + ROCm + WiLoR 3D Hands (Alternative)
 
 Estimated time for all **~2,450 new signs** (+ 291 PopSign = **~2,740 total ASL signs**): **~20–35 min**.
 
