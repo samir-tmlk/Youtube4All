@@ -11,17 +11,25 @@
  * (eye height ~1.62 m); renderers scale by the avatar's actual eye height.
  */
 
-import { type Quat, type Vec3 } from "../math/quat";
-import { type Side } from "./bones";
+import { type Quat, type Vec3, vAdd, vScale, vSub } from "../math/quat";
+import { type Side, armBones } from "./bones";
+import { handParts } from "./handGeometry";
 import { offsetArm } from "./ik";
-import { CANONICAL_TORSO, palmPosition } from "./kinematics";
+import { CANONICAL_TORSO, palmPosition, worldTransform } from "./kinematics";
 
 export const CANONICAL_EYE_HEIGHT = 1.62;
 
-/** Soft limits for the palm center (knee = where compression starts). */
+/**
+ * Soft limits for the palm center (knee = where compression starts).
+ *
+ * The width sets how large the signer appears in the overlay. Measured on the
+ * 291-sign pack: 99% of centered signs keep their fingertips within 0.45 m, so
+ * only signs placed far to one side are drawn in, and they still read as such.
+ */
 export const PALM_LIMITS = {
-  lateralKnee: 0.46,
-  lateralMax: 0.58,
+  /** Just outside the hands at rest (0.347 m), so resting arms are never moved. */
+  lateralKnee: 0.35,
+  lateralMax: 0.41,
   highKnee: 1.78,
   highMax: 1.88,
   /** Forward (+Z) reach added per meter of lateral compression. */
@@ -30,8 +38,9 @@ export const PALM_LIMITS = {
 
 /** Visible box the camera must always contain (palm limits + hand size). */
 export const FRAMING_BOX = {
-  halfWidth: PALM_LIMITS.lateralMax + 0.1,
-  minY: 0.76,
+  halfWidth: PALM_LIMITS.lateralMax + 0.13,
+  /** Just below the waist: keeps resting fingertips in view without showing the legs. */
+  minY: 0.84,
   maxY: PALM_LIMITS.highMax + 0.1,
   /** Depth of the signing plane in front of the avatar (camera aim point). */
   planeZ: 0.25,
@@ -125,18 +134,35 @@ export function torsoPush(p: Readonly<Vec3>, margin = 0.04, feather = 0.1, torso
   return depth * wx * wy * wz;
 }
 
+/** Finger joints come closer to the chest than the palm center does. */
+const FINGER_MARGIN_M = 0.025;
+/** Forearm points kept out of the torso, as a fraction of the way from elbow to wrist. */
+const FOREARM_POINTS = [0.5, 0.75, 1];
+/** The elbow moves less than the wrist, so a forearm correction needs a second look. */
+const TORSO_PASSES = 2;
+
 /**
- * Keeps both palms out of the torso by translating them forward with the
- * two-bone IK (hand orientation preserved). Continuous in the input pose.
- * Mutates `bones`; returns true if anything moved.
+ * Keeps both hands (palm and fingers) and forearms out of the torso by moving
+ * them forward with the two-bone IK (hand orientation preserved). Continuous in
+ * the input pose. Mutates `bones`; returns true if anything moved.
  */
 export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04): boolean {
   let changed = false;
   for (const side of ["right", "left"] as Side[]) {
-    const push = torsoPush(palmPosition(side, bones), margin);
-    if (push < 1e-5) continue;
-    Object.assign(bones, offsetArm(side, bones, [0, 0, push]).bones);
-    changed = true;
+    for (let pass = 0; pass < TORSO_PASSES; pass++) {
+      let push = torsoPush(palmPosition(side, bones), margin);
+      for (const { line } of handParts(side, bones)) push = Math.max(push, torsoPush(line[1], Math.min(margin, FINGER_MARGIN_M)));
+      const arm = armBones(side);
+      const elbow = worldTransform(arm.lowerArm, bones).position;
+      const wrist = worldTransform(arm.hand, bones).position;
+      for (const f of FOREARM_POINTS) {
+        const p = vAdd(elbow, vScale(vSub(wrist, elbow), f));
+        push = Math.max(push, torsoPush(p, margin) / f);
+      }
+      if (push < 1e-5) break;
+      Object.assign(bones, offsetArm(side, bones, [0, 0, push]).bones);
+      changed = true;
+    }
   }
   return changed;
 }
@@ -160,7 +186,7 @@ export const FACE_INSET_MIN_CANVAS = 180;
 export function faceInsetRect(width: number, height: number): InsetRect | null {
   const side = Math.min(width, height);
   if (side < FACE_INSET_MIN_CANVAS) return null;
-  const size = Math.round(Math.min(150, Math.max(64, side * 0.3)));
+  const size = Math.round(Math.min(150, Math.max(56, side * 0.24)));
   const pad = Math.max(4, Math.round(side * 0.02));
   return { x: width - size - pad, y: pad, size };
 }

@@ -6,11 +6,17 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
+  type Light,
+  NeutralToneMapping,
+  NoToneMapping,
   PerspectiveCamera,
+  PMREMGenerator,
   Scene,
   Vector3,
+  type WebGLRenderTarget,
   WebGLRenderer,
 } from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { AvatarRig } from "./avatarRig";
 import { CANONICAL_EYE_HEIGHT, faceCameraFrame, faceInsetRect, fitSigningSpace } from "./signingSpace";
 import { ExpressionMapper } from "./expressionMapper";
@@ -32,6 +38,8 @@ export class AvatarRenderer {
   private readonly headPos = new Vector3();
   private eyeHeight = CANONICAL_EYE_HEIGHT;
   private readonly renderer: WebGLRenderer;
+  private readonly lights: { light: Light; flat: number }[];
+  private studioEnvironment: WebGLRenderTarget | null = null;
   private rig: AvatarRig | null = null;
   private mapper = new ExpressionMapper([]);
   private touchedBones = new Set<string>();
@@ -57,6 +65,7 @@ export class AvatarRenderer {
     const rim = new DirectionalLight(0x99bbff, 0.8);
     rim.position.set(-1.5, 1.8, -1.5);
     this.scene.add(hemi, key, rim);
+    this.lights = [hemi, key, rim].map((light) => ({ light, flat: light.intensity }));
     this.frame();
   }
 
@@ -71,12 +80,29 @@ export class AvatarRenderer {
       this.rig.dispose();
     }
     this.rig = rig;
+    this.applyLook(rig.look === "studio");
     this.scene.add(rig.root);
     this.mapper = new ExpressionMapper(rig.expressionNames);
     this.touchedBones.clear();
     this.touchedExpressions.clear();
     this.eyeHeight = rig.eyeHeight;
     this.frame();
+  }
+
+  /** Photographic avatars get soft image-based light; flat-coloured ones keep the plain lights. */
+  private applyLook(studio: boolean): void {
+    if (studio && !this.studioEnvironment) {
+      const pmrem = new PMREMGenerator(this.renderer);
+      const room = new RoomEnvironment();
+      this.studioEnvironment = pmrem.fromScene(room, 0.04);
+      room.dispose();
+      pmrem.dispose();
+    }
+    this.scene.environment = studio ? this.studioEnvironment!.texture : null;
+    this.scene.environmentIntensity = 0.5;
+    this.renderer.toneMapping = studio ? NeutralToneMapping : NoToneMapping;
+    this.renderer.toneMappingExposure = studio ? 0.95 : 1;
+    for (const { light, flat } of this.lights) light.intensity = !studio ? flat : light instanceof HemisphereLight ? 0.65 : flat * 0.6;
   }
 
   /**
@@ -161,6 +187,7 @@ export class AvatarRenderer {
   dispose(): void {
     this.rig?.dispose();
     this.rig = null;
+    this.studioEnvironment?.dispose();
     this.renderer.dispose();
   }
 }

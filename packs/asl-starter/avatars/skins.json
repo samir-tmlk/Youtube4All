@@ -15,6 +15,15 @@
       "kind": "procedural",
       "license": "CC0-1.0",
       "author": "Youtube4All contributors"
+    },
+    {
+      "skin_id": "woman-a",
+      "display_name": "Realistic woman",
+      "kind": "mhr",
+      "file": "woman-a.glb",
+      "license": "Apache-2.0",
+      "author": "Youtube4All contributors, body from Meta MHR",
+      "source_url": "https://github.com/facebookresearch/MHR"
     }
   ]
 }

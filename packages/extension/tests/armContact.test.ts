@@ -1,0 +1,114 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { SignClip, SpatialLocus } from "@youtube4all/sign-dsl";
+import { describe, expect, it } from "vitest";
+import { ARM_OVERLAP_M, armDistance, findSeparation, segmentDistance } from "@/core/engine/armContact";
+import { handOverlap } from "@/core/engine/handContact";
+import { palmPosition } from "@/core/engine/kinematics";
+import { MotionScheduler } from "@/core/engine/motionScheduler";
+import { resolveStroke } from "@/core/engine/stroke";
+import { vLength, vSub } from "@/core/math/quat";
+
+const PACK = resolve(__dirname, "../../../packs/asl-starter");
+const manifest = JSON.parse(readFileSync(resolve(PACK, "manifest.json"), "utf8")) as {
+  signs: { sign_id: string; clip_path: string }[];
+};
+const clips = new Map(
+  manifest.signs.map((s) => [s.sign_id, JSON.parse(readFileSync(resolve(PACK, s.clip_path), "utf8")) as SignClip]),
+);
+
+function schedule(ids: string[], locus: SpatialLocus = "center"): { scheduler: MotionScheduler; end: number } {
+  const scheduler = new MotionScheduler({ clips: { getClip: (id) => clips.get(id) }, breathing: false });
+  let t = 1000;
+  const tokens = ids.map((id) => {
+    const clip = clips.get(id)!;
+    const stroke = resolveStroke(clip);
+    const token = {
+      kind: "sign" as const,
+      sign_id: id,
+      start_ms: t,
+      end_ms: t + Math.max(250, stroke.end - stroke.start),
+      locus,
+      dominant_hand: clip.anchor_hand ?? ("right" as const),
+    };
+    t = token.end_ms + 120;
+    return token;
+  });
+  scheduler.addScore({
+    version: "1.0",
+    language: "ASL",
+    cue_id: "c",
+    cue_start_ms: 1000,
+    cue_end_ms: t,
+    source_text: "",
+    clauses: [
+      {
+        non_manual: { sentence_type: "statement", eyebrows: "neutral", head_motion: "neutral", negation: false, intensity: 0.5 },
+        tokens,
+      },
+    ],
+  });
+  return { scheduler, end: t + 1000 };
+}
+
+describe("segmentDistance", () => {
+  it("handles crossing, parallel, end-to-end and degenerate segments", () => {
+    expect(segmentDistance([[-1, 0, 0], [1, 0, 0]], [[0, -1, 0.3], [0, 1, 0.3]])).toBeCloseTo(0.3);
+    expect(segmentDistance([[0, 0, 0], [1, 0, 0]], [[0, 0.2, 0], [1, 0.2, 0]])).toBeCloseTo(0.2);
+    expect(segmentDistance([[0, 0, 0], [1, 0, 0]], [[1.5, 0, 0], [2, 0, 0]])).toBeCloseTo(0.5);
+    expect(segmentDistance([[0, 0, 0], [0, 0, 0]], [[0, 0.4, 0], [1, 0.4, 0]])).toBeCloseTo(0.4);
+    expect(segmentDistance([[0, 0, 0], [1, 0, 0]], [[0.7, 0.1, 0], [0.7, 0.1, 0]])).toBeCloseTo(0.1);
+  });
+});
+
+describe("arms never pass through each other", () => {
+  it("leaves non-overlapping arms alone", () => {
+    const { scheduler } = schedule(["HELLO"]);
+    expect(findSeparation([scheduler.sample(1100).bones])).toBeNull();
+  });
+
+  it("every pack sign, from preparation to rest", { timeout: 60_000 }, () => {
+    for (const id of clips.keys()) {
+      const { scheduler, end } = schedule([id]);
+      for (let t = 300; t < end; t += 20) {
+        expect(armDistance(scheduler.sample(t).bones), `${id}@${t}`).toBeGreaterThan(ARM_OVERLAP_M);
+      }
+    }
+  });
+
+  it("LOVE at every locus and next to other signs, without jumps", () => {
+    // Each sign is separated on its own, so the blend between two signs may still
+    // brush for an instant (measured: 48 ms, LOVE -> ANSWER at right_far). That
+    // blend runs into the first 35% of the sign that follows.
+    const MAX_BRUSH_MS = 60;
+    const BLEND_IN = 0.35;
+    for (const locus of ["center", "left_far", "right_far", "high_center", "signer_self", "addressee"] as const) {
+      const { scheduler, end } = schedule(["LOVE", "ANSWER", "LOVE", "YELLOW", "HELP", "LOVE"], locus);
+      let prev = scheduler.sample(300).bones;
+      let brushMs = 0;
+      for (let t = 304; t < end; t += 4) {
+        const { bones } = scheduler.sample(t);
+        const distance = armDistance(bones);
+        const signing = scheduler.getSegments().some((s) => t >= s.start + BLEND_IN * (s.end - s.start) && t < s.end);
+        if (signing) expect(distance, `${locus}@${t}`).toBeGreaterThan(ARM_OVERLAP_M);
+        else if (distance < ARM_OVERLAP_M) brushMs += 4;
+        for (const side of ["right", "left"] as const) {
+          const step = vLength(vSub(palmPosition(side, bones), palmPosition(side, prev)));
+          expect(step, `${locus}@${t} ${side}`).toBeLessThan(0.045); // 11 m/s; a pop is far above
+        }
+        prev = bones;
+      }
+      expect(brushMs, locus).toBeLessThanOrEqual(MAX_BRUSH_MS);
+    }
+  });
+
+  it("lets hands touch in signs that are made with contact", () => {
+    for (const id of ["FRIEND", "MORE"]) {
+      const { scheduler, end } = schedule([id]);
+      let deepest = -Infinity;
+      for (let t = 1000; t < end; t += 10) deepest = Math.max(deepest, handOverlap(scheduler.sample(t).bones));
+      expect(deepest, id).toBeGreaterThan(-0.01);
+      expect(deepest, id).toBeLessThan(0.008);
+    }
+  });
+});

@@ -26,6 +26,7 @@ import {
 } from "three";
 import type { AvatarRig } from "./avatarRig";
 import { type Side, FINGER_NAMES, fingerBone } from "./bones";
+import { RIGHT_FINGERS } from "./handGeometry";
 import { CANONICAL_SKELETON } from "./kinematics";
 
 export const MANNEQUIN_EXPRESSIONS = [
@@ -53,22 +54,6 @@ export const MANNEQUIN_EXPRESSIONS = [
   "mouthStretchRight",
   "cheekPuff",
 ] as const;
-
-interface FingerLayout {
-  base: [number, number, number];
-  dir: [number, number, number];
-  lengths: [number, number, number];
-  radius: number;
-}
-
-/** Right-hand finger layout relative to the hand joint (left is mirrored). */
-const RIGHT_FINGERS: Record<(typeof FINGER_NAMES)[number], FingerLayout> = {
-  Thumb: { base: [-0.02, -0.006, 0.026], dir: [-0.6, -0.15, 0.78], lengths: [0.04, 0.032, 0.028], radius: 0.0105 },
-  Index: { base: [-0.088, 0, 0.026], dir: [-1, 0, 0], lengths: [0.044, 0.027, 0.022], radius: 0.0095 },
-  Middle: { base: [-0.092, 0, 0.008], dir: [-1, 0, 0], lengths: [0.048, 0.03, 0.023], radius: 0.0095 },
-  Ring: { base: [-0.088, 0, -0.01], dir: [-1, 0, 0], lengths: [0.045, 0.028, 0.022], radius: 0.009 },
-  Little: { base: [-0.08, 0, -0.027], dir: [-1, 0, 0], lengths: [0.036, 0.022, 0.019], radius: 0.008 },
-};
 
 const UP = new Vector3(0, 1, 0);
 

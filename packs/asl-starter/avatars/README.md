@@ -23,6 +23,14 @@ with zero binary assets.
 3. Rebuild the extension. Every file in this directory is copied to `avatars/` in the
    extension bundle and exposed as a web-accessible resource.
 
+## The realistic avatar (`woman-a.glb`, kind `mhr`)
+
+- **Body, skeleton and face shapes:** Meta's [Momentum Human Rig](https://github.com/facebookresearch/MHR)
+  v1.2.2 (LOD 1), Apache-2.0, see `MHR-LICENSE.txt`. Modified: fitted to a fictional face and build, slimmer
+  arms, face shapes renamed to ARKit names, and clothes, shoes and hair derived from the body mesh.
+- **Textures:** painted for this model with Meta's Muse Image 2.0. The character is fictional.
+- `MhrAvatar` (`packages/extension/src/core/engine/mhrAvatar.ts`) drives any GLB that keeps the MHR joint names.
+
 ### Licensing rules
 - Only commit skins whose license allows redistribution (CC0, CC-BY-4.0, or a VRM
   license whose `allowRedistribution` / `modification` terms permit it).

@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check:signs": "SIGN_REPORT=1 vitest run tests/signCheck.test.ts --disable-console-intercept",
     "verify": "npm run typecheck && npm run test && npm run build && npm run studio:build"
   },
   "dependencies": {

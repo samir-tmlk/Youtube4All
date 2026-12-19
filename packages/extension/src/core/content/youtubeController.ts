@@ -58,6 +58,11 @@ function waitFor<T>(probe: () => T | null, timeoutMs = 30_000): Promise<T | null
   });
 }
 
+/** False once the extension that injected this script was reloaded, updated or removed. */
+function extensionAlive(): boolean {
+  return Boolean(browser.runtime?.id);
+}
+
 export class YoutubeSignController {
   private settings!: ExtensionSettings;
   private overlay: SignOverlay | null = null;
@@ -134,8 +139,8 @@ export class YoutubeSignController {
 
     this.overlay = new SignOverlay(player, {
       initialRect: this.settings.overlayRect ?? undefined,
-      onRectChange: (rect) => void saveSettings(browser.storage.local, { overlayRect: rect }),
-      onClose: () => void saveSettings(browser.storage.local, { enabled: false }),
+      onRectChange: (rect) => this.save({ overlayRect: rect }),
+      onClose: () => this.save({ enabled: false }),
     });
     const { registry } = createSkinRegistry(
       (file) => browser.runtime.getURL(`/avatars/${file}` as never),
@@ -249,6 +254,7 @@ export class YoutubeSignController {
     this.dom?.reset();
     this.overlay.setGloss(null);
     this.setStatus(this.settings.mode === "mock" ? "mock · waiting for captions" : "live · waiting for captions");
+    this.lastQueueStatus = null;
     this.captions = { videoId: id, installed: false, requestedAt: 0, attempts: 0, settled: false };
     const pending = this.pendingTrack;
     if (pending && pending.videoId === id) this.installTrack(pending.lang, pending.cues);
@@ -277,6 +283,9 @@ export class YoutubeSignController {
       c.settled = true;
       this.setStatus("no captions on this video", "warn");
     } else if (m.status === "activation_failed" || m.status === "player_unavailable") {
+      // The captions shown on screen may already be getting signed without the full track.
+      const kind = this.lastQueueStatus?.kind;
+      if (kind === "translating" || kind === "ready") return;
       this.setStatus("captions unavailable · turn on CC", "warn");
     }
   }
@@ -307,7 +316,27 @@ export class YoutubeSignController {
     this.stage?.invalidate();
   }
 
+  /** Saves a setting, unless this page outlived the extension (see `retire`). */
+  private save(patch: Partial<ExtensionSettings>): void {
+    if (extensionAlive()) void saveSettings(browser.storage.local, patch);
+  }
+
+  /**
+   * The extension was reloaded or removed while this tab stayed open. This copy
+   * can no longer reach it and every call would throw, so stop and say why.
+   */
+  private retire(): void {
+    if (this.tickTimer) clearInterval(this.tickTimer);
+    this.tickTimer = null;
+    this.dom?.stop();
+    this.dom = null;
+    this.queue.dispose();
+    this.captions = null;
+    this.setStatus("extension updated · reload page", "warn");
+  }
+
   private tick(): void {
+    if (!extensionAlive()) return this.retire();
     // YouTube may swap the <video> element (ads, SPA); follow it.
     const player = document.getElementById("movie_player");
     const video = player?.querySelector("video");

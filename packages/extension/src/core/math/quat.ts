@@ -80,14 +80,18 @@ export function alignHemisphere(a: Readonly<Quat>, b: Readonly<Quat>): Quat {
   return dot(a, b) < 0 ? negate(b) : cloneQuat(b);
 }
 
-/** Shortest-arc spherical linear interpolation. */
-export function slerp(a: Readonly<Quat>, b: Readonly<Quat>, t: number): Quat {
+/**
+ * Spherical linear interpolation along the shortest arc, or, with `asSigned`,
+ * along the arc the quaternion signs describe (which may exceed half a turn).
+ */
+export function slerp(a: Readonly<Quat>, b: Readonly<Quat>, t: number, asSigned = false): Quat {
   let bx = b[0];
   let by = b[1];
   let bz = b[2];
   let bw = b[3];
   let cos = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw;
-  if (cos < 0) {
+  // Nearly a full turn has no defined axis, so it always takes the short way.
+  if (cos < (asSigned ? -0.9995 : 0)) {
     cos = -cos;
     bx = -bx;
     by = -by;
