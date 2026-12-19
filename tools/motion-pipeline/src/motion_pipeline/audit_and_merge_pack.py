@@ -29,6 +29,7 @@ from pathlib import Path
 from sign_dsl import LexiconEntry, PackManifest, SignClip
 
 from .biomechanical_qc import measure_clip_geometry, validate_sign_clip
+from .retarget_vrm import normalize_mocap_expression_tracks
 from .synonym_enrichment import enrich_manifest_aliases
 
 
@@ -239,6 +240,14 @@ def smart_merge_packs(
         assert chosen_sum is not None
 
         clip_obj = SignClip.model_validate_json(chosen_sum.clip_path.read_text(encoding="utf-8"))
+        if clip_obj.source != "procedural" and clip_obj.expression_tracks:
+            clip_obj = clip_obj.model_copy(
+                update={
+                    "expression_tracks": normalize_mocap_expression_tracks(
+                        clip_obj.expression_tracks
+                    )
+                }
+            )
         rel_path = f"clips/{sign_id}.signclip.json"
         out_file = output_pack_dir / rel_path
         if compact_json:
