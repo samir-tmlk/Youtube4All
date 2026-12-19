@@ -254,6 +254,7 @@ export class YoutubeSignController {
     this.dom?.reset();
     this.overlay.setGloss(null);
     this.setStatus(this.settings.mode === "mock" ? "mock · waiting for captions" : "live · waiting for captions");
+    this.lastQueueStatus = null;
     this.captions = { videoId: id, installed: false, requestedAt: 0, attempts: 0, settled: false };
     const pending = this.pendingTrack;
     if (pending && pending.videoId === id) this.installTrack(pending.lang, pending.cues);
@@ -282,6 +283,9 @@ export class YoutubeSignController {
       c.settled = true;
       this.setStatus("no captions on this video", "warn");
     } else if (m.status === "activation_failed" || m.status === "player_unavailable") {
+      // The captions shown on screen may already be getting signed without the full track.
+      const kind = this.lastQueueStatus?.kind;
+      if (kind === "translating" || kind === "ready") return;
       this.setStatus("captions unavailable · turn on CC", "warn");
     }
   }

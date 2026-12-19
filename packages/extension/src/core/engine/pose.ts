@@ -4,7 +4,7 @@
  * normalized space plus expression weights (ARKit 52 or VRM 1.0 preset names).
  */
 
-import { type Quat, IDENTITY, cloneQuat, fromEuler, lerp, mirrorX, slerp } from "../math/quat";
+import { type Quat, IDENTITY, alignHemisphere, cloneQuat, fromEuler, lerp, mirrorX, slerp } from "../math/quat";
 import { mirrorBoneName } from "./bones";
 
 export interface Pose {
@@ -52,17 +52,33 @@ export function withRestDefaults(p: Pose): Pose {
   return out;
 }
 
+/** Fixed poses that decide which way bones turn during a blend. */
+export interface BlendRoute {
+  from: Pose;
+  to: Pose;
+}
+
 /**
  * Blends two poses: SLERP for every bone present in either pose (a missing
  * bone resolves to its rest rotation) and linear blend for expressions.
+ *
+ * When `a` or `b` moves during the blend, pass a fixed `route`: every bone then
+ * turns the way that is shortest between the route's poses. Without it, a bone
+ * about half a turn from its target can switch sides midway and visibly flip.
  */
-export function blendPoses(a: Pose, b: Pose, t: number): Pose {
+export function blendPoses(a: Pose, b: Pose, t: number, route?: BlendRoute): Pose {
   const out = emptyPose();
   const names = new Set([...Object.keys(a.bones), ...Object.keys(b.bones)]);
   for (const name of names) {
     const qa = a.bones[name] ?? restRotation(name);
     const qb = b.bones[name] ?? restRotation(name);
-    out.bones[name] = slerp(qa, qb, t);
+    if (route) {
+      const from = route.from.bones[name] ?? restRotation(name);
+      const to = alignHemisphere(from, route.to.bones[name] ?? restRotation(name));
+      out.bones[name] = slerp(alignHemisphere(from, qa), alignHemisphere(to, qb), t, true);
+    } else {
+      out.bones[name] = slerp(qa, qb, t);
+    }
   }
   const exprNames = new Set([...Object.keys(a.expressions), ...Object.keys(b.expressions)]);
   for (const name of exprNames) {

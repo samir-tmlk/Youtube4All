@@ -48,7 +48,7 @@ import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
 import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
 import { type StrokeWindow, resolveStroke } from "./stroke";
-import { type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
+import { type BlendRoute, type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
 
 export interface ClipResolver {
   getClip(signId: string): SignClip | undefined;
@@ -338,8 +338,9 @@ export class MotionScheduler {
         const prep = next ? this.prepMs(seg, next) : 0;
         if (next && t >= next.start - prep) {
           // Preparation: from wherever the idle motion is toward the stroke start.
+          const route = { from: this.idlePose(seg, next.start - prep), to: this.segmentPose(next, next.start) };
           const at = (s: number): Pose =>
-            this.transition(this.idlePose(seg, next.start - prep + s * prep), this.segmentPose(next, next.start), s);
+            this.transition(this.idlePose(seg, next.start - prep + s * prep), route.to, s, route);
           if (!next.arrival || next.arrival.from !== seg) next.arrival = { from: seg, separation: this.movementSeparation(at) };
           pose = separated(at, (t - (next.start - prep)) / prep, next.arrival.separation);
         } else {
@@ -472,9 +473,10 @@ export class MotionScheduler {
    */
   private passagePose(prev: Segment, next: Segment, t: number): Pose {
     const windowEnd = next.start + this.blendInMs(next);
+    const route = { from: this.segmentPose(prev, prev.end), to: this.segmentPose(next, next.start) };
     const at = (s: number): Pose => {
       const time = prev.end + s * (windowEnd - prev.end);
-      return this.transition(this.segmentPose(prev, prev.end), this.segmentPose(next, Math.max(time, next.start)), s);
+      return this.transition(route.from, this.segmentPose(next, Math.max(time, next.start)), s, route);
     };
     if (!next.arrival || next.arrival.from !== prev) next.arrival = { from: prev, separation: this.movementSeparation(at) };
     return separated(at, (t - prev.end) / (windowEnd - prev.end), next.arrival.separation);
@@ -534,9 +536,9 @@ export class MotionScheduler {
   }
 
   /** Hermite-eased SLERP between two poses, with forward arcs on the arms. */
-  private transition(a: Pose, b: Pose, s: number): Pose {
+  private transition(a: Pose, b: Pose, s: number, route?: BlendRoute): Pose {
     const e = smoothstep(s);
-    const pose = blendPoses(a, b, e);
+    const pose = blendPoses(a, b, e, route);
     const bulge = Math.sin(Math.PI * e);
     if (bulge > 1e-3) {
       for (const side of ["right", "left"] as const) {

@@ -78,8 +78,10 @@ describe("arms never pass through each other", () => {
 
   it("LOVE at every locus and next to other signs, without jumps", () => {
     // Each sign is separated on its own, so the blend between two signs may still
-    // brush for an instant (measured: 48 ms, LOVE -> ANSWER at right_far).
+    // brush for an instant (measured: 48 ms, LOVE -> ANSWER at right_far). That
+    // blend runs into the first 35% of the sign that follows.
     const MAX_BRUSH_MS = 60;
+    const BLEND_IN = 0.35;
     for (const locus of ["center", "left_far", "right_far", "high_center", "signer_self", "addressee"] as const) {
       const { scheduler, end } = schedule(["LOVE", "ANSWER", "LOVE", "YELLOW", "HELP", "LOVE"], locus);
       let prev = scheduler.sample(300).bones;
@@ -87,7 +89,8 @@ describe("arms never pass through each other", () => {
       for (let t = 304; t < end; t += 4) {
         const { bones } = scheduler.sample(t);
         const distance = armDistance(bones);
-        if (scheduler.describe(t)?.label) expect(distance, `${locus}@${t}`).toBeGreaterThan(ARM_OVERLAP_M);
+        const signing = scheduler.getSegments().some((s) => t >= s.start + BLEND_IN * (s.end - s.start) && t < s.end);
+        if (signing) expect(distance, `${locus}@${t}`).toBeGreaterThan(ARM_OVERLAP_M);
         else if (distance < ARM_OVERLAP_M) brushMs += 4;
         for (const side of ["right", "left"] as const) {
           const step = vLength(vSub(palmPosition(side, bones), palmPosition(side, prev)));
