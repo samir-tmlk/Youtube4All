@@ -121,19 +121,21 @@ def create_app(
         x_llm_mode: str | None = Header(default=None, alias="X-LLM-Mode"),
         x_llm_base_url: str | None = Header(default=None, alias="X-LLM-Base-Url"),
         x_llm_model: str | None = Header(default=None, alias="X-LLM-Model"),
+        x_llm_api_key: str | None = Header(default=None, alias="X-LLM-Api-Key"),
     ) -> HealthResponse:
         resolved = cfg.resolve_llm_config(
             header_mode=x_llm_mode,
             header_base_url=x_llm_base_url,
             header_model=x_llm_model,
+            header_api_key=x_llm_api_key,
         )
-        endpoint_key = pipeline.build_endpoint_key(resolved)
+        llm_reachable = await pipeline.check_llm_reachable(resolved)
         return HealthResponse(
             status="ok",
             version=__version__,
             llm_mode=resolved.mode,
             active_model=resolved.model,
-            llm_reachable=pipeline.is_llm_reachable(endpoint_key),
+            llm_reachable=llm_reachable,
             default_pack_id=cfg.default_pack_id,
             available_packs=registry.list_pack_ids(),
         )

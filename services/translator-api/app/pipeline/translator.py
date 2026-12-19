@@ -309,6 +309,9 @@ class LlmCircuitBreaker:
     def is_proven_healthy(self, endpoint_key: str) -> bool:
         return endpoint_key in self._proven_healthy and not self.is_open(endpoint_key)
 
+    def has_recent_failure(self, endpoint_key: str) -> bool:
+        return self.is_open(endpoint_key) or self._consecutive_failures.get(endpoint_key, 0) > 0
+
     def last_error(self, endpoint_key: str) -> tuple[str, str] | None:
         return self._last_error.get(endpoint_key)
 
@@ -380,9 +383,38 @@ class TranslationPipeline:
             cooldown_seconds=settings.llm_breaker_cooldown_seconds,
         )
         self._draft_cache = _DraftLruCache(max_size=settings.translation_cache_size)
+        self._probe_cache: dict[str, tuple[bool, float]] = {}
 
     def is_llm_reachable(self, endpoint_key: str) -> bool:
-        return not self._breaker.is_open(endpoint_key)
+        if self._breaker.has_recent_failure(endpoint_key):
+            return False
+        cached = self._probe_cache.get(endpoint_key)
+        if cached is not None and time.monotonic() < cached[1]:
+            return cached[0]
+        return True
+
+    async def check_llm_reachable(
+        self,
+        llm_config: ResolvedLlmConfig,
+        *,
+        probe_ttl_seconds: float = 10.0,
+    ) -> bool:
+        """Check whether the configured LLM endpoint is actually reachable (cached short probe, X-19)."""
+        endpoint_key = self.build_endpoint_key(llm_config)
+        if self._breaker.has_recent_failure(endpoint_key):
+            return False
+        if self._breaker.is_proven_healthy(endpoint_key):
+            return True
+
+        now = time.monotonic()
+        cached = self._probe_cache.get(endpoint_key)
+        if cached is not None and now < cached[1]:
+            return cached[0]
+
+        reachable = await self._llm_client.probe_endpoint(llm_config)
+        expires = now + max(1.0, probe_ttl_seconds)
+        self._probe_cache[endpoint_key] = (reachable, expires)
+        return reachable
 
     def is_llm_proven_healthy(self, endpoint_key: str) -> bool:
         return self._breaker.is_proven_healthy(endpoint_key)
@@ -501,11 +533,13 @@ class TranslationPipeline:
                     cue_duration_ms=cue_duration_ms,
                 )
                 self._breaker.record_success(endpoint_key)
+                self._probe_cache[endpoint_key] = (True, time.monotonic() + 10.0)
                 self._draft_cache.put(cache_key, draft)
             except LlmProviderError as exc:
                 safe_msg = sanitize_error_message(exc.message)
                 if exc.code in ("LLM_CONNECTION_ERROR", "LLM_TIMEOUT", "LLM_API_ERROR"):
                     self._breaker.record_failure(endpoint_key, code=exc.code, message=safe_msg)
+                    self._probe_cache[endpoint_key] = (False, time.monotonic() + 10.0)
                 # Never mask explicit missing API key configuration errors in online mode
                 if exc.code == "MISSING_API_KEY" or not self._settings.enable_heuristic_fallback:
                     raise

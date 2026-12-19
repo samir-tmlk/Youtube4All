@@ -603,3 +603,137 @@ def test_r10c_fallback_emits_sanitized_nonfatal_sse_error_alongside_score() -> N
     assert "[REDACTED]" in errors[0]["message"]
     assert done["translated_count"] == 1
     assert done["error_count"] == 1
+
+
+def test_x19_health_reports_actual_llm_reachability_and_caches_probe() -> None:
+    # 1. Real unreachable local endpoint -> /health immediately reports llm_reachable=False
+    offline_settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        LLM_MODE="local",
+        LOCAL_LLM_BASE_URL="http://127.0.0.1:1/v1",
+    )
+    offline_client = TestClient(create_app(settings=offline_settings))
+    resp = offline_client.get("/health")
+    assert resp.status_code == 200
+    assert resp.json()["llm_reachable"] is False
+
+    # 2. Online mode (extension never sends X-LLM-Api-Key on /health) stays optimistically reachable until failure
+    resp_online = offline_client.get(
+        "/health",
+        headers={"X-LLM-Mode": "online", "X-LLM-Model": "gpt-4.1-mini"},
+    )
+    assert resp_online.status_code == 200
+    assert resp_online.json()["llm_reachable"] is True
+
+    # 3. Cached probe + immediate flip to unreachable after first connection failure
+    class _ProbingLlmClient(_RecordingLlmClient):
+        def __init__(self, *, probe_result: bool, error: LlmProviderError | None = None):
+            super().__init__(error=error)
+            self.probe_result = probe_result
+            self.probe_calls = 0
+
+        async def probe_endpoint(self, config: ResolvedLlmConfig, *, timeout_seconds: float = 0.35) -> bool:
+            _ = (config, timeout_seconds)
+            self.probe_calls += 1
+            return self.probe_result
+
+    prober = _ProbingLlmClient(
+        probe_result=True,
+        error=LlmProviderError("LLM_CONNECTION_ERROR", "Connection refused"),
+    )
+    app = create_app(
+        settings=Settings(
+            PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+            LLM_BREAKER_THRESHOLD=3,
+            ENABLE_HEURISTIC_FALLBACK=True,
+        ),
+        llm_client=prober,
+    )
+    client = TestClient(app)
+
+    assert client.get("/health").json()["llm_reachable"] is True
+    assert client.get("/health").json()["llm_reachable"] is True
+    assert prober.probe_calls == 1  # Second /health hit the TTL cache
+
+    # Single failed cue immediately marks endpoint unreachable before threshold=3 is reached
+    stream_resp = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "vid-x19",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 1500, "text": "Hello"}],
+        },
+    )
+    assert stream_resp.status_code == 200
+    assert client.get("/health").json()["llm_reachable"] is False
+
+
+def test_retriever_scales_sub_15ms_at_2500_signs() -> None:
+    import time
+
+    from sign_dsl import LexiconEntry, PackManifest
+
+    from app.pipeline.retriever import LexicalRetriever
+
+    entries = [
+        LexiconEntry(
+            sign_id=f"SIGN_{i:04d}",
+            gloss=f"WORD{i}",
+            aliases=[f"word{i}", f"concept_{i}"],
+            tags=["asl"],
+            duration_ms=600,
+            clip_path=f"clips/SIGN_{i:04d}.signclip.json",
+        )
+        for i in range(2498)
+    ]
+    entries.extend(
+        [
+            LexiconEntry(
+                sign_id="PROGRAMMING",
+                gloss="PROGRAMMING",
+                aliases=["programming", "coding", "developer"],
+                tags=["tech"],
+                duration_ms=700,
+                clip_path="clips/PROGRAMMING.signclip.json",
+            ),
+            LexiconEntry(
+                sign_id="YOUTUBE",
+                gloss="YOUTUBE",
+                aliases=["youtube", "video", "channel"],
+                tags=["media"],
+                duration_ms=650,
+                clip_path="clips/YOUTUBE.signclip.json",
+            ),
+        ]
+    )
+    manifest = PackManifest(
+        version="1.0",
+        pack_id="asl-scale-2500",
+        language="ASL",
+        display_name="Scale Test 2500",
+        license="CC0-1.0",
+        signs=entries,
+    )
+
+    retriever = LexicalRetriever()
+    retriever.index_manifest(manifest)
+
+    queries = [
+        "Welcome to my YouTube channel about programming",
+        "Let us learn coding and build software together",
+        "concept_1234 is important for word500",
+    ]
+    t0 = time.perf_counter()
+    for _ in range(20):
+        for q in queries:
+            res = retriever.retrieve("asl-scale-2500", q, top_k=40)
+            assert len(res) == 40
+    avg_ms = ((time.perf_counter() - t0) / (20 * len(queries))) * 1000.0
+    assert avg_ms < 15.0, f"Retriever too slow at 2,500 signs: {avg_ms:.2f} ms/query"
+
+    top = retriever.retrieve("asl-scale-2500", "YouTube programming tutorial", top_k=10)
+    top_ids = {e.sign_id for e in top}
+    assert "PROGRAMMING" in top_ids
+    assert "YOUTUBE" in top_ids
