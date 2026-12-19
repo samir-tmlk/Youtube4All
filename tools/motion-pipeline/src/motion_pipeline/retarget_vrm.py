@@ -619,7 +619,7 @@ def retarget_pose_sequence_to_vrm(
         ]
 
     all_exprs = {k for f in frames for k in f.blendshapes}
-    expression_tracks: dict[str, list[ScalarKeyframe]] = {}
+    raw_expression_tracks: dict[str, list[ScalarKeyframe]] = {}
     for expr_name in sorted(all_exprs):
         peak = max((f.blendshapes.get(expr_name, 0.0) for f in frames), default=0.0)
         if peak < expression_threshold:
@@ -629,9 +629,14 @@ def retarget_pose_sequence_to_vrm(
             t_ms = min(duration_ms, rel_times[i])
             val = max(0.0, min(1.0, float(frame.blendshapes.get(expr_name, 0.0))))
             expr_dedup[t_ms] = round(val, 4)
-        expression_tracks[expr_name] = [
+        raw_expression_tracks[expr_name] = [
             ScalarKeyframe(t_ms=t, v=expr_dedup[t]) for t in sorted(expr_dedup.keys())
         ]
+
+    expression_tracks = normalize_mocap_expression_tracks(
+        raw_expression_tracks,
+        expression_threshold=expression_threshold,
+    )
 
     stroke = _estimate_mocap_stroke(
         smoothed_joints,
@@ -653,6 +658,87 @@ def retarget_pose_sequence_to_vrm(
         bone_tracks=bone_tracks,
         expression_tracks=expression_tracks,
     )
+
+
+# MediaPipe FaceLandmarker gaze and static resting-face bias filters:
+# Webcam signers often look slightly down at a prompt screen, which causes MediaPipe
+# to emit high static eyeLookDown (~0.64) and eyeBlink (~0.47) baselines throughout the
+# entire recording even while the signer's eyes are open.
+_DROPPED_MOCAP_GAZE_TRACKS: frozenset[str] = frozenset(
+    {
+        "eyeLookDownLeft",
+        "eyeLookDownRight",
+        "eyeLookUpLeft",
+        "eyeLookUpRight",
+        "eyeLookInLeft",
+        "eyeLookInRight",
+        "eyeLookOutLeft",
+        "eyeLookOutRight",
+    }
+)
+_EYE_BLINK_TRACKS: frozenset[str] = frozenset({"eyeBlinkLeft", "eyeBlinkRight"})
+_BASELINE_BIASED_EXPRESSION_TRACKS: frozenset[str] = frozenset(
+    {
+        "eyeSquintLeft",
+        "eyeSquintRight",
+        "browDownLeft",
+        "browDownRight",
+        "mouthDimpleLeft",
+        "mouthDimpleRight",
+        "mouthPressLeft",
+        "mouthPressRight",
+        "mouthShrugLower",
+        "mouthShrugUpper",
+        "mouthPucker",
+    }
+)
+
+
+def normalize_mocap_expression_tracks(
+    tracks: dict[str, list[ScalarKeyframe]],
+    *,
+    expression_threshold: float = 0.05,
+    min_blink_delta: float = 0.30,
+) -> dict[str, list[ScalarKeyframe]]:
+    """Strip static MediaPipe webcam gaze/eyelid-droop bias while preserving dynamic facial NMMs."""
+    cleaned: dict[str, list[ScalarKeyframe]] = {}
+    for name, kfs in tracks.items():
+        if not kfs or name in _DROPPED_MOCAP_GAZE_TRACKS:
+            continue
+
+        vals = sorted(k.v for k in kfs)
+        p15 = vals[int(0.15 * (len(vals) - 1))]
+
+        if name in _EYE_BLINK_TRACKS:
+            peak_delta = vals[-1] - p15
+            # Ignore static eyelid droop (e.g. 0.72 -> 0.84); keep only genuine dynamic blinks
+            if peak_delta < min_blink_delta:
+                continue
+            denom = max(0.35, 1.0 - p15)
+            cleaned[name] = [
+                ScalarKeyframe(
+                    t_ms=k.t_ms,
+                    v=round(max(0.0, min(1.0, (k.v - p15) / denom)), 4),
+                )
+                for k in kfs
+            ]
+        elif name in _BASELINE_BIASED_EXPRESSION_TRACKS and p15 > 0.02:
+            peak_delta = vals[-1] - p15
+            if peak_delta < max(expression_threshold, 0.08):
+                continue
+            cleaned[name] = [
+                ScalarKeyframe(
+                    t_ms=k.t_ms,
+                    v=round(max(0.0, min(1.0, k.v - p15)), 4),
+                )
+                for k in kfs
+            ]
+        else:
+            if vals[-1] < expression_threshold:
+                continue
+            cleaned[name] = kfs
+
+    return cleaned
 
 
 def _estimate_mocap_stroke(

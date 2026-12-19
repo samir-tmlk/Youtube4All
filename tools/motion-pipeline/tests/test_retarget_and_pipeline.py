@@ -715,3 +715,46 @@ def test_audit_and_smart_merge_detects_pre_x17_and_upgrades_procedural(tmp_path:
         (out_dir / "clips" / "WORK.signclip.json").read_text(encoding="utf-8")
     )
     assert merged_clip.source == "mocap_mediapipe"
+
+
+def test_mocap_expression_normalization_removes_closed_eye_bias_keeps_real_blinks() -> None:
+    from sign_dsl import ScalarKeyframe
+
+    from motion_pipeline.retarget_vrm import normalize_mocap_expression_tracks
+
+    raw = {
+        # Static downward-gaze eyelid droop (0.72..0.84) -> must be dropped so eyes stay open
+        "eyeBlinkLeft": [
+            ScalarKeyframe(t_ms=0, v=0.72),
+            ScalarKeyframe(t_ms=200, v=0.78),
+            ScalarKeyframe(t_ms=400, v=0.84),
+            ScalarKeyframe(t_ms=600, v=0.76),
+        ],
+        # Genuine dynamic blink (0.25 -> 0.92 -> 0.25) -> preserved with 0.0 baseline
+        "eyeBlinkRight": [
+            ScalarKeyframe(t_ms=0, v=0.25),
+            ScalarKeyframe(t_ms=200, v=0.92),
+            ScalarKeyframe(t_ms=400, v=0.28),
+            ScalarKeyframe(t_ms=600, v=0.25),
+        ],
+        # Webcam downward gaze -> dropped so avatar keeps viewer eye contact
+        "eyeLookDownLeft": [
+            ScalarKeyframe(t_ms=0, v=0.85),
+            ScalarKeyframe(t_ms=600, v=0.90),
+        ],
+        # Genuine eyebrow raise -> preserved untouched
+        "browInnerUp": [
+            ScalarKeyframe(t_ms=0, v=0.05),
+            ScalarKeyframe(t_ms=300, v=0.65),
+            ScalarKeyframe(t_ms=600, v=0.05),
+        ],
+    }
+
+    cleaned = normalize_mocap_expression_tracks(raw)
+    assert "eyeBlinkLeft" not in cleaned
+    assert "eyeLookDownLeft" not in cleaned
+    assert "eyeBlinkRight" in cleaned
+    assert cleaned["eyeBlinkRight"][0].v == 0.0
+    assert cleaned["eyeBlinkRight"][1].v > 0.8
+    assert "browInnerUp" in cleaned
+    assert cleaned["browInnerUp"][1].v == 0.65
