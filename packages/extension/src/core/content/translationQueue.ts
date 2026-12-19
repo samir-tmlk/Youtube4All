@@ -57,12 +57,19 @@ export class TranslationQueue {
   private readonly batchSize: number;
   private readonly retryDelayMs: number;
   private readonly wallNow: () => number;
+  private packId: string;
 
   constructor(private readonly opts: QueueOptions) {
+    this.packId = opts.packId;
     this.lookaheadMs = opts.lookaheadMs ?? 30_000;
     this.batchSize = opts.batchSize ?? 8;
     this.retryDelayMs = opts.retryDelayMs ?? 8_000;
     this.wallNow = opts.now ?? (() => Date.now());
+  }
+
+  /** Language pack for the next requests; call `reset` to redo earlier ones. */
+  setPack(packId: string): void {
+    this.packId = packId;
   }
 
   /** Starts a new video/track context; drops all pending work. */
@@ -166,7 +173,7 @@ export class TranslationQueue {
     this.inflight = this.opts.transport.translate(
       {
         video_id: ctx.videoId || "unknown",
-        pack_id: this.opts.packId,
+        pack_id: this.packId,
         source_language: ctx.sourceLanguage,
         target_language: this.opts.targetLanguage,
         cues: batch,

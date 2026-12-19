@@ -3,13 +3,14 @@
  * fixtures, no network) and Live Mode (Translator API over HTTP/SSE).
  */
 
-import type { HealthResponse, SignClip, TranslateStreamRequest } from "@youtube4all/sign-dsl";
+import type { HealthResponse, PackSummary, SignClip, TranslateStreamRequest } from "@youtube4all/sign-dsl";
 import {
   type ClientConfig,
   type TranslateHandlers,
   getHealth,
   getPackManifestWithRevision,
   getSignClip,
+  listPacks,
   streamTranslate,
   TranslatorHttpError,
 } from "../api/translatorClient";
@@ -18,11 +19,12 @@ import { getMockClip } from "../mock/mockClips";
 import { mockStreamTranslate } from "../mock/mockTranslator";
 import { FIXTURE_MANIFEST } from "../mock/fixtures";
 import type { LlmTestReport } from "../messaging";
-import type { ExtensionSettings } from "../settings";
+import { type ExtensionSettings, PACK_ID_RE } from "../settings";
 
 const MAX_CACHED_CLIPS = 500;
 const MANIFEST_TTL_MS = 10 * 60 * 1000;
 const MANIFEST_RETRY_MS = 15 * 1000;
+const PACK_LIST_TIMEOUT_MS = 5000;
 
 export interface TranslationServiceOptions {
   /** Simulated per-cue latency in Mock Mode (ms). */
@@ -134,6 +136,13 @@ export class TranslationService {
     } finally {
       this.inflight.delete(key);
     }
+  }
+
+  /** Language packs the configured backend offers. */
+  async listPacks(): Promise<PackSummary[]> {
+    const s = await this.getSettings();
+    const { packs } = await listPacks(this.config(s), AbortSignal.timeout(PACK_LIST_TIMEOUT_MS));
+    return packs.filter((p) => PACK_ID_RE.test(p.pack_id));
   }
 
   /** Warms the manifest (pack version + sign list) for a pack; never rejects. */

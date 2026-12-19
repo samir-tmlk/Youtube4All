@@ -7,7 +7,7 @@
  */
 
 import { browser } from "wxt/browser";
-import { requestHealth } from "@/core/content/transport";
+import { requestHealth, requestPacks } from "@/core/content/transport";
 import type { DebugSnapshot } from "@/core/debug";
 import { type CacheStatsResult, DEBUG_SNAPSHOT_REQUEST, type LlmTestResult } from "@/core/messaging";
 import { loadSettings, saveSettings } from "@/core/settings";
@@ -24,7 +24,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 // --- settings -------------------------------------------------------------------
 
 const enabled = document.querySelector<HTMLInputElement>("input[name=enabled]")!;
-const settings = mountSettingsForm($("form-host"), store, browser.storage.onChanged);
+const settings = mountSettingsForm($("form-host"), store, browser.storage.onChanged, requestPacks);
 settings.onChange((s) => {
   enabled.checked = s.enabled;
   void refreshHealth();
