@@ -47,7 +47,6 @@ import { findHandSpread, spreadHands } from "./handContact";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
 import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
-import { repairThumbs } from "./thumbRepair";
 import { type StrokeWindow, resolveStroke } from "./stroke";
 import { type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
 
@@ -255,9 +254,8 @@ export class MotionScheduler {
           hand: tok.dominant_hand ?? "right",
         } as const;
         if (tok.kind === "sign") {
-          const source = this.clips.getClip(tok.sign_id);
-          if (source) {
-            const clip = repairThumbs(source);
+          const clip = this.clips.getClip(tok.sign_id);
+          if (clip) {
             const window: StrokeWindow = this.opts.useStroke
               ? resolveStroke(clip)
               : { start: 0, end: clip.duration_ms, source: "full" };
