@@ -32,6 +32,12 @@ describe("settings", () => {
     expect(s).toEqual(DEFAULT_SETTINGS);
   });
 
+  it("keeps valid overlay parts and shows every part by default", () => {
+    const { overlayParts } = sanitizeSettings({ overlayParts: { status: false, signName: "no", unknown: false } });
+    expect(overlayParts).toEqual({ ...DEFAULT_SETTINGS.overlayParts, status: false });
+    expect(Object.values(DEFAULT_SETTINGS.overlayParts).every(Boolean)).toBe(true);
+  });
+
   it("round-trips through storage and merges partial LLM patches", async () => {
     const area = memoryArea();
     await saveSettings(area, { mode: "live", llm: { mode: "online", apiKey: "sk-1" } });

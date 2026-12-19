@@ -21,8 +21,9 @@ player. **Mock Mode is the default**, so no backend is needed.
 - **Popup** — avatar on/off, Mock vs Live, backend URL, LLM mode (`X-LLM-Mode`), optional
   BYOK (`X-LLM-Base-Url`, `X-LLM-Model`, `X-LLM-Api-Key`) with provider presets (Gemini
   OpenAI-compatible, OpenAI, Groq, local Ollama) and warnings for retired model ids or missing
-  keys, skin picker, custom VRM URL, interpolation, face close-up, caption language, and a
-  button that opens the side panel.
+  keys, skin picker, custom VRM URL, interpolation, caption language, switches for each part
+  of the overlay (title bar, status, sign name, caption text, face close-up, background), and
+  a button that opens the side panel.
 - **Side Panel** — the same settings plus:
   - a live **gloss debugger** for the active tab: current gloss/letter, the source caption,
     non-manual markers, a timeline around the playhead, and per-sign locus, hand and played

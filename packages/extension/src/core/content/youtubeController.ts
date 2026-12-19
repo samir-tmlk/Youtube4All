@@ -139,6 +139,7 @@ export class YoutubeSignController {
 
     this.overlay = new SignOverlay(player, {
       initialRect: this.settings.overlayRect ?? undefined,
+      parts: this.settings.overlayParts,
       onRectChange: (rect) => this.save({ overlayRect: rect }),
       onClose: () => this.save({ enabled: false }),
     });
@@ -200,6 +201,7 @@ export class YoutubeSignController {
     }
     if (prev.interpolation !== next.interpolation) this.scheduler.setInterpolation(next.interpolation);
     this.stage?.setFaceCloseUp(next.faceCloseUp);
+    this.overlay.setParts(next.overlayParts);
     if (JSON.stringify(prev.overlayRect) !== JSON.stringify(next.overlayRect)) {
       this.overlay.setRect(next.overlayRect ?? DEFAULT_RECT);
     }

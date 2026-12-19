@@ -152,4 +152,17 @@ describe("settings form presets", () => {
     expect(saved).toMatchObject({ mode: "online", model: "llama-3.3-70b-versatile", apiKey: "k" });
     await vi.waitFor(() => expect((form.querySelector("[data-role=llm-warnings]") as HTMLElement).hidden).toBe(true));
   });
+
+  it("saves which overlay parts are shown", async () => {
+    const store = memoryStore({ overlayParts: { ...DEFAULT_SETTINGS.overlayParts, status: false } });
+    const handle = mountSettingsForm(document.createElement("div"), store);
+    await vi.waitFor(() => expect(handle.current()).not.toBeNull());
+    const box = (name: string) => handle.form.elements.namedItem(`parts.${name}`) as HTMLInputElement;
+    expect([box("status").checked, box("titleBar").checked]).toEqual([false, true]);
+    box("titleBar").checked = false;
+    box("titleBar").dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() =>
+      expect((store.data[SETTINGS_KEY] as ExtensionSettings).overlayParts).toMatchObject({ titleBar: false, status: false, signName: true }),
+    );
+  });
 });

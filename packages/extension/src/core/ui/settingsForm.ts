@@ -9,6 +9,7 @@
 import skinsManifest from "@avatars/skins.json";
 import { LLM_PRESETS, applyPreset, llmConfigWarnings, matchPreset } from "../llmPresets";
 import { CUSTOM_SKIN_ID, type SkinsManifest } from "../engine/skinRegistry";
+import { DEFAULT_PARTS, type OverlayParts } from "../overlay/overlay";
 import {
   type ExtensionSettings,
   SETTINGS_KEY,
@@ -60,10 +61,23 @@ const TEMPLATE = `
       <option value="slerp">SLERP (linear)</option>
     </select>
   </label>
-  <label class="check"><input name="faceCloseUp" type="checkbox" /> Face close-up (eyebrows &amp; mouth)</label>
   <label>Caption language <input name="captionLang" type="text" maxlength="3" placeholder="en" /></label>
+</fieldset>
+<fieldset>
+  <legend>Show in overlay</legend>
+  <div class="checks">
+    <label class="check"><input name="parts.titleBar" type="checkbox" /> Title bar</label>
+    <label class="check"><input name="parts.status" type="checkbox" /> Status</label>
+    <label class="check"><input name="parts.signName" type="checkbox" /> Sign name</label>
+    <label class="check"><input name="parts.captionText" type="checkbox" /> Caption text</label>
+    <label class="check"><input name="faceCloseUp" type="checkbox" /> Face close-up</label>
+    <label class="check"><input name="parts.background" type="checkbox" /> Background</label>
+  </div>
+  <p class="hint">Without the title bar, point at the avatar to move, resize or close it.</p>
   <button type="button" data-action="reset-overlay">Reset overlay position</button>
 </fieldset>`;
+
+const PARTS = Object.keys(DEFAULT_PARTS) as (keyof OverlayParts)[];
 
 export interface SettingsFormHandle {
   form: HTMLFormElement;
@@ -137,6 +151,7 @@ export function mountSettingsForm(
     field<HTMLSelectElement>("interpolation").value = s.interpolation;
     field<HTMLInputElement>("captionLang").value = s.captionLang;
     field<HTMLInputElement>("faceCloseUp").checked = s.faceCloseUp;
+    for (const part of PARTS) field<HTMLInputElement>(`parts.${part}`).checked = s.overlayParts[part];
     for (const el of form.querySelectorAll<HTMLElement>("[data-live-only]")) el.hidden = s.mode !== "live";
     for (const l of listeners) l(s);
   };
@@ -155,6 +170,9 @@ export function mountSettingsForm(
     interpolation: field<HTMLSelectElement>("interpolation").value as ExtensionSettings["interpolation"],
     captionLang: field<HTMLInputElement>("captionLang").value.trim().toLowerCase() || "en",
     faceCloseUp: field<HTMLInputElement>("faceCloseUp").checked,
+    overlayParts: Object.fromEntries(
+      PARTS.map((part) => [part, field<HTMLInputElement>(`parts.${part}`).checked]),
+    ) as unknown as OverlayParts,
   });
 
   form.addEventListener("change", (e) => {

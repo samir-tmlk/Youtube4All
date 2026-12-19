@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CaptionCue } from "@youtube4all/sign-dsl";
 import { DomCaptionObserver, readCaptionLines } from "@/core/captions/domCaptions";
-import { DEFAULT_RECT, SignOverlay, clampRect, isValidRelRect, toPixels } from "@/core/overlay/overlay";
+import { DEFAULT_PARTS, DEFAULT_RECT, SignOverlay, clampRect, isValidRelRect, toPixels } from "@/core/overlay/overlay";
 
 function player(width = 1280, height = 720): HTMLDivElement {
   const el = document.createElement("div");
@@ -86,6 +86,24 @@ describe("SignOverlay (Shadow DOM)", () => {
     grip.dispatchEvent(pe("pointerup", -1000, -1000));
     expect(o.getRect().w * 1000).toBeCloseTo(120);
     expect(o.getRect().h * 500).toBeCloseTo(120);
+  });
+
+  it("shows and hides its parts, and tells the canvas about the new room", () => {
+    const o = new SignOverlay(player(), { parts: { ...DEFAULT_PARTS, captionText: false } });
+    expect(o.host.getAttributeNames().filter((n) => n.startsWith("data-no-"))).toEqual(["data-no-caption-text"]);
+    const onSize = vi.fn();
+    o.onResize(onSize);
+    onSize.mockClear();
+    o.setParts({ titleBar: false, status: false, signName: false, captionText: true, background: false });
+    expect(o.host.getAttributeNames().filter((n) => n.startsWith("data-no-")).sort()).toEqual([
+      "data-no-background",
+      "data-no-sign-name",
+      "data-no-status",
+      "data-no-title-bar",
+    ]);
+    expect(onSize).toHaveBeenCalled();
+    o.setParts(DEFAULT_PARTS);
+    expect(o.host.getAttributeNames().some((n) => n.startsWith("data-no-"))).toBe(false);
   });
 
   it("hides via the close button and notifies the owner", () => {

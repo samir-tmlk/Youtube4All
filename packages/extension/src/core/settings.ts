@@ -6,7 +6,7 @@
 import type { LlmOverrides } from "./api/translatorClient";
 import { DEFAULT_BACKEND_URL } from "./api/translatorClient";
 import type { InterpolationMode } from "./engine/clipSampler";
-import { type RelRect, isValidRelRect } from "./overlay/overlay";
+import { DEFAULT_PARTS, type OverlayParts, type RelRect, isValidRelRect } from "./overlay/overlay";
 
 export type TranslationMode = "mock" | "live";
 
@@ -21,6 +21,7 @@ export interface ExtensionSettings {
   customVrmUrl: string;
   interpolation: InterpolationMode;
   overlayRect: RelRect | null;
+  overlayParts: OverlayParts;
   /** Preferred caption language for proactive track capture (ISO 639-1). */
   captionLang: string;
   /** Picture-in-picture face close-up so non-manual markers stay legible. */
@@ -39,6 +40,7 @@ export const DEFAULT_SETTINGS: Readonly<ExtensionSettings> = Object.freeze<Exten
   customVrmUrl: "",
   interpolation: "hermite",
   overlayRect: null,
+  overlayParts: DEFAULT_PARTS,
   captionLang: "en",
   faceCloseUp: true,
 });
@@ -55,6 +57,15 @@ function httpUrl(v: unknown, fallback: string): string {
   } catch {
     return fallback;
   }
+}
+
+function overlayParts(v: unknown): OverlayParts {
+  const raw = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const parts = { ...DEFAULT_PARTS };
+  for (const key of Object.keys(parts) as (keyof OverlayParts)[]) {
+    if (typeof raw[key] === "boolean") parts[key] = raw[key];
+  }
+  return parts;
 }
 
 /** Merges untrusted stored data over the defaults, dropping invalid fields. */
@@ -77,6 +88,7 @@ export function sanitizeSettings(raw: unknown): ExtensionSettings {
     customVrmUrl: r.customVrmUrl === "" ? "" : httpUrl(r.customVrmUrl, ""),
     interpolation: r.interpolation === "slerp" ? "slerp" : "hermite",
     overlayRect: isValidRelRect(r.overlayRect) ? r.overlayRect : null,
+    overlayParts: overlayParts(r.overlayParts),
     captionLang: typeof r.captionLang === "string" && /^[a-z]{2,3}$/.test(r.captionLang) ? r.captionLang : "en",
     faceCloseUp: typeof r.faceCloseUp === "boolean" ? r.faceCloseUp : DEFAULT_SETTINGS.faceCloseUp,
   };
