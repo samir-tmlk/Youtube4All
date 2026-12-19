@@ -3180,7 +3180,7 @@
         "popsign",
         "response"
       ],
-      "duration_ms": 1500,
+      "duration_ms": 300,
       "clip_path": "clips/NO.signclip.json"
     },
     {

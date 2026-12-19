@@ -579,3 +579,24 @@ def test_x17_thumb_roundtrip_all_poses_and_both_hands() -> None:
                         f"{side} {pose_name} bent backwards: prox={math.degrees(prox_away):.1f}deg, "
                         f"dist={math.degrees(dist_away):.1f}deg"
                     )
+
+
+def test_x18_authored_two_handed_signs_have_hand_orientations_and_no_overlap() -> None:
+    """X-18: every authored two-handed starter sign has wrist orientations and clear hand geometry."""
+    from motion_pipeline.biomechanical_qc import measure_clip_geometry
+    from motion_pipeline.starter_pack_generator import STARTER_SPECS, _build_clip
+
+    two_handed = [s for s in STARTER_SPECS if s.anchor_hand == "both"]
+    assert len(two_handed) >= 27
+    for spec in two_handed:
+        clip = _build_clip(spec)
+        assert clip.bone_tracks.get("rightHand"), f"{spec.sign_id} missing rightHand track"
+        assert clip.bone_tracks.get("leftHand"), f"{spec.sign_id} missing leftHand track"
+        geom = measure_clip_geometry(clip)
+        assert geom.min_arm_arm_dist_m is not None
+        assert geom.min_arm_arm_dist_m >= 0.06, (
+            f"{spec.sign_id} forearms too close: {geom.min_arm_arm_dist_m:.3f}m"
+        )
+        assert geom.max_forearm_torso_pen_m == 0.0, (
+            f"{spec.sign_id} grazes torso: {geom.max_forearm_torso_pen_m:.3f}m"
+        )
