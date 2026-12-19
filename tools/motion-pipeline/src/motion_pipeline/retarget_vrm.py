@@ -338,67 +338,100 @@ _FINGER_REST_SPLAY_RAD: dict[str, float] = {
     "Little": -0.10,
 }
 
+# Rest thumb bone direction in VRM 1.0 normalized hand space (right hand; X mirrored for left)
+_RIGHT_THUMB_REST_DIR: Vec3 = _unit((-0.6, -0.15, 0.78)) or (-0.6, -0.15, 0.78)
+_LEFT_THUMB_REST_DIR: Vec3 = _unit((0.6, -0.15, 0.78)) or (0.6, -0.15, 0.78)
+
 
 def _solve_hand_fingers(
     hand_points: list[Vec3],
     side: str,
 ) -> dict[str, Quat]:
-    """Compute VRM 1.0 finger phalanx quaternions (curl + MCP splay + 3D thumb opposition).
+    """Compute VRM 1.0 finger phalanx quaternions (curl + MCP splay + 3D thumb chain).
 
     In VRM 1.0 normalized T-pose:
     - Right hand fingers point -X, palm faces -Y, thumb is +Z:
-      flexion is +Z; splay toward thumb (+Z) is +Y.
+      finger flexion is +Z; splay toward thumb (+Z) is +Y; thumb opposition toward fingers is -Y.
     - Left hand fingers point +X, palm faces -Y, thumb is +Z:
-      flexion is -Z; splay toward thumb (+Z) is -Y.
+      finger flexion is -Z; splay toward thumb (+Z) is -Y; thumb opposition toward fingers is +Y.
     """
     if len(hand_points) < 21:
         return {}
 
     wrist = hand_points[0]
     curl_axis: Vec3 = (0.0, 0.0, 1.0) if side == "right" else (0.0, 0.0, -1.0)
-    thumb_axis: Vec3 = (0.0, 1.0, 0.0) if side == "right" else (0.0, -1.0, 0.0)
+    thumb_axis: Vec3 = (0.0, -1.0, 0.0) if side == "right" else (0.0, 1.0, 0.0)
     splay_sign = 1.0 if side == "right" else -1.0
 
-    # Local palm orthonormal basis: hand_dir (wrist->middle MCP), dorsal (+Y), radial (+Z thumb side)
+    # Local palm orthonormal basis matching _solve_arm_chain:
+    # x_h (+X in hand T-pose), y_h (dorsal +Y), radial (thumb side +Z).
     hand_dir = _unit(_sub(hand_points[9], wrist))
     v_index = _sub(hand_points[5], wrist)
     v_pinky = _sub(hand_points[17], wrist)
     raw_dorsal = _cross(v_pinky, v_index) if side == "right" else _cross(v_index, v_pinky)
     dorsal = _unit(raw_dorsal)
+    x_h: Vec3 | None = None
+    y_h: Vec3 | None = None
     radial: Vec3 | None = None
     if hand_dir is not None and dorsal is not None:
         x_h = (-hand_dir[0], -hand_dir[1], -hand_dir[2]) if side == "right" else hand_dir
         radial = _unit(_cross(x_h, dorsal))
+        if radial is not None:
+            y_h = _cross(radial, x_h)
 
     out: dict[str, Quat] = {}
     for finger, (i0, i1, i2, i3) in HAND_FINGER_CHAINS.items():
         p0, p1, p2, p3 = hand_points[i0], hand_points[i1], hand_points[i2], hand_points[i3]
         if finger == "Thumb":
-            # 3D ThumbMetacarpal opposition (palmar pitch toward -Y + radial sweep across palm)
-            if hand_dir is not None and dorsal is not None and radial is not None:
-                v_cmc = _unit(_sub(p1, wrist))
-                v_mcp = _unit(_sub(p2, p1))
-                palmar_opp = 0.0
-                radial_sweep = 0.0
-                if v_cmc is not None:
-                    comp_palm = max(0.0, -_dot(v_cmc, dorsal))
-                    comp_rad = max(0.20, _dot(v_cmc, radial))
-                    palmar_opp = min(math.radians(50.0), math.atan2(comp_palm, comp_rad))
-                if v_mcp is not None:
-                    comp_fwd = _dot(v_mcp, hand_dir)
-                    comp_rad_m = max(0.15, _dot(v_mcp, radial))
-                    radial_sweep = max(
-                        0.0,
-                        min(math.radians(48.0), math.atan2(comp_fwd, comp_rad_m) - 0.30),
-                    )
-                q_palmar = _quat_from_axis_angle((1.0, 0.0, 0.0), palmar_opp)
-                q_sweep = _quat_from_axis_angle(thumb_axis, radial_sweep)
-                out[f"{side}ThumbMetacarpal"] = quat_mul(q_palmar, q_sweep)
+            if x_h is not None and y_h is not None and radial is not None:
+                rest_thumb = _RIGHT_THUMB_REST_DIR if side == "right" else _LEFT_THUMB_REST_DIR
 
-            prox_angle = _finger_bend_angle(p0, p1, p2)
-            dist_angle = _finger_bend_angle(p1, p2, p3)
-            out[f"{side}ThumbProximal"] = _quat_from_axis_angle(thumb_axis, prox_angle * 0.85)
-            out[f"{side}ThumbDistal"] = _quat_from_axis_angle(thumb_axis, dist_angle * 0.85)
+                def _to_hand_local(
+                    vec: Vec3,
+                    bx: Vec3 = x_h,
+                    by: Vec3 = y_h,
+                    bz: Vec3 = radial,
+                ) -> Vec3 | None:
+                    u = _unit(vec)
+                    if u is None:
+                        return None
+                    return (_dot(u, bx), _dot(u, by), _dot(u, bz))
+
+                # MediaPipe thumb landmarks: p0=CMC(1), p1=MCP(2), p2=IP(3), p3=TIP(4).
+                # Solve each bone sequentially relative to the avatar rest thumb direction so
+                # FK (q_meta -> q_meta*q_prox -> q_meta*q_prox*q_dist) reproduces every bone
+                # direction without double-counting MCP flexion or capping sweep (X-17).
+                d_meta = _to_hand_local(_sub(p1, p0))
+                d_prox = _to_hand_local(_sub(p2, p1))
+                d_dist = _to_hand_local(_sub(p3, p2))
+
+                q_meta = (
+                    quat_from_two_vectors(rest_thumb, d_meta)
+                    if d_meta is not None
+                    else (0.0, 0.0, 0.0, 1.0)
+                )
+                if d_prox is not None:
+                    d_prox_rel = _quat_rotate_vec(quat_conjugate(q_meta), d_prox)
+                    q_prox = quat_from_two_vectors(rest_thumb, d_prox_rel)
+                else:
+                    q_prox = (0.0, 0.0, 0.0, 1.0)
+
+                q_meta_prox = quat_mul(q_meta, q_prox)
+                if d_dist is not None:
+                    d_dist_rel = _quat_rotate_vec(quat_conjugate(q_meta_prox), d_dist)
+                    q_dist = quat_from_two_vectors(rest_thumb, d_dist_rel)
+                else:
+                    q_dist = (0.0, 0.0, 0.0, 1.0)
+
+                out[f"{side}ThumbMetacarpal"] = q_meta
+                out[f"{side}ThumbProximal"] = q_prox
+                out[f"{side}ThumbDistal"] = q_dist
+            else:
+                prox_angle = _finger_bend_angle(p0, p1, p2)
+                dist_angle = _finger_bend_angle(p1, p2, p3)
+                out[f"{side}ThumbMetacarpal"] = (0.0, 0.0, 0.0, 1.0)
+                out[f"{side}ThumbProximal"] = _quat_from_axis_angle(thumb_axis, prox_angle * 0.85)
+                out[f"{side}ThumbDistal"] = _quat_from_axis_angle(thumb_axis, dist_angle * 0.85)
         else:
             prox_angle = _finger_bend_angle(wrist, p0, p1)
             mid_angle = _finger_bend_angle(p0, p1, p2)
