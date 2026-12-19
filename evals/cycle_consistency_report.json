@@ -1,0 +1,4613 @@
+{
+  "runs": [
+    {
+      "mode": "heuristic",
+      "llm_mode": "local",
+      "llm_model": "heuristic-fallback",
+      "pack_id": "asl-starter",
+      "pack_sign_count": 291,
+      "recognizer_loaded": false,
+      "total_cues": 36,
+      "schema_valid_cues": 36,
+      "timing_valid_cues": 36,
+      "contract_compliance_pct": 100.0,
+      "tokens": {
+        "sign_tokens": 160,
+        "fingerspell_tokens": 0,
+        "pause_tokens": 0,
+        "lexical_coverage_pct": 100.0,
+        "fingerspell_ratio_pct": 0.0
+      },
+      "sign_to_avatar_fidelity": {
+        "evaluated_in_vocab_tokens": 0,
+        "top1_acc": null,
+        "top5_acc": null,
+        "mean_target_conf": null
+      },
+      "back_translation": {
+        "similarity_backend": "tfidf_fallback",
+        "mean_cosine_similarity": 0.4847,
+        "mean_token_f1": 0.5155
+      },
+      "latency_ms": {
+        "p50": 0.54,
+        "p95": 0.79,
+        "mean": 0.62
+      },
+      "cues": [
+        {
+          "cue_id": "cc-01",
+          "source_text": "Hello everyone! Welcome back to my channel today.",
+          "latency_ms": 2.9,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "HELLO",
+            "ALL",
+            "WELCOME",
+            "BESIDE",
+            "I"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "HELLO",
+            "ALL",
+            "WELCOME",
+            "BESIDE",
+            "I"
+          ],
+          "back_translated_english": "Hello all! Welcome beside i.",
+          "token_f1": 0.3333,
+          "cosine_similarity": 0.3673,
+          "token_traces": [
+            {
+              "emitted_sign_id": "HELLO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "ALL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WELCOME",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-02",
+          "source_text": "Thank you so much for watching this video.",
+          "latency_ms": 0.69,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "THANK_YOU",
+            "FOR",
+            "WATCH",
+            "HERE",
+            "VIDEO"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "THANK_YOU",
+            "FOR",
+            "WATCH",
+            "HERE",
+            "VIDEO"
+          ],
+          "back_translated_english": "Thank you for watch here video.",
+          "token_f1": 0.6,
+          "cosine_similarity": 0.6008,
+          "token_traces": [
+            {
+              "emitted_sign_id": "THANK_YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FOR",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WATCH",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HERE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "VIDEO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-03",
+          "source_text": "Please listen carefully and look at the screen.",
+          "latency_ms": 0.56,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "PLEASE",
+            "LISTEN",
+            "LOOK",
+            "TV"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "PLEASE",
+            "LISTEN",
+            "LOOK",
+            "TV"
+          ],
+          "back_translated_english": "Please listen look tv.",
+          "token_f1": 0.6667,
+          "cosine_similarity": 0.5507,
+          "token_traces": [
+            {
+              "emitted_sign_id": "PLEASE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LISTEN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LOOK",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "TV",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-04",
+          "source_text": "Where is the best place to drink cold water?",
+          "latency_ms": 0.59,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHERE",
+            "BETTER",
+            "HOME",
+            "BESIDE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHERE",
+            "BETTER",
+            "HOME",
+            "BESIDE"
+          ],
+          "back_translated_english": "Where better home beside?",
+          "token_f1": 0.2,
+          "cosine_similarity": 0.2221,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHERE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BETTER",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HOME",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-05",
+          "source_text": "Do you want to eat fresh pizza tonight?",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "YOU",
+            "WANT",
+            "BESIDE",
+            "FOOD"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "YOU",
+            "WANT",
+            "BESIDE",
+            "FOOD"
+          ],
+          "back_translated_english": "Do you want beside food?",
+          "token_f1": 0.4,
+          "cosine_similarity": 0.3241,
+          "token_traces": [
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WANT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FOOD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-06",
+          "source_text": "No, I do not like rainy weather in the morning.",
+          "latency_ms": 0.58,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "NO",
+            "I",
+            "NOT",
+            "LIKE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "NO",
+            "I",
+            "NOT",
+            "LIKE"
+          ],
+          "back_translated_english": "No i not like.",
+          "token_f1": 0.7273,
+          "cosine_similarity": 0.5877,
+          "token_traces": [
+            {
+              "emitted_sign_id": "NO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LIKE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-07",
+          "source_text": "Why is our small dog sleeping on the bed?",
+          "latency_ms": 0.49,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHY",
+            "WE",
+            "DOWN"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHY",
+            "WE",
+            "DOWN"
+          ],
+          "back_translated_english": "Why we down?",
+          "token_f1": 0.2222,
+          "cosine_similarity": 0.1953,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "DOWN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-08",
+          "source_text": "My friend and family love going outside to the park.",
+          "latency_ms": 0.59,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "FRIEND",
+            "PEOPLE",
+            "LOVE",
+            "WILL"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "FRIEND",
+            "PEOPLE",
+            "LOVE",
+            "WILL"
+          ],
+          "back_translated_english": "I friend people love will.",
+          "token_f1": 0.3636,
+          "cosine_similarity": 0.3232,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FRIEND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "PEOPLE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LOVE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WILL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-09",
+          "source_text": "Look at that fast red car driving down the street!",
+          "latency_ms": 0.55,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "LOOK",
+            "THAT",
+            "FAST",
+            "RED",
+            "CAR"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "LOOK",
+            "THAT",
+            "FAST",
+            "RED",
+            "CAR"
+          ],
+          "back_translated_english": "Look that fast red car!",
+          "token_f1": 0.7273,
+          "cosine_similarity": 0.6858,
+          "token_traces": [
+            {
+              "emitted_sign_id": "LOOK",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "THAT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FAST",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "RED",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CAR",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-10",
+          "source_text": "Stop and wait before you open the green door.",
+          "latency_ms": 0.52,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "STOP",
+            "WAIT",
+            "BEFORE",
+            "YOU"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "STOP",
+            "WAIT",
+            "BEFORE",
+            "YOU"
+          ],
+          "back_translated_english": "Stop wait before you.",
+          "token_f1": 0.7273,
+          "cosine_similarity": 0.6469,
+          "token_traces": [
+            {
+              "emitted_sign_id": "STOP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WAIT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BEFORE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-11",
+          "source_text": "How do you make hot chocolate milk at home?",
+          "latency_ms": 0.49,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "HOW",
+            "YOU",
+            "MAKE",
+            "HOT",
+            "CHOCOLATE",
+            "MILK",
+            "HOME"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "HOW",
+            "YOU",
+            "MAKE",
+            "HOT",
+            "CHOCOLATE",
+            "MILK",
+            "HOME"
+          ],
+          "back_translated_english": "How you make hot chocolate milk home?",
+          "token_f1": 1.0,
+          "cosine_similarity": 0.9296,
+          "token_traces": [
+            {
+              "emitted_sign_id": "HOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MAKE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CHOCOLATE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MILK",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HOME",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-12",
+          "source_text": "First wash your hands with warm water and soap.",
+          "latency_ms": 0.51,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "FIRST",
+            "BATH",
+            "YOU"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "FIRST",
+            "BATH",
+            "YOU"
+          ],
+          "back_translated_english": "First bath you.",
+          "token_f1": 0.2,
+          "cosine_similarity": 0.27,
+          "token_traces": [
+            {
+              "emitted_sign_id": "FIRST",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BATH",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-13",
+          "source_text": "Then cut the yellow banana and red apple into pieces.",
+          "latency_ms": 0.5,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "CUT",
+            "YELLOW",
+            "RED",
+            "APPLE",
+            "INTO"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "CUT",
+            "YELLOW",
+            "RED",
+            "APPLE",
+            "INTO"
+          ],
+          "back_translated_english": "Cut yellow red apple into.",
+          "token_f1": 0.7273,
+          "cosine_similarity": 0.6836,
+          "token_traces": [
+            {
+              "emitted_sign_id": "CUT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YELLOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "RED",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "APPLE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "INTO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-14",
+          "source_text": "Tomorrow morning we will fly on a big airplane.",
+          "latency_ms": 0.47,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "TOMORROW",
+            "MORNING",
+            "WE",
+            "WILL"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "TOMORROW",
+            "MORNING",
+            "WE",
+            "WILL"
+          ],
+          "back_translated_english": "Tomorrow morning we will.",
+          "token_f1": 0.6667,
+          "cosine_similarity": 0.6405,
+          "token_traces": [
+            {
+              "emitted_sign_id": "TOMORROW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MORNING",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WILL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-15",
+          "source_text": "Who saw the blue bird sitting in the tall tree?",
+          "latency_ms": 0.52,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHO",
+            "SEE",
+            "BLUE",
+            "BIRD"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHO",
+            "SEE",
+            "BLUE",
+            "BIRD"
+          ],
+          "back_translated_english": "Who see blue bird?",
+          "token_f1": 0.5455,
+          "cosine_similarity": 0.4893,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "SEE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BLUE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BIRD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-16",
+          "source_text": "Can you help me find my black book and glasses?",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "CAN",
+            "YOU",
+            "HELP",
+            "I",
+            "FIND"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "CAN",
+            "YOU",
+            "HELP",
+            "I",
+            "FIND"
+          ],
+          "back_translated_english": "Do can you help i find?",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.4994,
+          "token_traces": [
+            {
+              "emitted_sign_id": "CAN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HELP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FIND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-17",
+          "source_text": "I am very happy because our team finished the work.",
+          "latency_ms": 0.57,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "MORNING",
+            "HAPPY",
+            "BECAUSE",
+            "WE",
+            "FRIEND"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "MORNING",
+            "HAPPY",
+            "BECAUSE",
+            "WE",
+            "FRIEND"
+          ],
+          "back_translated_english": "I morning happy because we friend.",
+          "token_f1": 0.4615,
+          "cosine_similarity": 0.356,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MORNING",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HAPPY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BECAUSE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FRIEND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-18",
+          "source_text": "Do not forget to call your mother and father tonight.",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "NOT",
+            "BESIDE",
+            "CALLONPHONE",
+            "YOU"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "NOT",
+            "BESIDE",
+            "CALLONPHONE",
+            "YOU"
+          ],
+          "back_translated_english": "Not beside callonphone you.",
+          "token_f1": 0.1818,
+          "cosine_similarity": 0.1681,
+          "token_traces": [
+            {
+              "emitted_sign_id": "NOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CALLONPHONE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-19",
+          "source_text": "What time does the new school bus arrive here?",
+          "latency_ms": 0.49,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHAT",
+            "TIME",
+            "NEW",
+            "LEARN",
+            "CAR"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHAT",
+            "TIME",
+            "NEW",
+            "LEARN",
+            "CAR"
+          ],
+          "back_translated_english": "What time new learn car?",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.4424,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHAT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "TIME",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NEW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LEARN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CAR",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-20",
+          "source_text": "The cute white cat jumped up onto the kitchen chair.",
+          "latency_ms": 0.5,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "CUTE",
+            "CAT",
+            "JUMP",
+            "UP",
+            "FOOD"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "CUTE",
+            "CAT",
+            "JUMP",
+            "UP",
+            "FOOD"
+          ],
+          "back_translated_english": "Cute cat jump up food.",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.442,
+          "token_traces": [
+            {
+              "emitted_sign_id": "CUTE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CAT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "JUMP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "UP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FOOD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-21",
+          "source_text": "Sorry, I cannot hear you when the room is noisy.",
+          "latency_ms": 0.55,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "SORRY",
+            "I",
+            "NO",
+            "HEAR",
+            "YOU"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "SORRY",
+            "I",
+            "NO",
+            "HEAR",
+            "YOU"
+          ],
+          "back_translated_english": "Sorry i no hear you.",
+          "token_f1": 0.6154,
+          "cosine_similarity": 0.5132,
+          "token_traces": [
+            {
+              "emitted_sign_id": "SORRY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HEAR",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-22",
+          "source_text": "Yes, that brown horse runs faster than the cow.",
+          "latency_ms": 0.48,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "YES",
+            "THAT",
+            "BROWN",
+            "HORSE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "YES",
+            "THAT",
+            "BROWN",
+            "HORSE"
+          ],
+          "back_translated_english": "Yes that brown horse.",
+          "token_f1": 0.6,
+          "cosine_similarity": 0.6691,
+          "token_traces": [
+            {
+              "emitted_sign_id": "YES",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "THAT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BROWN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HORSE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-23",
+          "source_text": "Are you hungry for hot soup and soft bread?",
+          "latency_ms": 0.5,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "YOU",
+            "HUNGRY",
+            "FOR"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "YOU",
+            "HUNGRY",
+            "FOR"
+          ],
+          "back_translated_english": "Do you hungry for?",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.4819,
+          "token_traces": [
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HUNGRY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FOR",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-24",
+          "source_text": "Let us read a funny story together before sleep.",
+          "latency_ms": 0.48,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WE",
+            "READ",
+            "STORY",
+            "WE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WE",
+            "READ",
+            "STORY",
+            "WE"
+          ],
+          "back_translated_english": "We read story we.",
+          "token_f1": 0.3333,
+          "cosine_similarity": 0.3365,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "READ",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "STORY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-25",
+          "source_text": "I think this orange flower smells really good.",
+          "latency_ms": 0.48,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "THINK",
+            "HERE",
+            "ORANGE",
+            "FLOWER",
+            "GOOD"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "THINK",
+            "HERE",
+            "ORANGE",
+            "FLOWER",
+            "GOOD"
+          ],
+          "back_translated_english": "I think here orange flower good.",
+          "token_f1": 0.8333,
+          "cosine_similarity": 0.7062,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "THINK",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HERE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "ORANGE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FLOWER",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GOOD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-26",
+          "source_text": "Never throw garbage into the clean blue lake.",
+          "latency_ms": 0.46,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "NO",
+            "GARBAGE",
+            "INTO",
+            "CLEAN"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "NO",
+            "GARBAGE",
+            "INTO",
+            "CLEAN"
+          ],
+          "back_translated_english": "No garbage into clean.",
+          "token_f1": 0.4444,
+          "cosine_similarity": 0.5919,
+          "token_traces": [
+            {
+              "emitted_sign_id": "NO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GARBAGE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "INTO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CLEAN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-27",
+          "source_text": "Did your brother ride his bicycle to the store?",
+          "latency_ms": 0.59,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "YOU",
+            "BROTHER",
+            "RIDE",
+            "BESIDE",
+            "STORE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "YOU",
+            "BROTHER",
+            "RIDE",
+            "BESIDE",
+            "STORE"
+          ],
+          "back_translated_english": "Do you brother ride beside store?",
+          "token_f1": 0.5455,
+          "cosine_similarity": 0.5265,
+          "token_traces": [
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BROTHER",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "RIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "STORE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-28",
+          "source_text": "Please give more ice cream to the little girl.",
+          "latency_ms": 0.58,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "PLEASE",
+            "GIVE",
+            "MORE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "PLEASE",
+            "GIVE",
+            "MORE"
+          ],
+          "back_translated_english": "Please give more.",
+          "token_f1": 0.6,
+          "cosine_similarity": 0.5927,
+          "token_traces": [
+            {
+              "emitted_sign_id": "PLEASE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GIVE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MORE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-29",
+          "source_text": "When the sun goes down we can see the bright moon.",
+          "latency_ms": 0.82,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "SUN",
+            "DOWN",
+            "WE",
+            "CAN"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "SUN",
+            "DOWN",
+            "WE",
+            "CAN"
+          ],
+          "back_translated_english": "Sun down we can.",
+          "token_f1": 0.5455,
+          "cosine_similarity": 0.5474,
+          "token_traces": [
+            {
+              "emitted_sign_id": "SUN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "DOWN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CAN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-30",
+          "source_text": "Close the window because the cold snow is falling.",
+          "latency_ms": 0.62,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "CLOSE",
+            "GLASSWINDOW",
+            "BECAUSE",
+            "ICECREAM",
+            "SNOW",
+            "FALL"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "CLOSE",
+            "GLASSWINDOW",
+            "BECAUSE",
+            "ICECREAM",
+            "SNOW",
+            "FALL"
+          ],
+          "back_translated_english": "Close glasswindow because icecream snow fall.",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.5017,
+          "token_traces": [
+            {
+              "emitted_sign_id": "CLOSE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GLASSWINDOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BECAUSE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "ICECREAM",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "SNOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FALL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-31",
+          "source_text": "Why did the baby cry after dropping the toy duck?",
+          "latency_ms": 0.79,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHY",
+            "CHILD",
+            "CRY",
+            "AFTER"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHY",
+            "CHILD",
+            "CRY",
+            "AFTER"
+          ],
+          "back_translated_english": "Why child cry after?",
+          "token_f1": 0.5455,
+          "cosine_similarity": 0.4229,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CHILD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CRY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "AFTER",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-32",
+          "source_text": "My sister wears a warm blue jacket and brown boots.",
+          "latency_ms": 0.7,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "GIRL",
+            "HOT",
+            "BLUE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "GIRL",
+            "HOT",
+            "BLUE"
+          ],
+          "back_translated_english": "I girl hot blue.",
+          "token_f1": 0.1667,
+          "cosine_similarity": 0.1443,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GIRL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BLUE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-33",
+          "source_text": "We built Youtube4All to help people learn ASL online.",
+          "latency_ms": 0.54,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WE",
+            "BESIDE",
+            "HELP",
+            "PEOPLE",
+            "LEARN"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WE",
+            "BESIDE",
+            "HELP",
+            "PEOPLE",
+            "LEARN"
+          ],
+          "back_translated_english": "We beside help people learn.",
+          "token_f1": 0.6154,
+          "cosine_similarity": 0.5224,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HELP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "PEOPLE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LEARN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-34",
+          "source_text": "Watch the funny monkey dance and jump in the zoo!",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WATCH",
+            "DANCE",
+            "JUMP"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WATCH",
+            "DANCE",
+            "JUMP"
+          ],
+          "back_translated_english": "Watch dance jump!",
+          "token_f1": 0.6667,
+          "cosine_similarity": 0.5796,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WATCH",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "DANCE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "JUMP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-35",
+          "source_text": "I feel tired now so I want to rest on the couch.",
+          "latency_ms": 0.61,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "FEEL",
+            "NAP",
+            "NOW",
+            "I"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "FEEL",
+            "NAP",
+            "NOW",
+            "I"
+          ],
+          "back_translated_english": "I feel nap now i.",
+          "token_f1": 0.6154,
+          "cosine_similarity": 0.4688,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FEEL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NAP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-36",
+          "source_text": "Goodbye friends, see you again tomorrow on YouTube!",
+          "latency_ms": 0.55,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "GOODBYE",
+            "FRIEND",
+            "GOODBYE",
+            "MORE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "GOODBYE",
+            "FRIEND",
+            "GOODBYE",
+            "MORE"
+          ],
+          "back_translated_english": "Goodbye friend goodbye more!",
+          "token_f1": 0.1818,
+          "cosine_similarity": 0.418,
+          "token_traces": [
+            {
+              "emitted_sign_id": "GOODBYE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FRIEND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GOODBYE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MORE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "heuristic",
+      "llm_mode": "local",
+      "llm_model": "heuristic-fallback",
+      "pack_id": "asl-citizen-local",
+      "pack_sign_count": 342,
+      "recognizer_loaded": false,
+      "total_cues": 36,
+      "schema_valid_cues": 36,
+      "timing_valid_cues": 36,
+      "contract_compliance_pct": 100.0,
+      "tokens": {
+        "sign_tokens": 141,
+        "fingerspell_tokens": 0,
+        "pause_tokens": 0,
+        "lexical_coverage_pct": 100.0,
+        "fingerspell_ratio_pct": 0.0
+      },
+      "sign_to_avatar_fidelity": {
+        "evaluated_in_vocab_tokens": 0,
+        "top1_acc": null,
+        "top5_acc": null,
+        "mean_target_conf": null
+      },
+      "back_translation": {
+        "similarity_backend": "tfidf_fallback",
+        "mean_cosine_similarity": 0.4548,
+        "mean_token_f1": 0.4606
+      },
+      "latency_ms": {
+        "p50": 0.61,
+        "p95": 0.71,
+        "mean": 0.62
+      },
+      "cues": [
+        {
+          "cue_id": "cc-01",
+          "source_text": "Hello everyone! Welcome back to my channel today.",
+          "latency_ms": 0.7,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "HELLO",
+            "ALL",
+            "WELCOME",
+            "BESIDE",
+            "I"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "HELLO",
+            "ALL",
+            "WELCOME",
+            "BESIDE",
+            "I"
+          ],
+          "back_translated_english": "Hello all! Welcome beside i.",
+          "token_f1": 0.3333,
+          "cosine_similarity": 0.3686,
+          "token_traces": [
+            {
+              "emitted_sign_id": "HELLO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "ALL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WELCOME",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-02",
+          "source_text": "Thank you so much for watching this video.",
+          "latency_ms": 0.64,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "THANK_YOU",
+            "FOR",
+            "WATCH",
+            "HERE",
+            "VIDEO"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "THANK_YOU",
+            "FOR",
+            "WATCH",
+            "HERE",
+            "VIDEO"
+          ],
+          "back_translated_english": "Thank you for watch here video.",
+          "token_f1": 0.6,
+          "cosine_similarity": 0.6014,
+          "token_traces": [
+            {
+              "emitted_sign_id": "THANK_YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FOR",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WATCH",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HERE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "VIDEO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-03",
+          "source_text": "Please listen carefully and look at the screen.",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "PLEASE",
+            "LISTEN",
+            "AND"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "PLEASE",
+            "LISTEN",
+            "AND"
+          ],
+          "back_translated_english": "Please listen and.",
+          "token_f1": 0.5714,
+          "cosine_similarity": 0.5888,
+          "token_traces": [
+            {
+              "emitted_sign_id": "PLEASE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LISTEN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "AND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-04",
+          "source_text": "Where is the best place to drink cold water?",
+          "latency_ms": 0.6,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHERE",
+            "BETTER",
+            "HOME",
+            "BESIDE",
+            "DRINK",
+            "ICECREAM",
+            "WATER"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHERE",
+            "BETTER",
+            "HOME",
+            "BESIDE",
+            "DRINK",
+            "ICECREAM",
+            "WATER"
+          ],
+          "back_translated_english": "Where better home beside drink icecream water?",
+          "token_f1": 0.4615,
+          "cosine_similarity": 0.4205,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHERE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BETTER",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HOME",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "DRINK",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "ICECREAM",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WATER",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-05",
+          "source_text": "Do you want to eat fresh pizza tonight?",
+          "latency_ms": 0.52,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "YOU",
+            "WANT",
+            "BESIDE",
+            "FOOD"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "YOU",
+            "WANT",
+            "BESIDE",
+            "FOOD"
+          ],
+          "back_translated_english": "Do you want beside food?",
+          "token_f1": 0.4,
+          "cosine_similarity": 0.3191,
+          "token_traces": [
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WANT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FOOD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-06",
+          "source_text": "No, I do not like rainy weather in the morning.",
+          "latency_ms": 0.67,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "NO",
+            "I",
+            "NOT"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "NO",
+            "I",
+            "NOT"
+          ],
+          "back_translated_english": "No i not.",
+          "token_f1": 0.6,
+          "cosine_similarity": 0.4563,
+          "token_traces": [
+            {
+              "emitted_sign_id": "NO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-07",
+          "source_text": "Why is our small dog sleeping on the bed?",
+          "latency_ms": 0.76,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHY",
+            "WE",
+            "DOWN"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHY",
+            "WE",
+            "DOWN"
+          ],
+          "back_translated_english": "Why we down?",
+          "token_f1": 0.2222,
+          "cosine_similarity": 0.1935,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "DOWN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-08",
+          "source_text": "My friend and family love going outside to the park.",
+          "latency_ms": 0.71,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "FRIEND",
+            "AND"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "FRIEND",
+            "AND"
+          ],
+          "back_translated_english": "I friend and.",
+          "token_f1": 0.2222,
+          "cosine_similarity": 0.3656,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FRIEND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "AND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-09",
+          "source_text": "Look at that fast red car driving down the street!",
+          "latency_ms": 0.71,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "LOOK",
+            "THAT",
+            "FAST"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "LOOK",
+            "THAT",
+            "FAST"
+          ],
+          "back_translated_english": "Look that fast!",
+          "token_f1": 0.4444,
+          "cosine_similarity": 0.5534,
+          "token_traces": [
+            {
+              "emitted_sign_id": "LOOK",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "THAT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FAST",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-10",
+          "source_text": "Stop and wait before you open the green door.",
+          "latency_ms": 0.64,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "STOP",
+            "AND",
+            "WAIT"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "STOP",
+            "AND",
+            "WAIT"
+          ],
+          "back_translated_english": "Stop and wait.",
+          "token_f1": 0.4444,
+          "cosine_similarity": 0.5477,
+          "token_traces": [
+            {
+              "emitted_sign_id": "STOP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "AND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WAIT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-11",
+          "source_text": "How do you make hot chocolate milk at home?",
+          "latency_ms": 0.63,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "HOW",
+            "YOU",
+            "MAKE",
+            "HOT"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "HOW",
+            "YOU",
+            "MAKE",
+            "HOT"
+          ],
+          "back_translated_english": "How you make hot?",
+          "token_f1": 0.7273,
+          "cosine_similarity": 0.6222,
+          "token_traces": [
+            {
+              "emitted_sign_id": "HOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MAKE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-12",
+          "source_text": "First wash your hands with warm water and soap.",
+          "latency_ms": 0.61,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "FIRST",
+            "BATH",
+            "YOU"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "FIRST",
+            "BATH",
+            "YOU"
+          ],
+          "back_translated_english": "First bath you.",
+          "token_f1": 0.2,
+          "cosine_similarity": 0.273,
+          "token_traces": [
+            {
+              "emitted_sign_id": "FIRST",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BATH",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-13",
+          "source_text": "Then cut the yellow banana and red apple into pieces.",
+          "latency_ms": 0.6,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "CUT",
+            "YELLOW",
+            "AND"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "CUT",
+            "YELLOW",
+            "AND"
+          ],
+          "back_translated_english": "Cut yellow and.",
+          "token_f1": 0.4444,
+          "cosine_similarity": 0.4859,
+          "token_traces": [
+            {
+              "emitted_sign_id": "CUT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YELLOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "AND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-14",
+          "source_text": "Tomorrow morning we will fly on a big airplane.",
+          "latency_ms": 0.6,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "TOMORROW",
+            "MORNING",
+            "WE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "TOMORROW",
+            "MORNING",
+            "WE"
+          ],
+          "back_translated_english": "Tomorrow morning we.",
+          "token_f1": 0.6667,
+          "cosine_similarity": 0.5515,
+          "token_traces": [
+            {
+              "emitted_sign_id": "TOMORROW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MORNING",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-15",
+          "source_text": "Who saw the blue bird sitting in the tall tree?",
+          "latency_ms": 0.59,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHO",
+            "SEE",
+            "BLUE",
+            "BIRD"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHO",
+            "SEE",
+            "BLUE",
+            "BIRD"
+          ],
+          "back_translated_english": "Who see blue bird?",
+          "token_f1": 0.5455,
+          "cosine_similarity": 0.4937,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "SEE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BLUE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BIRD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-16",
+          "source_text": "Can you help me find my black book and glasses?",
+          "latency_ms": 0.63,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "CAN",
+            "YOU",
+            "HELP",
+            "I",
+            "FIND"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "CAN",
+            "YOU",
+            "HELP",
+            "I",
+            "FIND"
+          ],
+          "back_translated_english": "Do can you help i find?",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.5034,
+          "token_traces": [
+            {
+              "emitted_sign_id": "CAN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HELP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FIND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-17",
+          "source_text": "I am very happy because our team finished the work.",
+          "latency_ms": 0.68,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "MORNING",
+            "HAPPY",
+            "BECAUSE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "MORNING",
+            "HAPPY",
+            "BECAUSE"
+          ],
+          "back_translated_english": "I morning happy because.",
+          "token_f1": 0.5455,
+          "cosine_similarity": 0.4212,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MORNING",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HAPPY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BECAUSE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-18",
+          "source_text": "Do not forget to call your mother and father tonight.",
+          "latency_ms": 0.69,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "NOT",
+            "BESIDE",
+            "CALLONPHONE",
+            "YOU",
+            "MOM"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "NOT",
+            "BESIDE",
+            "CALLONPHONE",
+            "YOU",
+            "MOM"
+          ],
+          "back_translated_english": "Not beside callonphone you mom.",
+          "token_f1": 0.1667,
+          "cosine_similarity": 0.1599,
+          "token_traces": [
+            {
+              "emitted_sign_id": "NOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CALLONPHONE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MOM",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-19",
+          "source_text": "What time does the new school bus arrive here?",
+          "latency_ms": 0.69,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHAT",
+            "TIME",
+            "NEW",
+            "LEARN",
+            "CAR"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHAT",
+            "TIME",
+            "NEW",
+            "LEARN",
+            "CAR"
+          ],
+          "back_translated_english": "What time new learn car?",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.4359,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHAT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "TIME",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NEW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LEARN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CAR",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-20",
+          "source_text": "The cute white cat jumped up onto the kitchen chair.",
+          "latency_ms": 0.67,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "CUTE",
+            "CAT",
+            "JUMP"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "CUTE",
+            "CAT",
+            "JUMP"
+          ],
+          "back_translated_english": "Cute cat jump.",
+          "token_f1": 0.4,
+          "cosine_similarity": 0.4131,
+          "token_traces": [
+            {
+              "emitted_sign_id": "CUTE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CAT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "JUMP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-21",
+          "source_text": "Sorry, I cannot hear you when the room is noisy.",
+          "latency_ms": 0.68,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "SORRY",
+            "I",
+            "NO"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "SORRY",
+            "I",
+            "NO"
+          ],
+          "back_translated_english": "Sorry i no.",
+          "token_f1": 0.3636,
+          "cosine_similarity": 0.3474,
+          "token_traces": [
+            {
+              "emitted_sign_id": "SORRY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-22",
+          "source_text": "Yes, that brown horse runs faster than the cow.",
+          "latency_ms": 0.6,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "YES",
+            "THAT",
+            "BROWN"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "YES",
+            "THAT",
+            "BROWN"
+          ],
+          "back_translated_english": "Yes that brown.",
+          "token_f1": 0.4444,
+          "cosine_similarity": 0.5586,
+          "token_traces": [
+            {
+              "emitted_sign_id": "YES",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "THAT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BROWN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-23",
+          "source_text": "Are you hungry for hot soup and soft bread?",
+          "latency_ms": 0.69,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "YOU",
+            "HUNGRY",
+            "FOR",
+            "HOT"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "YOU",
+            "HUNGRY",
+            "FOR",
+            "HOT"
+          ],
+          "back_translated_english": "Do you hungry for hot?",
+          "token_f1": 0.6667,
+          "cosine_similarity": 0.5613,
+          "token_traces": [
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HUNGRY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FOR",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-24",
+          "source_text": "Let us read a funny story together before sleep.",
+          "latency_ms": 0.61,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WE",
+            "READ",
+            "STORY"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WE",
+            "READ",
+            "STORY"
+          ],
+          "back_translated_english": "We read story.",
+          "token_f1": 0.3636,
+          "cosine_similarity": 0.4111,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "READ",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "STORY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-25",
+          "source_text": "I think this orange flower smells really good.",
+          "latency_ms": 0.56,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "THINK",
+            "HERE",
+            "ORANGE",
+            "FLOWER",
+            "GOOD"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "THINK",
+            "HERE",
+            "ORANGE",
+            "FLOWER",
+            "GOOD"
+          ],
+          "back_translated_english": "I think here orange flower good.",
+          "token_f1": 0.8333,
+          "cosine_similarity": 0.7052,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "THINK",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HERE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "ORANGE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FLOWER",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GOOD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-26",
+          "source_text": "Never throw garbage into the clean blue lake.",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "NO",
+            "GARBAGE",
+            "INTO"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "NO",
+            "GARBAGE",
+            "INTO"
+          ],
+          "back_translated_english": "No garbage into.",
+          "token_f1": 0.25,
+          "cosine_similarity": 0.4731,
+          "token_traces": [
+            {
+              "emitted_sign_id": "NO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GARBAGE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "INTO",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-27",
+          "source_text": "Did your brother ride his bicycle to the store?",
+          "latency_ms": 0.57,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "YOU",
+            "BROTHER",
+            "RIDE",
+            "BESIDE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "YOU",
+            "BROTHER",
+            "RIDE",
+            "BESIDE"
+          ],
+          "back_translated_english": "Do you brother ride beside?",
+          "token_f1": 0.4,
+          "cosine_similarity": 0.4122,
+          "token_traces": [
+            {
+              "emitted_sign_id": "YOU",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BROTHER",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "RIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-28",
+          "source_text": "Please give more ice cream to the little girl.",
+          "latency_ms": 0.58,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "PLEASE",
+            "GIVE",
+            "MORE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "PLEASE",
+            "GIVE",
+            "MORE"
+          ],
+          "back_translated_english": "Please give more.",
+          "token_f1": 0.6,
+          "cosine_similarity": 0.6035,
+          "token_traces": [
+            {
+              "emitted_sign_id": "PLEASE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GIVE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "MORE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-29",
+          "source_text": "When the sun goes down we can see the bright moon.",
+          "latency_ms": 0.68,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "SUN",
+            "DOWN",
+            "WE",
+            "CAN",
+            "SEE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "SUN",
+            "DOWN",
+            "WE",
+            "CAN",
+            "SEE"
+          ],
+          "back_translated_english": "Sun down we can see.",
+          "token_f1": 0.6667,
+          "cosine_similarity": 0.6212,
+          "token_traces": [
+            {
+              "emitted_sign_id": "SUN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "DOWN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CAN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "SEE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-30",
+          "source_text": "Close the window because the cold snow is falling.",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "CLOSE",
+            "GLASSWINDOW",
+            "BECAUSE",
+            "ICECREAM",
+            "SNOW",
+            "FALL"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "CLOSE",
+            "GLASSWINDOW",
+            "BECAUSE",
+            "ICECREAM",
+            "SNOW",
+            "FALL"
+          ],
+          "back_translated_english": "Close glasswindow because icecream snow fall.",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.51,
+          "token_traces": [
+            {
+              "emitted_sign_id": "CLOSE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GLASSWINDOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BECAUSE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "ICECREAM",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "SNOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FALL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-31",
+          "source_text": "Why did the baby cry after dropping the toy duck?",
+          "latency_ms": 0.6,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WHY",
+            "CHILD",
+            "CRY"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WHY",
+            "CHILD",
+            "CRY"
+          ],
+          "back_translated_english": "Why child cry?",
+          "token_f1": 0.4,
+          "cosine_similarity": 0.2889,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WHY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CHILD",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "CRY",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-32",
+          "source_text": "My sister wears a warm blue jacket and brown boots.",
+          "latency_ms": 0.59,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "GIRL",
+            "HOT",
+            "BLUE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "GIRL",
+            "HOT",
+            "BLUE"
+          ],
+          "back_translated_english": "I girl hot blue.",
+          "token_f1": 0.1667,
+          "cosine_similarity": 0.1464,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GIRL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HOT",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BLUE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-33",
+          "source_text": "We built Youtube4All to help people learn ASL online.",
+          "latency_ms": 0.55,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WE",
+            "BESIDE",
+            "HELP",
+            "PEOPLE",
+            "LEARN"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WE",
+            "BESIDE",
+            "HELP",
+            "PEOPLE",
+            "LEARN"
+          ],
+          "back_translated_english": "We beside help people learn.",
+          "token_f1": 0.6154,
+          "cosine_similarity": 0.536,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "BESIDE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "HELP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "PEOPLE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "LEARN",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-34",
+          "source_text": "Watch the funny monkey dance and jump in the zoo!",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "WATCH",
+            "DANCE",
+            "AND"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "WATCH",
+            "DANCE",
+            "AND"
+          ],
+          "back_translated_english": "Watch dance and!",
+          "token_f1": 0.5,
+          "cosine_similarity": 0.5205,
+          "token_traces": [
+            {
+              "emitted_sign_id": "WATCH",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "DANCE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "AND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-35",
+          "source_text": "I feel tired now so I want to rest on the couch.",
+          "latency_ms": 0.68,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "I",
+            "FEEL",
+            "NAP",
+            "NOW",
+            "I"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "I",
+            "FEEL",
+            "NAP",
+            "NOW",
+            "I"
+          ],
+          "back_translated_english": "I feel nap now i.",
+          "token_f1": 0.6154,
+          "cosine_similarity": 0.4676,
+          "token_traces": [
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FEEL",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NAP",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "NOW",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "I",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        },
+        {
+          "cue_id": "cc-36",
+          "source_text": "Goodbye friends, see you again tomorrow on YouTube!",
+          "latency_ms": 0.53,
+          "schema_valid": true,
+          "timing_valid": true,
+          "emitted_sign_ids": [
+            "GOODBYE",
+            "FRIEND",
+            "GOODBYE"
+          ],
+          "emitted_fingerspells": [],
+          "predicted_gloss_sequence": [
+            "GOODBYE",
+            "FRIEND",
+            "GOODBYE"
+          ],
+          "back_translated_english": "Goodbye friend goodbye!",
+          "token_f1": 0.2,
+          "cosine_similarity": 0.4354,
+          "token_traces": [
+            {
+              "emitted_sign_id": "GOODBYE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "FRIEND",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            },
+            {
+              "emitted_sign_id": "GOODBYE",
+              "in_recognizer_vocab": false,
+              "predicted_gloss": null,
+              "top1_confidence": null,
+              "target_confidence": null,
+              "top1_hit": null,
+              "top5_hit": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
