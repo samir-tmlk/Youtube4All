@@ -5,12 +5,16 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from sign_dsl import LexiconEntry, PackManifest, PackSummary, SignClip
 
 logger = logging.getLogger(__name__)
+_STROKE_RE = re.compile(
+    rb'"stroke"\s*:\s*\{\s*"start_ms"\s*:\s*(\d+)\s*,\s*"end_ms"\s*:\s*(\d+)\s*\}'
+)
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,7 @@ class LoadedPack:
     entries_by_id: dict[str, LexiconEntry]
     clips_by_id: dict[str, LoadedClip]
     clip_paths_by_id: dict[str, Path] = field(default_factory=dict)
+    stroke_durations_by_id: dict[str, int] = field(default_factory=dict)
     content_revision: str = ""
 
     def summary(self) -> PackSummary:
@@ -95,6 +100,7 @@ class PackRegistry:
 
         entries_by_id: dict[str, LexiconEntry] = {}
         clip_paths_by_id: dict[str, Path] = {}
+        stroke_durations_by_id: dict[str, int] = {}
         clip_digests: dict[str, str] = {}
 
         for entry in manifest.signs:
@@ -106,7 +112,16 @@ class PackRegistry:
                     f"Manifest '{manifest.pack_id}' references missing clip: {clip_file}"
                 )
             clip_paths_by_id[norm_id] = clip_file
-            clip_digests[norm_id] = hashlib.sha256(clip_file.read_bytes()).hexdigest()[:16]
+            raw_bytes = clip_file.read_bytes()
+            clip_digests[norm_id] = hashlib.sha256(raw_bytes).hexdigest()[:16]
+            m = _STROKE_RE.search(raw_bytes)
+            if m is not None:
+                stroke_dur = int(m.group(2)) - int(m.group(1))
+                stroke_durations_by_id[norm_id] = (
+                    stroke_dur if stroke_dur >= 150 else entry.duration_ms
+                )
+            else:
+                stroke_durations_by_id[norm_id] = entry.duration_ms
 
         rev_hasher = hashlib.sha256()
         rev_hasher.update(
@@ -122,6 +137,7 @@ class PackRegistry:
             entries_by_id=entries_by_id,
             clips_by_id={},
             clip_paths_by_id=clip_paths_by_id,
+            stroke_durations_by_id=stroke_durations_by_id,
             content_revision=content_revision,
         )
 

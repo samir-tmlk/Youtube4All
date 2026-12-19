@@ -15,7 +15,7 @@ from sign_dsl import LexiconEntry, PackManifest
 # Curated spoken-English synonyms keyed by canonical ASL sign_id.
 # Collision-checked automatically against all primary glosses in the target manifest.
 ASL_SYNONYMS: dict[str, tuple[str, ...]] = {
-    "AFTER": ("following", "afterward", "afterwards", "since", "subsequently"),
+    "AFTER": ("following", "afterward", "afterwards", "subsequently"),
     "AIRPLANE": ("plane", "flight", "fly", "flying", "airport", "jet"),
     "ALL": ("everything", "whole", "entire", "total", "completely", "totally"),
     "ANIMAL": ("animals", "creature", "pet", "pets", "wildlife"),
@@ -25,7 +25,7 @@ ASL_SYNONYMS: dict[str, tuple[str, ...]] = {
     "APPLE": ("fruit", "apples"),
     "AWAKE": ("wake", "woke", "alert", "conscious"),
     "BAD": ("terrible", "awful", "horrible", "worst", "wrong", "poor", "broken", "fail", "failed", "sucks"),
-    "BATH": ("shower", "wash", "bathe", "soap"),
+    "BATH": ("shower", "wash", "bathe"),
     "BECAUSE": ("reason", "due", "cause"),
     "BED": ("mattress", "pillow", "sleep", "sleeping", "asleep"),
     "BEFORE": ("earlier", "previously", "ago", "past", "prior", "yesterday"),
@@ -52,7 +52,7 @@ ASL_SYNONYMS: dict[str, tuple[str, ...]] = {
     "DAD": ("father", "daddy", "papa", "parent"),
     "DANCE": ("dancing", "party", "groove"),
     "DIRTY": ("mess", "messy", "filthy", "mud", "polluted"),
-    "DOWN": ("low", "below", "bottom", "decrease", "less", "small", "little", "mini"),
+    "DOWN": ("low", "below", "bottom", "decrease", "less"),
     "DRINK": ("water", "coffee", "tea", "juice", "soda", "cup", "bottle", "thirsty", "liquid", "beverage"),
     "DROP": ("fell", "release", "lower", "dip", "crash"),
     "DRY": ("arid", "dehydrated", "wipe", "towel"),
@@ -96,7 +96,7 @@ ASL_SYNONYMS: dict[str, tuple[str, ...]] = {
     "HESHEIT": ("he", "she", "him", "her", "himself", "herself"),
     "HIDE": ("hidden", "secret", "cover", "invisible", "conceal"),
     "HIGH": ("up", "tall", "above", "upper", "peak", "max", "maximum", "level", "elevated", "huge"),
-    "HOME": ("house", "room", "apartment", "place", "building", "base", "stay", "live", "living"),
+    "HOME": ("house", "room", "apartment", "base", "stay", "live", "living"),
     "HOT": ("warm", "heat", "fire", "burning", "summer", "spicy", "trending"),
     "HOW": ("way", "method", "process", "steps"),
     "HUNGRY": ("starving", "appetite", "craving"),
@@ -139,7 +139,7 @@ ASL_SYNONYMS: dict[str, tuple[str, ...]] = {
     "OUTSIDE": ("outdoor", "outdoors", "external", "away", "worldwide"),
     "OWIE": ("hurt", "pain", "ouch", "sick", "injury", "ill", "broken", "damage"),
     "PENNY": ("money", "cash", "dollar", "dollars", "price", "cost", "buy", "buying", "bought", "sell", "cheap", "expensive", "coin", "budget", "bank", "rich"),
-    "PEOPLE": ("everyone", "everybody", "folks", "guys", "crowd", "users", "audience", "community", "team", "humans", "group", "family", "society"),
+    "PEOPLE": ("everyone", "everybody", "folks", "guys", "crowd", "users", "audience", "community", "team", "humans", "group", "society"),
     "PERSON": ("someone", "somebody", "anyone", "human", "individual", "user", "guy", "character", "player", "creator", "guest", "host"),
     "PLAY": ("game", "games", "gaming", "sport", "sports", "act", "perform", "match", "compete"),
     "PLEASE": ("kindly", "request", "polite"),
@@ -213,8 +213,18 @@ ASL_SYNONYMS: dict[str, tuple[str, ...]] = {
 }
 
 
+# Wrong-meaning aliases explicitly removed even if present in an older manifest (X-24)
+_REMOVED_ALIASES_BY_SIGN: dict[str, frozenset[str]] = {
+    "AFTER": frozenset({"since"}),
+    "BATH": frozenset({"soap"}),
+    "DOWN": frozenset({"small", "little", "mini"}),
+    "HOME": frozenset({"place", "building"}),
+    "PEOPLE": frozenset({"family"}),
+}
+
+
 def enrich_manifest_aliases(manifest: PackManifest) -> PackManifest:
-    """Return a copy of manifest with collision-free everyday English aliases added."""
+    """Return a copy of manifest with strictly 1-to-1 collision-free everyday English aliases."""
     primary_glosses: set[str] = set()
     for entry in manifest.signs:
         primary_glosses.add(entry.gloss.strip().lower())
@@ -227,16 +237,18 @@ def enrich_manifest_aliases(manifest: PackManifest) -> PackManifest:
             entry.gloss.strip().lower(),
             entry.sign_id.strip().lower().replace("_", " "),
         }
-        # Preserve own primary glosses and non-colliding existing aliases
-        aliases = [
-            a.strip().lower()
-            for a in entry.aliases
-            if a.strip() and a.strip().lower() not in (primary_glosses - own_primary)
-        ]
-        seen = set(aliases)
-        for a in seen:
-            if a not in own_primary:
-                claimed_secondary.add(a)
+        banned_for_sign = _REMOVED_ALIASES_BY_SIGN.get(entry.sign_id, frozenset())
+        # Preserve own primary glosses and strictly 1-to-1 non-colliding existing aliases (X-24)
+        seen: set[str] = set()
+        for raw_alias in entry.aliases:
+            norm = raw_alias.strip().lower()
+            if not norm or norm in seen or norm in banned_for_sign:
+                continue
+            if norm not in own_primary:
+                if norm in primary_glosses or norm in claimed_secondary:
+                    continue
+                claimed_secondary.add(norm)
+            seen.add(norm)
 
         for syn in ASL_SYNONYMS.get(entry.sign_id, ()):
             norm = syn.strip().lower()
@@ -247,9 +259,9 @@ def enrich_manifest_aliases(manifest: PackManifest) -> PackManifest:
                 continue
             if norm in claimed_secondary:
                 continue
-            aliases.append(norm)
             seen.add(norm)
-            claimed_secondary.add(norm)
+            if norm not in own_primary:
+                claimed_secondary.add(norm)
 
         updated_signs.append(entry.model_copy(update={"aliases": sorted(seen)}))
 

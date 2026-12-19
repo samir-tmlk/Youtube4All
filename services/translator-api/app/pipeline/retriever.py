@@ -99,8 +99,10 @@ class LexicalRetriever:
                 normalized_alias = " ".join(toks)
                 if normalized_alias:
                     alias_to_indices.setdefault(normalized_alias, []).append(idx)
-                for t in toks:
-                    stem_to_indices.setdefault(_simple_stem(t), []).append(idx)
+                # Only single-word aliases belong in single-word stem lookup (avoid mapping
+                # function words like "to" from "next to" -> BESIDE or "this" from "this place" -> HERE).
+                if len(toks) == 1:
+                    stem_to_indices.setdefault(_simple_stem(toks[0]), []).append(idx)
             for tag in entry.tags:
                 doc_tokens.extend(_tokenize(tag))
             corpus.append(doc_tokens or [entry.sign_id.lower()])

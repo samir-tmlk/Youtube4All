@@ -14,7 +14,6 @@
         "afterward",
         "afterwards",
         "following",
-        "since",
         "subsequently"
       ],
       "tags": [
@@ -279,7 +278,6 @@
       "aliases": [
         "bath",
         "bathe",
-        "soap",
         "wash"
       ],
       "tags": [
@@ -1127,10 +1125,7 @@
         "decrease",
         "down",
         "less",
-        "little",
-        "low",
-        "mini",
-        "small"
+        "low"
       ],
       "tags": [
         "asl",
@@ -1838,7 +1833,6 @@
         "travel",
         "trip",
         "visit",
-        "walk",
         "went"
       ],
       "tags": [
@@ -2318,12 +2312,10 @@
       "aliases": [
         "apartment",
         "base",
-        "building",
         "home",
         "house",
         "live",
-        "living",
-        "place"
+        "living"
       ],
       "tags": [
         "asl",
@@ -2671,7 +2663,6 @@
       "gloss": "LIKE",
       "aliases": [
         "appreciate",
-        "enjoy",
         "favorite",
         "fond",
         "like",
@@ -2725,7 +2716,6 @@
         "listen",
         "pay attention",
         "podcast",
-        "sound",
         "tune"
       ],
       "tags": [
@@ -2823,7 +2813,6 @@
       "gloss": "MAKE",
       "aliases": [
         "craft",
-        "create",
         "form",
         "generate",
         "made",
@@ -2974,7 +2963,6 @@
         "additional",
         "again",
         "bigger",
-        "extra",
         "further",
         "grow",
         "growing",
@@ -3103,7 +3091,6 @@
       "gloss": "NEED",
       "aliases": [
         "lack",
-        "must",
         "necessary",
         "need",
         "needed",
@@ -3122,7 +3109,6 @@
       "gloss": "NEW",
       "aliases": [
         "brand new",
-        "fresh",
         "latest",
         "modern",
         "new",
@@ -3475,8 +3461,6 @@
         "community",
         "crowd",
         "everybody",
-        "everyone",
-        "family",
         "folks",
         "group",
         "guys",
@@ -3553,7 +3537,6 @@
         "act",
         "compete",
         "enjoyment",
-        "fun",
         "game",
         "games",
         "gaming",
@@ -3782,16 +3765,13 @@
       "sign_id": "READ",
       "gloss": "READ",
       "aliases": [
-        "article",
         "caption",
-        "document",
         "peruse",
         "read",
         "reading",
         "review",
         "scan",
-        "subtitle",
-        "text"
+        "subtitle"
       ],
       "tags": [
         "asl",
@@ -3872,8 +3852,7 @@
         "sad",
         "tragic",
         "unfortunate",
-        "unhappy",
-        "upset"
+        "unhappy"
       ],
       "tags": [
         "asl",
@@ -4193,7 +4172,6 @@
         "intro",
         "introduce",
         "kick off",
-        "launch",
         "start",
         "started",
         "trigger"
@@ -4383,7 +4361,6 @@
       "sign_id": "THANK_YOU",
       "gloss": "THANKYOU",
       "aliases": [
-        "appreciate",
         "cheers",
         "grateful",
         "thank",
@@ -4444,7 +4421,6 @@
         "them",
         "themselves",
         "they",
-        "those",
         "those people"
       ],
       "tags": [
@@ -4550,10 +4526,8 @@
       "sign_id": "TODAY",
       "gloss": "TODAY",
       "aliases": [
-        "currently",
         "daily",
         "nowadays",
-        "present",
         "this day",
         "today"
       ],
@@ -4780,11 +4754,9 @@
       "sign_id": "VIDEO",
       "gloss": "VIDEO",
       "aliases": [
-        "channel",
         "clip",
         "clips",
         "content",
-        "episode",
         "film",
         "movie",
         "recording",
@@ -4811,7 +4783,6 @@
         "loading",
         "patience",
         "patient",
-        "pause",
         "pending",
         "second",
         "wait"
@@ -4868,10 +4839,8 @@
       "gloss": "WATCH",
       "aliases": [
         "follow",
-        "observe",
         "subscribe",
         "subscribed",
-        "view",
         "viewer",
         "viewers",
         "watch",
@@ -4974,8 +4943,7 @@
       "gloss": "WHAT",
       "aliases": [
         "huh",
-        "what",
-        "which"
+        "what"
       ],
       "tags": [
         "question",
@@ -5023,7 +4991,6 @@
       "aliases": [
         "for what",
         "how come",
-        "reason",
         "why"
       ],
       "tags": [
@@ -5080,7 +5047,6 @@
         "job",
         "jobs",
         "product",
-        "project",
         "service",
         "task",
         "tasks",
@@ -5107,7 +5073,6 @@
         "internet",
         "life",
         "online",
-        "planet",
         "universe",
         "web",
         "world"
@@ -5131,10 +5096,8 @@
         "letter",
         "log",
         "message",
-        "note",
         "post",
         "record",
-        "script",
         "type",
         "typing",
         "write",

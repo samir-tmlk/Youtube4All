@@ -28,7 +28,11 @@ from pathlib import Path
 
 from sign_dsl import LexiconEntry, PackManifest, SignClip
 
-from .biomechanical_qc import measure_clip_geometry, validate_sign_clip
+from .biomechanical_qc import (
+    estimate_relative_stroke_from_clip,
+    measure_clip_geometry,
+    validate_sign_clip,
+)
 from .retarget_vrm import normalize_mocap_expression_tracks
 from .synonym_enrichment import enrich_manifest_aliases
 
@@ -44,6 +48,7 @@ class ClipAuditSummary:
     is_pre_x17_thumb: bool
     active_hand_coverage: float
     max_torso_pen_m: float
+    max_hand_gap_ms: int = 0
 
 
 @dataclass
@@ -55,6 +60,7 @@ class PackAuditReport:
     mocap_count: int = 0
     procedural_count: int = 0
     low_coverage_clips: list[ClipAuditSummary] = field(default_factory=list)
+    lost_hand_gap_clips: list[ClipAuditSummary] = field(default_factory=list)
 
 
 def is_clip_pre_x17_inverted_thumb(clip: SignClip) -> bool:
@@ -118,6 +124,7 @@ def audit_pack_dir(pack_dir: Path) -> tuple[PackAuditReport, dict[str, ClipAudit
             is_pre_x17_thumb=pre_x17,
             active_hand_coverage=geom.active_hand_stroke_coverage,
             max_torso_pen_m=geom.max_forearm_torso_pen_m,
+            max_hand_gap_ms=geom.max_hand_gap_ms,
         )
         summaries[clip.sign_id] = summary
         report.total_clips += 1
@@ -133,6 +140,8 @@ def audit_pack_dir(pack_dir: Path) -> tuple[PackAuditReport, dict[str, ClipAudit
             report.pre_x17_clips.append(summary)
         if clip.source != "procedural" and geom.active_hand_stroke_coverage < 0.50:
             report.low_coverage_clips.append(summary)
+        if clip.source != "procedural" and geom.max_hand_gap_ms >= 200:
+            report.lost_hand_gap_clips.append(summary)
 
     return report, summaries
 
@@ -240,14 +249,17 @@ def smart_merge_packs(
         assert chosen_sum is not None
 
         clip_obj = SignClip.model_validate_json(chosen_sum.clip_path.read_text(encoding="utf-8"))
-        if clip_obj.source != "procedural" and clip_obj.expression_tracks:
-            clip_obj = clip_obj.model_copy(
-                update={
-                    "expression_tracks": normalize_mocap_expression_tracks(
-                        clip_obj.expression_tracks
-                    )
-                }
-            )
+        if clip_obj.source != "procedural":
+            updates: dict[str, object] = {}
+            if clip_obj.expression_tracks:
+                updates["expression_tracks"] = normalize_mocap_expression_tracks(
+                    clip_obj.expression_tracks
+                )
+            trimmed_stroke = estimate_relative_stroke_from_clip(clip_obj)
+            if trimmed_stroke is not None:
+                updates["stroke"] = trimmed_stroke
+            if updates:
+                clip_obj = clip_obj.model_copy(update=updates)
         rel_path = f"clips/{sign_id}.signclip.json"
         out_file = output_pack_dir / rel_path
         if compact_json:
@@ -322,6 +334,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Write sign_ids built with the pre-X-17 inverted thumb solver (one per line)",
     )
     parser.add_argument(
+        "--export-reextract-list",
+        type=Path,
+        default=None,
+        help="Write combined re-extraction queue (pre-X-17 thumbs OR >=200ms hand gap inside stroke)",
+    )
+    parser.add_argument(
         "--delete-pre-x17",
         action="store_true",
         help="Delete pre-X-17 .signclip.json files inside --source-pack so the extractor re-generates only them",
@@ -336,6 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(f"QC passed:   {report.qc_passed}/{report.total_clips} (failed={len(report.qc_failed)})")
     print(f"Pre-X-17 inverted thumbs detected: {len(report.pre_x17_clips)}")
+    print(f"Lost-hand gap (>=200ms in stroke): {len(report.lost_hand_gap_clips)}")
     print(f"Low active-hand coverage (<50%):   {len(report.low_coverage_clips)}")
 
     if args.export_pre_x17_list is not None:
@@ -345,6 +364,21 @@ def main(argv: list[str] | None = None) -> int:
             encoding="utf-8",
         )
         print(f"Exported {len(report.pre_x17_clips)} pre-X-17 sign IDs to {args.export_pre_x17_list}")
+
+    if args.export_reextract_list is not None:
+        combined_ids = sorted(
+            {c.sign_id for c in report.pre_x17_clips}
+            | {c.sign_id for c in report.lost_hand_gap_clips}
+        )
+        args.export_reextract_list.parent.mkdir(parents=True, exist_ok=True)
+        args.export_reextract_list.write_text(
+            "".join(f"{sid}\n" for sid in combined_ids),
+            encoding="utf-8",
+        )
+        print(
+            f"Exported {len(combined_ids)} re-extract sign IDs "
+            f"(pre-X-17 + lost-hand gap) to {args.export_reextract_list}"
+        )
 
     if args.delete_pre_x17 and report.pre_x17_clips:
         for item in report.pre_x17_clips:

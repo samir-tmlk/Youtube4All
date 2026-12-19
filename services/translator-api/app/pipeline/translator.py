@@ -474,6 +474,7 @@ class TranslationPipeline:
                     cue=cue,
                     target_language=target_language,
                     entries_by_id=pack.entries_by_id,
+                    stroke_durations_by_id=pack.stroke_durations_by_id,
                     next_cue_start_ms=next_cue_start_ms,
                 ),
                 None,
@@ -561,6 +562,7 @@ class TranslationPipeline:
             cue=cue,
             target_language=target_language,
             entries_by_id=pack.entries_by_id,
+            stroke_durations_by_id=pack.stroke_durations_by_id,
             next_cue_start_ms=next_cue_start_ms,
         )
         return score, fallback_warning
