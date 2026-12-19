@@ -48,6 +48,7 @@ fieldset {
   border: 1px solid var(--line);
   border-radius: 8px;
   margin: 10px 0;
+  min-width: 0;
   padding: 8px 10px 10px;
 }
 legend {
@@ -144,4 +145,14 @@ label.check {
   flex-direction: row;
   align-items: center;
   gap: 6px;
+}
+
+fieldset select {
+  width: 100%;
+}
+
+.checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 10px;
 }

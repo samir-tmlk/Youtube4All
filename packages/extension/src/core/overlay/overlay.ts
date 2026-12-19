@@ -56,8 +56,35 @@ export function isValidRelRect(v: unknown): v is RelRect {
   return [r.x, r.y, r.w, r.h].every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1) && r.w > 0 && r.h > 0;
 }
 
+/** Parts of the overlay the user can show or hide (the face close-up is drawn by the stage). */
+export interface OverlayParts {
+  /** When hidden, the bar still appears on hover so the overlay can be moved and closed. */
+  titleBar: boolean;
+  status: boolean;
+  signName: boolean;
+  captionText: boolean;
+  background: boolean;
+}
+
+export const DEFAULT_PARTS: Readonly<OverlayParts> = Object.freeze({
+  titleBar: true,
+  status: true,
+  signName: true,
+  captionText: true,
+  background: true,
+});
+
+const PART_ATTRIBUTES: Record<keyof OverlayParts, string> = {
+  titleBar: "data-no-title-bar",
+  status: "data-no-status",
+  signName: "data-no-sign-name",
+  captionText: "data-no-caption-text",
+  background: "data-no-background",
+};
+
 export interface OverlayOptions {
   initialRect?: RelRect;
+  parts?: OverlayParts;
   title?: string;
   onRectChange?(rect: RelRect): void;
   onClose?(): void;
@@ -86,6 +113,15 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none;
   background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.45) 50%, rgba(255,255,255,.45) 60%, transparent 60%, transparent 72%, rgba(255,255,255,.45) 72%, rgba(255,255,255,.45) 82%, transparent 82%); }
 :host([data-hidden]) { display: none; }
+:host([data-no-status]) .status, :host([data-no-sign-name]) .sign, :host([data-no-caption-text]) .gloss small { display: none; }
+:host([data-no-background]) .panel { background: none; backdrop-filter: none; box-shadow: none; border-color: transparent; }
+:host([data-no-background]:hover) .panel { border-color: rgba(255,255,255,.35); }
+:host([data-no-background]) .bar { background: rgba(0,0,0,.55); }
+:host([data-no-title-bar]) .bar { position: absolute; z-index: 1; top: 0; left: 0; right: 0; background: rgba(0,0,0,.6); }
+:host([data-no-title-bar]) .bar, :host([data-no-title-bar]) .resize, :host([data-no-background]) .resize { opacity: 0; transition: opacity .15s; }
+:host([data-no-title-bar]:hover) .bar, :host([data-no-title-bar]) .bar:focus-within,
+:host([data-no-title-bar][data-tone="error"]:not([data-no-status])) .bar,
+:host([data-no-title-bar]:hover) .resize, :host([data-no-background]:hover) .resize { opacity: 1; }
 `;
 
 export class SignOverlay {
@@ -127,6 +163,7 @@ export class SignOverlay {
     this.statusEl = q<HTMLSpanElement>(".status");
     this.glossEl = q<HTMLDivElement>(".gloss");
 
+    this.setParts(opts.parts ?? DEFAULT_PARTS);
     this.isolateEvents();
     this.bindDrag(q<HTMLElement>("[data-role=drag]"), "move");
     this.bindDrag(q<HTMLElement>("[data-role=resize]"), "resize");
@@ -168,6 +205,14 @@ export class SignOverlay {
     else this.host.setAttribute("data-hidden", "");
   }
 
+  setParts(parts: OverlayParts): void {
+    for (const [part, attribute] of Object.entries(PART_ATTRIBUTES)) {
+      this.host.toggleAttribute(attribute, !parts[part as keyof OverlayParts]);
+    }
+    // Hiding the title bar gives its room to the canvas.
+    this.layout();
+  }
+
   get visible(): boolean {
     return !this.host.hasAttribute("data-hidden");
   }
@@ -175,12 +220,17 @@ export class SignOverlay {
   setStatus(text: string, tone: "idle" | "ok" | "warn" | "error" = "idle"): void {
     this.statusEl.textContent = text;
     this.statusEl.dataset.tone = tone;
+    this.host.dataset.tone = tone;
   }
 
   setGloss(gloss: string | null, source?: string | null): void {
-    this.glossEl.textContent = gloss ?? "";
+    const doc = this.host.ownerDocument;
+    const sign = doc.createElement("span");
+    sign.className = "sign";
+    sign.textContent = gloss ?? "";
+    this.glossEl.replaceChildren(sign);
     if (source) {
-      const small = this.host.ownerDocument.createElement("small");
+      const small = doc.createElement("small");
       small.textContent = source;
       this.glossEl.appendChild(small);
     }
