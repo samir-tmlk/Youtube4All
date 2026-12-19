@@ -7,7 +7,7 @@
  * through a fixed rest offset per joint.
  */
 
-import { Matrix4, Mesh, Object3D, Quaternion, type Texture, Vector3 } from "three";
+import { type Material, Matrix4, Mesh, Object3D, Quaternion, type Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { AvatarRig } from "./avatarRig";
 import { FINGER_NAMES, armBones, fingerBone } from "./bones";
@@ -222,5 +222,9 @@ export const mhrSkinLoader: SkinLoader = async (entry, ctx) => {
   const url = entry.url ?? (entry.file ? ctx.resolveFile(entry.file) : null);
   if (!url) throw new Error("mhr skin has no file or url");
   const gltf = await new GLTFLoader().loadAsync(url);
+  gltf.scene.traverse((o) => {
+    // Hair strands are too fine to need their back and front sides in separate passes.
+    if (o instanceof Mesh) for (const m of [o.material].flat() as Material[]) m.forceSinglePass = true;
+  });
   return new MhrAvatar(entry.skin_id, gltf.scene);
 };

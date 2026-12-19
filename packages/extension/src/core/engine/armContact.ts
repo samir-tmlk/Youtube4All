@@ -22,6 +22,16 @@ import { palmPosition, worldTransform } from "./kinematics";
 type Bones = Readonly<Record<string, Readonly<Quat>>>;
 type Segment = readonly [Vec3, Vec3];
 
+/** Work that pauses between short steps. */
+export type Steps<T> = Generator<void, T, void>;
+
+export function finish<T>(steps: Steps<T>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
 /** Center lines closer than this (m) mean the arms are visibly inside each other. */
 export const ARM_OVERLAP_M = 0.055;
 /** Center-line distance (m) after the correction: about two forearm radii. */
@@ -108,9 +118,18 @@ export function applySeparation(bones: Record<string, Quat>, sep: ArmSeparation,
  */
 export function findSeparation(
   poses: readonly Bones[],
-  settle: (bones: Record<string, Quat>) => void = () => undefined,
+  settle?: (bones: Record<string, Quat>) => void,
   weights?: readonly number[],
 ): ArmSeparation | null {
+  return finish(separationSearch(poses, settle, weights));
+}
+
+/** `findSeparation` in short steps, so it can be spread over several frames. */
+export function* separationSearch(
+  poses: readonly Bones[],
+  settle: (bones: Record<string, Quat>) => void = () => undefined,
+  weights?: readonly number[],
+): Steps<ArmSeparation | null> {
   const settled = (b: Bones, sep?: ArmSeparation, weight?: number) => {
     const moved = { ...b } as Record<string, Quat>;
     if (sep) applySeparation(moved, sep, weight);
@@ -139,15 +158,18 @@ export function findSeparation(
   };
   for (let cm = 1; cm * STEP_M <= MAX_FORWARD_M + 1e-9; cm++) {
     if (tryOffset({ side, forward: cm * STEP_M, backward: 0 })) return best;
+    yield;
   }
   const { forward } = best;
   for (let cm = 1; cm * STEP_M <= MAX_BACKWARD_M + 1e-9; cm++) {
     if (tryOffset({ side, forward, backward: cm * STEP_M })) return best;
+    yield;
   }
   if (weights) {
     for (const lead of [0, forward]) {
       for (let cm = 1; cm * STEP_M <= MAX_DROP_M + 1e-9; cm++) {
         if (tryOffset({ side, forward: lead, backward: 0, drop: cm * STEP_M })) return best;
+        yield;
       }
     }
   } else {
@@ -155,6 +177,7 @@ export function findSeparation(
       for (const lead of RAISE_FORWARD_M) {
         for (const raise of RAISE_M) {
           if (tryOffset({ side, forward: lead, backward: back, drop: -raise })) return best;
+          yield;
         }
       }
     }

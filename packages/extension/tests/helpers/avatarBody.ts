@@ -101,9 +101,9 @@ export class AvatarBody {
           }));
         });
 
-    const skin = vertices(["skin"]);
+    const skin = vertices(["face", "skin"]);
     this.hands = { right: this.buildHand("r", skin), left: this.buildHand("l", skin) };
-    this.buildOutlines([...skin, ...vertices(["shirt"])]);
+    this.buildOutlines([...skin, ...vertices(["outfit"]).filter((v) => TORSO_JOINTS.test(v.joint))]);
     this.rig = new MhrAvatar("woman-a", this.model);
     this.rig.update();
   }

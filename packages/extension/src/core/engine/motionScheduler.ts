@@ -42,8 +42,8 @@ import { type Side, armBones } from "./bones";
 import { type InterpolationMode, sampleClip } from "./clipSampler";
 import { fingerspellFrame, normalizeFingerspellText, relaxedHandBones } from "./fingerspeller";
 import { palmPosition, swingArmForward, worldTransform } from "./kinematics";
-import { type ArmSeparation, applySeparation, findSeparation } from "./armContact";
-import { findHandSpread, spreadHands } from "./handContact";
+import { type ArmSeparation, type Steps, applySeparation, finish, separationSearch } from "./armContact";
+import { handSpreadSearch, spreadHands } from "./handContact";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
 import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
@@ -159,8 +159,14 @@ export const LOCUS_OFFSET: Record<SpatialLocus, Vec3> = {
 /** Poses checked per sign for crossed arms. */
 const SEPARATION_SAMPLES = 12;
 
+/** How far ahead contact searches are done. */
+const PREPARE_AHEAD_MS = 4000;
+
 /** Gaze follows the locus: distance (m) of the virtual gaze target in front of the face. */
 const GAZE_DISTANCE_M = 0.6;
+
+/** A movement between two poses, for s in 0..1. */
+type Movement = (s: number) => Pose;
 
 function buildRestPose(): Pose {
   const pose = clonePose(REST_POSE as Pose);
@@ -199,6 +205,8 @@ export class MotionScheduler {
   private clauses: ClauseSpan[] = [];
   private readonly sources = new Map<string, string>();
   private readonly opts: Required<Omit<SchedulerOptions, "clips">>;
+  /** Contact search in progress (see `prepare`). */
+  private work: Steps<void> | null = null;
 
   constructor(options: SchedulerOptions) {
     this.clips = options.clips;
@@ -219,6 +227,7 @@ export class MotionScheduler {
 
   setInterpolation(mode: InterpolationMode): void {
     this.opts.interpolation = mode;
+    this.work = null;
     for (const s of this.segments) {
       delete s.endPose;
       delete s.prepFor;
@@ -277,6 +286,7 @@ export class MotionScheduler {
   }
 
   removeCue(cueId: string): void {
+    this.work = null;
     this.segments = this.segments.filter((s) => s.cueId !== cueId);
     this.clauses = this.clauses.filter((c) => c.cueId !== cueId);
     this.sources.delete(cueId);
@@ -293,6 +303,7 @@ export class MotionScheduler {
   }
 
   clear(): void {
+    this.work = null;
     this.segments = [];
     this.clauses = [];
     this.sources.clear();
@@ -338,11 +349,9 @@ export class MotionScheduler {
         const prep = next ? this.prepMs(seg, next) : 0;
         if (next && t >= next.start - prep) {
           // Preparation: from wherever the idle motion is toward the stroke start.
-          const route = { from: this.idlePose(seg, next.start - prep), to: this.segmentPose(next, next.start) };
-          const at = (s: number): Pose =>
-            this.transition(this.idlePose(seg, next.start - prep + s * prep), route.to, s, route);
-          if (!next.arrival || next.arrival.from !== seg) next.arrival = { from: seg, separation: this.movementSeparation(at) };
-          pose = separated(at, (t - (next.start - prep)) / prep, next.arrival.separation);
+          const at = this.preparation(seg, next, prep);
+          if (!next.arrival || next.arrival.from !== seg) finish(this.arrivalSearch(seg, next, at));
+          pose = separated(at, (t - (next.start - prep)) / prep, next.arrival!.separation);
         } else {
           pose = this.idlePose(seg, t);
         }
@@ -357,6 +366,26 @@ export class MotionScheduler {
     }
     settle(pose.bones);
     return pose;
+  }
+
+  /**
+   * Runs the contact searches of the signs coming up after `t`, so they do not
+   * hold up the frame that first shows them. Works in short steps for as long as
+   * `hasTime` allows and picks up there on the next call. Never changes what
+   * `sample` returns. True once everything within `aheadMs` is ready.
+   */
+  prepare(t: number, hasTime: () => boolean, aheadMs = PREPARE_AHEAD_MS): boolean {
+    for (;;) {
+      this.work ??= this.nextSearch(t, t + aheadMs);
+      if (!this.work) return true;
+      while (hasTime()) {
+        if (this.work.next().done) {
+          this.work = null;
+          break;
+        }
+      }
+      if (this.work) return false;
+    }
   }
 
   /** What is being signed at `t` (for gloss inspectors and captions). */
@@ -380,6 +409,7 @@ export class MotionScheduler {
   // --- internals ------------------------------------------------------------
 
   private normalizeTimeline(): void {
+    this.work = null;
     this.segments.sort((a, b) => a.start - b.start || a.end - b.end);
     // Enforce non-overlap (the contract forbids it, but be defensive).
     const out: Segment[] = [];
@@ -447,7 +477,7 @@ export class MotionScheduler {
     if (t >= seg.end && seg.endPose) return seg.endPose;
     const pose = this.rawSegmentPose(seg, clamp01((t - seg.start) / (seg.end - seg.start)));
     if (seg.kind === "clip") {
-      if (seg.separation === undefined) this.resolveContacts(seg);
+      if (seg.separation === undefined) finish(this.contactSearch(seg));
       if (seg.handSpread) spreadHands(pose.bones, seg.handSpread);
       if (seg.separation) applySeparation(pose.bones, seg.separation);
     }
@@ -456,14 +486,17 @@ export class MotionScheduler {
   }
 
   /** Checks poses spread over the whole sign for hands or arms that pass through each other. */
-  private resolveContacts(seg: Segment): void {
+  private *contactSearch(seg: Segment): Steps<void> {
     const poses: Pose["bones"][] = [];
     for (let i = 0; i <= SEPARATION_SAMPLES; i++) {
       poses.push(this.rawSegmentPose(seg, i / SEPARATION_SAMPLES).bones);
     }
-    seg.handSpread = findHandSpread(poses, settle);
-    if (seg.handSpread) for (const bones of poses) spreadHands(bones, seg.handSpread);
-    seg.separation = findSeparation(poses, settle);
+    yield;
+    const handSpread = yield* handSpreadSearch(poses, settle);
+    if (handSpread) for (const bones of poses) spreadHands(bones, handSpread);
+    const separation = yield* separationSearch(poses, settle);
+    seg.handSpread = handSpread;
+    seg.separation = separation;
   }
 
   /**
@@ -472,18 +505,63 @@ export class MotionScheduler {
    * led around each other.
    */
   private passagePose(prev: Segment, next: Segment, t: number): Pose {
+    const at = this.passage(prev, next);
+    if (!next.arrival || next.arrival.from !== prev) finish(this.arrivalSearch(prev, next, at));
+    return separated(at, (t - prev.end) / (next.start + this.blendInMs(next) - prev.end), next.arrival!.separation);
+  }
+
+  /** The movement `passagePose` follows, for s in 0..1. */
+  private passage(prev: Segment, next: Segment): Movement {
     const windowEnd = next.start + this.blendInMs(next);
     const route = { from: this.segmentPose(prev, prev.end), to: this.segmentPose(next, next.start) };
-    const at = (s: number): Pose => {
+    return (s) => {
       const time = prev.end + s * (windowEnd - prev.end);
       return this.transition(route.from, this.segmentPose(next, Math.max(time, next.start)), s, route);
     };
-    if (!next.arrival || next.arrival.from !== prev) next.arrival = { from: prev, separation: this.movementSeparation(at) };
-    return separated(at, (t - prev.end) / (windowEnd - prev.end), next.arrival.separation);
+  }
+
+  /** The movement from the idle pose after `prev` to the start of `next`, for s in 0..1. */
+  private preparation(prev: Segment | undefined, next: Segment, prepMs: number): Movement {
+    const begin = next.start - prepMs;
+    const route = { from: this.idlePose(prev, begin), to: this.segmentPose(next, next.start) };
+    return (s) => this.transition(this.idlePose(prev, begin + s * prepMs), route.to, s, route);
+  }
+
+  /** The movement back to rest after `seg`, for s in 0..1. */
+  private retraction(seg: Segment): Movement {
+    const held = this.segmentPose(seg, seg.end);
+    return (s) => this.transition(held, REST_WITH_HANDS as Pose, s);
+  }
+
+  /** The first search still to be done for what is shown between `from` and `to` (ms). */
+  private nextSearch(from: number, to: number): Steps<void> | null {
+    for (let i = Math.max(0, this.findSegment(from)); i < this.segments.length; i++) {
+      const seg = this.segments[i]!;
+      if (seg.start - this.opts.maxTransitMs > to) break;
+      if (seg.kind === "clip" && seg.separation === undefined) return this.contactSearch(seg);
+      const prev = this.segments[i - 1];
+      const joined = prev !== undefined && this.coarticulated(prev, seg);
+      // The way back to rest of `prev` is part of the way here: search it first.
+      if (prev && !joined && !prev.departure) return this.departureSearch(prev);
+      if (from < seg.end && (!seg.arrival || seg.arrival.from !== prev)) {
+        // Contacts of `prev` are only missing after a seek; `sample` fills them in.
+        if (prev?.kind === "clip" && prev.separation === undefined) return this.contactSearch(prev);
+        return this.arrivalSearch(prev, seg, joined ? this.passage(prev, seg) : this.preparation(prev, seg, this.prepMs(prev, seg)));
+      }
+    }
+    return null;
+  }
+
+  private *arrivalSearch(prev: Segment | undefined, next: Segment, at: Movement): Steps<void> {
+    next.arrival = { from: prev, separation: yield* this.movementSearch(at) };
+  }
+
+  private *departureSearch(seg: Segment): Steps<void> {
+    seg.departure = { separation: yield* this.movementSearch(this.retraction(seg)) };
   }
 
   /** Checks a movement `at(0..1)` for arms that cross on the way. */
-  private movementSeparation(at: (s: number) => Pose): ArmSeparation | null {
+  private *movementSearch(at: Movement): Steps<ArmSeparation | null> {
     const poses: Pose["bones"][] = [];
     const weights: number[] = [];
     for (let i = 0; i <= SEPARATION_SAMPLES; i++) {
@@ -491,7 +569,8 @@ export class MotionScheduler {
       poses.push(at(s).bones);
       weights.push(movementWeight(s));
     }
-    return findSeparation(poses, settle, weights);
+    yield;
+    return yield* separationSearch(poses, settle, weights);
   }
 
   /** The sign's pose at `progress` (0..1), before arm separation. */
@@ -530,9 +609,8 @@ export class MotionScheduler {
     if (elapsed <= this.opts.holdMs) return held;
     const s = (elapsed - this.opts.holdMs) / this.restReturnMs(prev);
     if (s >= 1) return REST_WITH_HANDS as Pose;
-    const at = (x: number): Pose => this.transition(held, REST_WITH_HANDS as Pose, x);
-    prev.departure ??= { separation: this.movementSeparation(at) };
-    return separated(at, s, prev.departure.separation);
+    if (!prev.departure) finish(this.departureSearch(prev));
+    return separated(this.retraction(prev), s, prev.departure!.separation);
   }
 
   /** Hermite-eased SLERP between two poses, with forward arcs on the arms. */
@@ -584,7 +662,7 @@ function movementWeight(s: number): number {
   return smoothstep(Math.min(s, 1 - s) / 0.3);
 }
 
-function separated(at: (s: number) => Pose, s: number, separation: ArmSeparation | null): Pose {
+function separated(at: Movement, s: number, separation: ArmSeparation | null): Pose {
   const pose = at(s);
   if (separation) applySeparation(pose.bones, separation, movementWeight(s));
   return pose;

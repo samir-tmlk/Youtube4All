@@ -18,6 +18,7 @@ import {
 } from "../captions/mainWorldHook";
 import { parseTimedtextBody, parseTimedtextUrl } from "../captions/timedtext";
 import { MotionScheduler } from "../engine/motionScheduler";
+import type { SkinRegistry } from "../engine/skinRegistry";
 import { buildDebugSnapshot } from "../debug";
 import { isDebugSnapshotRequest } from "../messaging";
 import { DEFAULT_RECT, SignOverlay } from "../overlay/overlay";
@@ -120,6 +121,9 @@ export class YoutubeSignController {
 
   private async mount(): Promise<void> {
     if (this.overlay) return;
+    // Load the avatar while the player is still starting up.
+    const registry = this.createRegistry(this.settings);
+    registry.preload(this.settings.skinId);
     const player = await waitFor(() => document.getElementById("movie_player"));
     const video = await waitFor(() => player?.querySelector("video") ?? null);
     if (!player || !video || this.overlay) return;
@@ -143,10 +147,6 @@ export class YoutubeSignController {
       onRectChange: (rect) => this.save({ overlayRect: rect }),
       onClose: () => this.save({ enabled: false }),
     });
-    const { registry } = createSkinRegistry(
-      (file) => browser.runtime.getURL(`/avatars/${file}` as never),
-      this.settings.customVrmUrl || undefined,
-    );
     this.stage = new AvatarStage({
       canvas: this.overlay.canvas,
       scheduler: this.scheduler,
@@ -161,8 +161,11 @@ export class YoutubeSignController {
       if (e === "seeked" || e === "ratechange") this.stage?.invalidate();
       if (e === "seeked") this.dom?.reset();
     });
-    await this.loadSkin();
-    this.stage.start();
+    // Captions and translation do not wait for the avatar.
+    const stage = this.stage;
+    const shown = this.loadSkin().then(() => {
+      if (this.stage === stage) stage.start();
+    });
 
     this.dom = new DomCaptionObserver(player, {
       now: () => this.clock.nowMs(),
@@ -170,7 +173,7 @@ export class YoutubeSignController {
     });
     this.dom.start();
     this.tickTimer = setInterval(() => this.tick(), 250);
-    await this.onNavigate();
+    await Promise.all([shown, this.onNavigate()]);
   }
 
   private unmount(): void {
@@ -206,12 +209,8 @@ export class YoutubeSignController {
       this.overlay.setRect(next.overlayRect ?? DEFAULT_RECT);
     }
     if (prev.customVrmUrl !== next.customVrmUrl || prev.skinId !== next.skinId) {
-      const { registry } = createSkinRegistry(
-        (file) => browser.runtime.getURL(`/avatars/${file}` as never),
-        next.customVrmUrl || undefined,
-      );
       // Rebuild the registry so a changed custom URL is picked up.
-      this.stage?.setRegistry(registry);
+      this.stage?.setRegistry(this.createRegistry(next));
       await this.loadSkin();
     }
     if (prev.mode !== next.mode || prev.backendUrl !== next.backendUrl || prev.packId !== next.packId || JSON.stringify(prev.llm) !== JSON.stringify(next.llm)) {
@@ -220,6 +219,11 @@ export class YoutubeSignController {
       this.clips.clear();
       await this.onNavigate(true);
     }
+  }
+
+  private createRegistry(settings: ExtensionSettings): SkinRegistry {
+    const avatarUrl = (file: string) => browser.runtime.getURL(`/avatars/${file}` as never);
+    return createSkinRegistry(avatarUrl, settings.customVrmUrl || undefined).registry;
   }
 
   private async loadSkin(): Promise<void> {
