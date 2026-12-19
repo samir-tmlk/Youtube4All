@@ -600,3 +600,118 @@ def test_x18_authored_two_handed_signs_have_hand_orientations_and_no_overlap() -
         assert geom.max_forearm_torso_pen_m == 0.0, (
             f"{spec.sign_id} grazes torso: {geom.max_forearm_torso_pen_m:.3f}m"
         )
+
+
+def test_audit_and_smart_merge_detects_pre_x17_and_upgrades_procedural(tmp_path: Path) -> None:
+    import math
+
+    from sign_dsl import LexiconEntry, PackManifest
+
+    from motion_pipeline.audit_and_merge_pack import (
+        audit_pack_dir,
+        is_clip_pre_x17_inverted_thumb,
+        smart_merge_packs,
+    )
+    from motion_pipeline.starter_pack_generator import STARTER_SPECS, _build_clip
+
+    # 1. Pre-X-17 pure-Y positive right thumb is detected; post-X-17 3D thumb is clean
+    a = math.radians(25.0) * 0.5
+    pre_clip = SignClip(
+        version="1.0",
+        sign_id="OLD_MOCAP",
+        language="ASL",
+        fps=30,
+        duration_ms=400,
+        license="CC-BY-NC-4.0",
+        source="mocap_mediapipe",
+        bone_tracks={
+            "rightUpperArm": [QuaternionKeyframe(t_ms=0, q=(0.0, 0.0, 0.0, 1.0))],
+            "rightThumbProximal": [QuaternionKeyframe(t_ms=0, q=(0.0, math.sin(a), 0.0, math.cos(a)))],
+            "rightThumbDistal": [QuaternionKeyframe(t_ms=0, q=(0.0, math.sin(a), 0.0, math.cos(a)))],
+        },
+    )
+    assert is_clip_pre_x17_inverted_thumb(pre_clip) is True
+
+    # Real regenerated asl-starter must have 0 pre-X-17 clips
+    starter_report, _ = audit_pack_dir(WORKTREE_ROOT / "packs" / "asl-starter")
+    assert starter_report.total_clips >= 290
+    assert len(starter_report.pre_x17_clips) == 0
+
+    # 2. Smart merge upgrades a procedural base clip to source mocap and enforces datasets/ guard
+    base_dir = tmp_path / "base"
+    src_dir = tmp_path / "src"
+    (base_dir / "clips").mkdir(parents=True)
+    (src_dir / "clips").mkdir(parents=True)
+
+    work_proc = _build_clip(next(s for s in STARTER_SPECS if s.sign_id == "WORK"))
+    (base_dir / "clips" / "WORK.signclip.json").write_text(
+        work_proc.model_dump_json(), encoding="utf-8"
+    )
+    (base_dir / "manifest.json").write_text(
+        PackManifest(
+            version="1.0",
+            pack_id="base-test",
+            language="ASL",
+            display_name="Base",
+            license="CC0-1.0",
+            signs=[
+                LexiconEntry(
+                    sign_id="WORK",
+                    gloss="WORK",
+                    aliases=["work"],
+                    tags=["verb"],
+                    duration_ms=work_proc.duration_ms,
+                    clip_path="clips/WORK.signclip.json",
+                )
+            ],
+        ).model_dump_json(),
+        encoding="utf-8",
+    )
+
+    work_mocap = work_proc.model_copy(update={"source": "mocap_mediapipe", "license": "CC-BY-NC-4.0"})
+    (src_dir / "clips" / "WORK.signclip.json").write_text(
+        work_mocap.model_dump_json(), encoding="utf-8"
+    )
+    (src_dir / "manifest.json").write_text(
+        PackManifest(
+            version="1.0",
+            pack_id="src-test",
+            language="ASL",
+            display_name="Src",
+            license="CC-BY-NC-4.0",
+            signs=[
+                LexiconEntry(
+                    sign_id="WORK",
+                    gloss="WORK",
+                    aliases=["work", "job"],
+                    tags=["asl-citizen"],
+                    duration_ms=work_mocap.duration_ms,
+                    clip_path="clips/WORK.signclip.json",
+                )
+            ],
+        ).model_dump_json(),
+        encoding="utf-8",
+    )
+
+    # Guard rejects non-commercial output outside datasets/
+    with pytest.raises(ValueError, match="datasets/"):
+        smart_merge_packs(
+            base_pack_dir=base_dir,
+            source_pack_dir=src_dir,
+            output_pack_dir=tmp_path / "packs" / "public-out",
+            pack_id="bad-out",
+        )
+
+    out_dir = tmp_path / "datasets" / "packs" / "merged-test"
+    merged, stats = smart_merge_packs(
+        base_pack_dir=base_dir,
+        source_pack_dir=src_dir,
+        output_pack_dir=out_dir,
+        pack_id="merged-test",
+    )
+    assert stats["upgraded_procedural_to_mocap"] == 1
+    assert len(merged.signs) == 1
+    merged_clip = SignClip.model_validate_json(
+        (out_dir / "clips" / "WORK.signclip.json").read_text(encoding="utf-8")
+    )
+    assert merged_clip.source == "mocap_mediapipe"

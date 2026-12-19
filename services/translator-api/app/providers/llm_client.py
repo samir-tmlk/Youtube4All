@@ -362,3 +362,30 @@ class OpenAICompatLlmClient:
         if not content:
             raise ValueError("Empty completion content from LLM")
         return content
+
+    async def probe_endpoint(
+        self,
+        config: ResolvedLlmConfig,
+        *,
+        timeout_seconds: float = 0.35,
+    ) -> bool:
+        """Fast lightweight reachability probe against local OpenAI-compatible endpoints (X-19).
+
+        In online mode, /health intentionally omits BYOK API keys, so reachability is tracked
+        via live request outcomes (first failure flips unreachable immediately) rather than
+        sending unauthenticated cloud probes.
+        """
+        if config.mode != "local":
+            return True
+
+        probe_url = f"{config.base_url.rstrip('/')}/models"
+        headers: dict[str, str] = {}
+        if config.api_key:
+            headers["Authorization"] = f"Bearer {config.api_key}"
+
+        try:
+            async with httpx.AsyncClient(timeout=timeout_seconds) as http:
+                resp = await http.get(probe_url, headers=headers)
+            return not (resp.status_code in (401, 403) or resp.status_code >= 500)
+        except httpx.HTTPError:
+            return False
