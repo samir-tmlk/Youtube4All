@@ -11,6 +11,7 @@ import {
   type CacheStatsResult,
   type GetClipResponse,
   type HealthResult,
+  type ListPacksResult,
   type LlmTestResult,
   type TranslatePortEvent,
   type TranslatePortRequest,
@@ -75,6 +76,13 @@ export default defineBackground(() => {
         .getClip(raw.packId, raw.signId)
         .then((clip) => sendResponse({ ok: true, clip } satisfies GetClipResponse))
         .catch((err: unknown) => sendResponse({ ok: false, error: errorText(err) } satisfies GetClipResponse));
+      return true;
+    }
+    if (raw.type === "youtube4all.listPacks") {
+      service
+        .listPacks()
+        .then((packs) => sendResponse({ ok: true, packs } satisfies ListPacksResult))
+        .catch((err: unknown) => sendResponse({ ok: false, error: errorText(err) } satisfies ListPacksResult));
       return true;
     }
     if (raw.type === "youtube4all.prefetchPack") {

@@ -5,6 +5,7 @@
 
 import type {
   HealthResponse,
+  PackSummary,
   SignClip,
   SignScore,
   SseDonePayload,
@@ -27,6 +28,7 @@ export type TranslatePortEvent =
 export type RuntimeRequest =
   | { type: "youtube4all.getClip"; packId: string; signId: string }
   | { type: "youtube4all.health" }
+  | { type: "youtube4all.listPacks" }
   | { type: "youtube4all.prefetchPack"; packId: string }
   | { type: "youtube4all.cacheStats" }
   | { type: "youtube4all.clearCache" }
@@ -37,6 +39,8 @@ export type GetClipResponse = { ok: true; clip: SignClip } | { ok: false; error:
 export type HealthResult =
   | { ok: true; mode: TranslationMode; health: HealthResponse | null }
   | { ok: false; mode: TranslationMode; error: string };
+
+export type ListPacksResult = { ok: true; packs: PackSummary[] } | { ok: false; error: string };
 
 export interface LlmTestReport {
   /** True when the probe was translated by the LLM (not the lexicon fallback). */
@@ -64,6 +68,7 @@ export function isRuntimeRequest(v: unknown): v is RuntimeRequest {
   const m = v as { type?: unknown; packId?: unknown; signId?: unknown };
   switch (m.type) {
     case "youtube4all.health":
+    case "youtube4all.listPacks":
     case "youtube4all.cacheStats":
     case "youtube4all.clearCache":
     case "youtube4all.testLlm":
