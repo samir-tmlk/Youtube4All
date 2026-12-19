@@ -14,13 +14,13 @@
       "arm_tpose_dir": [-1, 0, 0],
       "arm_lower_axis": [0, 0, 1],
       "finger_flexion_axis": [0, 0, 1],
-      "thumb_opposition_axis": [0, 1, 0]
+      "thumb_opposition_axis": [0, -1, 0]
     },
     "left": {
       "arm_tpose_dir": [1, 0, 0],
       "arm_lower_axis": [0, 0, -1],
       "finger_flexion_axis": [0, 0, -1],
-      "thumb_opposition_axis": [0, -1, 0]
+      "thumb_opposition_axis": [0, 1, 0]
     }
   },
   "skeleton": {

@@ -469,3 +469,113 @@ def test_finger_splay_and_3d_thumb_opposition() -> None:
     assert bones["rightIndexProximal"][1] > 0.05
     # Little splayed toward pinky (-Z) -> negative Y component on rightLittleProximal
     assert bones["rightLittleProximal"][1] < -0.02
+
+
+def test_x17_thumb_roundtrip_all_poses_and_both_hands() -> None:
+    """X-17 round-trip verification: open, closed, and across-palm thumbs on both hands."""
+    import math
+
+    from motion_pipeline.retarget_vrm import (
+        _quat_from_axis_angle,
+        _quat_rotate_vec,
+        _solve_hand_fingers,
+        quat_mul,
+    )
+
+    def _unit3(v: tuple[float, float, float]) -> tuple[float, float, float]:
+        n = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        return (v[0] / n, v[1] / n, v[2] / n)
+
+    def _angle_deg(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+        dot = max(-1.0, min(1.0, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))
+        return math.degrees(math.acos(dot))
+
+    # Ground-truth thumb bone directions in RIGHT hand-local VRM 1.0 frame
+    # (-X fingers, +Y dorsal, +Z thumb side). Left hand mirrors X.
+    right_poses: dict[str, tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]] = {
+        "open": (
+            _unit3((-0.15, -0.05, 0.99)),
+            _unit3((-0.10, -0.02, 0.99)),
+            _unit3((-0.05, 0.00, 1.00)),
+        ),
+        "closed": (
+            _unit3((-0.82, -0.25, 0.51)),
+            _unit3((-0.94, -0.28, 0.18)),
+            _unit3((-0.85, -0.45, -0.27)),
+        ),
+        "across_palm": (
+            _unit3((-0.55, -0.55, 0.63)),
+            _unit3((-0.52, -0.78, -0.35)),
+            _unit3((-0.25, -0.58, -0.77)),
+        ),
+    }
+
+    # Test both canonical T-pose orientation and an arbitrary rotated world hand orientation
+    world_rotations = [
+        (0.0, 0.0, 0.0, 1.0),
+        _quat_from_axis_angle(_unit3((0.4, -0.7, 0.5)), math.radians(73.0)),
+    ]
+
+    for side in ("right", "left"):
+        x_sign = -1.0 if side == "right" else 1.0
+        rest_thumb = _unit3((0.6 * x_sign, -0.15, 0.78))
+        away = 1.0 if side == "right" else -1.0
+
+        for pose_name, (r_meta, r_prox, r_dist) in right_poses.items():
+            # Mirror X for left hand so both hands share identical anatomical geometry
+            dirs = (
+                (r_meta[0] * (-x_sign), r_meta[1], r_meta[2]),
+                (r_prox[0] * (-x_sign), r_prox[1], r_prox[2]),
+                (r_dist[0] * (-x_sign), r_dist[1], r_dist[2]),
+            )
+
+            for q_world in world_rotations:
+                # Build 21 hand landmarks in local hand space, then rotate into world space
+                local_pts = [(0.0, 0.0, 0.0)] * 21
+                local_pts[0] = (0.0, 0.0, 0.0)
+                # CMC base + 3 thumb segments with realistic bone lengths
+                cmc = (0.02 * x_sign, -0.006, 0.026)
+                mcp = tuple(cmc[k] + 0.040 * dirs[0][k] for k in range(3))
+                ip = tuple(mcp[k] + 0.032 * dirs[1][k] for k in range(3))
+                tip = tuple(ip[k] + 0.028 * dirs[2][k] for k in range(3))
+                local_pts[1] = cmc
+                local_pts[2] = mcp  # type: ignore[assignment]
+                local_pts[3] = ip  # type: ignore[assignment]
+                local_pts[4] = tip  # type: ignore[assignment]
+                # Straight fingers establishing the exact palm plane (-X/+X fingers, +Z index, -Z pinky)
+                for base_idx, z_off in ((5, 0.026), (9, 0.000), (13, -0.015), (17, -0.032)):
+                    for step, dist in enumerate((0.085, 0.125, 0.155, 0.180)):
+                        local_pts[base_idx + step] = (dist * x_sign, 0.0, z_off)
+
+                world_pts = [_quat_rotate_vec(q_world, p) for p in local_pts]
+                bones = _solve_hand_fingers(world_pts, side)
+
+                q_meta = bones[f"{side}ThumbMetacarpal"]
+                q_prox = bones[f"{side}ThumbProximal"]
+                q_dist = bones[f"{side}ThumbDistal"]
+
+                # Forward kinematics from avatar rest thumb direction
+                fk_meta = _quat_rotate_vec(q_meta, rest_thumb)
+                q_01 = quat_mul(q_meta, q_prox)
+                fk_prox = _quat_rotate_vec(q_01, rest_thumb)
+                q_012 = quat_mul(q_01, q_dist)
+                fk_dist = _quat_rotate_vec(q_012, rest_thumb)
+
+                for bone_label, expected, actual in (
+                    ("Metacarpal", dirs[0], fk_meta),
+                    ("Proximal", dirs[1], fk_prox),
+                    ("Distal", dirs[2], fk_dist),
+                ):
+                    err_deg = _angle_deg(expected, actual)
+                    assert err_deg < 10.0, (
+                        f"{side} {pose_name} {bone_label} round-trip error {err_deg:.2f} deg >= 10 deg"
+                    )
+
+                # Closed and across-palm thumbs must flex inward (never trigger backwards-thumb repair)
+                if pose_name in ("closed", "across_palm"):
+                    prox_away = 2.0 * math.atan2(q_prox[1], q_prox[3]) * away
+                    dist_away = 2.0 * math.atan2(q_dist[1], q_dist[3]) * away
+                    assert prox_away < 0.0 and dist_away < 0.0, (
+                        f"{side} {pose_name} bent backwards: prox={math.degrees(prox_away):.1f}deg, "
+                        f"dist={math.degrees(dist_away):.1f}deg"
+                    )
