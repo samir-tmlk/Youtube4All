@@ -13,8 +13,11 @@ Both backends emit the exact same `PoseSequence` -> `retarget_pose_sequence_to_v
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import sys
+import types
 from pathlib import Path
 from typing import Any, Self
 
@@ -261,6 +264,70 @@ def _clean_captured_frames(frames: list[PoseFrame]) -> tuple[list[PoseFrame], Do
     return frames, anchor_hand
 
 
+def _ensure_chumpy_compat_for_mano() -> None:
+    """Register a minimal NumPy-backed chumpy shim for loading MANO_RIGHT.pkl on Python 3.12+/NumPy 2.x."""
+    if "chumpy" in sys.modules or importlib.util.find_spec("chumpy") is not None:
+        return
+    import numpy as np  # type: ignore[import-not-found]
+
+    class _Ch:
+        def __setstate__(self, state: dict[str, Any]) -> None:
+            self.__dict__.update(state)
+
+        @property
+        def r(self) -> Any:
+            return np.asarray(self.__dict__["x"])
+
+        def __array__(self, dtype: Any = None, copy: Any = None) -> Any:
+            return np.asarray(self.r, dtype=dtype)
+
+        def __getitem__(self, item: Any) -> Any:
+            return self.r[item]
+
+        def __len__(self) -> int:
+            return len(self.r)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.r, name)
+
+    class _Select:
+        def __setstate__(self, state: dict[str, Any]) -> None:
+            self.__dict__.update(state)
+
+        @property
+        def r(self) -> Any:
+            src = self.__dict__["a"]
+            base = src.r if hasattr(src, "r") else src
+            return np.asarray(base).ravel()[self.__dict__["idxs"]].reshape(
+                self.__dict__["preferred_shape"]
+            )
+
+        @property
+        def shape(self) -> tuple[int, ...]:
+            return tuple(self.__dict__["preferred_shape"])
+
+        def __array__(self, dtype: Any = None, copy: Any = None) -> Any:
+            return np.asarray(self.r, dtype=dtype)
+
+        def __getitem__(self, item: Any) -> Any:
+            return self.r[item]
+
+        def __len__(self) -> int:
+            return len(self.r)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.r, name)
+
+    chumpy_mod = types.ModuleType("chumpy")
+    ch_mod = types.ModuleType("chumpy.ch")
+    reordering_mod = types.ModuleType("chumpy.reordering")
+    ch_mod.Ch = _Ch  # type: ignore[attr-defined]
+    reordering_mod.Select = _Select  # type: ignore[attr-defined]
+    sys.modules["chumpy"] = chumpy_mod
+    sys.modules["chumpy.ch"] = ch_mod
+    sys.modules["chumpy.reordering"] = reordering_mod
+
+
 class ReusableHolisticExtractor:
     """Keeps one MediaPipe HolisticLandmarker (+ optional GPU WiLoR hand estimator) alive across videos."""
 
@@ -300,6 +367,8 @@ class ReusableHolisticExtractor:
         self._landmarker = vision.HolisticLandmarker.create_from_options(options)
 
         if hand_backend == "wilor":
+            os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
+            _ensure_chumpy_compat_for_mano()
             try:
                 import torch  # type: ignore[import-not-found]
                 from wilor_mini.pipelines.wilor_hand_pose3d_estimation_pipeline import (  # type: ignore[import-not-found]
@@ -314,18 +383,26 @@ class ReusableHolisticExtractor:
 
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             dtype = torch.float16 if device.type == "cuda" else torch.float32
+            # Native Windows ROCm wheels (e.g. gfx1101) may omit MIOpen find-db files and stall
+            # on Conv2D solver compilation; PyTorch's native HIP GEMM conv avoids the stall.
+            if (
+                device.type == "cuda"
+                and sys.platform == "win32"
+                and getattr(torch.version, "hip", None)
+            ):
+                torch.backends.cudnn.enabled = False
             self._wilor_pipe = WiLorHandPose3dEstimationPipeline(
                 device=device,
                 dtype=dtype,
                 verbose=False,
             )
 
-    def _override_hands_with_wilor(self, rgb: Any, pose_frame: PoseFrame) -> None:
+    def _override_hands_with_wilor(self, bgr: Any, pose_frame: PoseFrame) -> None:
         """Refine 21-point 3D hand landmarks using GPU WiLoR-mini MANO predictions when available."""
         if self._wilor_pipe is None:
             return
         try:
-            outputs = self._wilor_pipe.predict(rgb)
+            outputs = self._wilor_pipe.predict(bgr)
         except (RuntimeError, ValueError):
             return
 
@@ -394,7 +471,7 @@ class ReusableHolisticExtractor:
                 result = self._landmarker.detect_for_video(mp_image, abs_ms)
                 pose_frame = _mediapipe_result_to_pose_frame(result, rel_ms)
                 if self._wilor_pipe is not None:
-                    self._override_hands_with_wilor(rgb, pose_frame)
+                    self._override_hands_with_wilor(bgr, pose_frame)
                 frames.append(pose_frame)
                 frame_idx += 1
         finally:
