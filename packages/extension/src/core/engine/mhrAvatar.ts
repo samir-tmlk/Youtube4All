@@ -7,7 +7,7 @@
  * through a fixed rest offset per joint.
  */
 
-import { type Material, Matrix4, Mesh, Object3D, Quaternion, type Texture, Vector3 } from "three";
+import { type Material, Matrix4, Mesh, Object3D, Quaternion, ShaderChunk, type Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { AvatarRig } from "./avatarRig";
 import { FINGER_NAMES, armBones, fingerBone } from "./bones";
@@ -16,6 +16,21 @@ import type { SkinLoader } from "./skinRegistry";
 /** Right thumb direction in the engine's rest pose (mirrored for the left hand). */
 const THUMB_DIR = new Vector3(-0.6, -0.15, 0.78).normalize();
 const EYES_ABOVE_HEAD_JOINT_M = 0.07;
+/** Weight of the lid shapes per radian the eyes look up or down: lids ride on the eyeballs. */
+const LID_FOLLOW_PER_RAD = 1.7;
+
+/**
+ * Sideways travel of the pelvis per radian of its tilt (m): the hip over the leg
+ * that carries the weight moves outwards and up, while the feet stay in place.
+ */
+const HIP_TRAVEL_PER_RAD = 0.5;
+
+interface Leg {
+  joint: Object3D;
+  /** Where the foot stands, and the direction to it at rest (avatar space). */
+  foot: Vector3;
+  down: Vector3;
+}
 
 interface JointLink {
   proxy: Object3D;
@@ -54,7 +69,12 @@ export class MhrAvatar implements AvatarRig {
   private readonly links: JointLink[] = [];
   private readonly wrists: JointLink[] = [];
   private readonly twists: TwistChain[] = [];
+  private readonly legs: Leg[] = [];
+  private readonly pelvis: { proxy: Object3D; joint: Object3D; proxyX: number; jointX: number };
+  private readonly hip = new Vector3();
   private readonly morphs = new Map<string, { mesh: Mesh; index: number }[]>();
+  /** Expression weights as set from outside, before the lids follow the eyes. */
+  private readonly weights = new Map<string, number>();
   private readonly qa = new Quaternion();
   private readonly qb = new Quaternion();
   private readonly qRoot = new Quaternion();
@@ -69,8 +89,16 @@ export class MhrAvatar implements AvatarRig {
     const eye = model.getObjectByName("r_eye")?.getWorldPosition(new Vector3());
     this.eyeHeight = eye?.y ?? head.y + EYES_ABOVE_HEAD_JOINT_M;
     this.buildProxy();
-    for (const side of ["r", "l"] as const) this.buildTwists(side);
+    for (const side of ["r", "l"] as const) {
+      this.buildTwists(side);
+      const joint = this.joint(`${side}_upleg`);
+      const foot = this.joint(`${side}_foot`).getWorldPosition(new Vector3());
+      this.legs.push({ joint, foot, down: foot.clone().sub(joint.getWorldPosition(new Vector3())).normalize() });
+    }
     this.root.add(this.proxyRoot);
+    const proxy = this.proxies.get("hips")!;
+    const joint = this.joint("root");
+    this.pelvis = { proxy, joint, proxyX: proxy.position.x, jointX: joint.position.x };
 
     model.traverse((o) => {
       o.frustumCulled = false;
@@ -90,13 +118,23 @@ export class MhrAvatar implements AvatarRig {
   }
 
   setExpression(name: string, weight: number): void {
+    this.weights.set(name, weight);
+    this.morph(name, weight);
+  }
+
+  private morph(name: string, weight: number): void {
     for (const { mesh, index } of this.morphs.get(name) ?? []) mesh.morphTargetInfluences![index] = weight;
   }
 
   update(): void {
+    const { proxy, joint, proxyX, jointX } = this.pelvis;
+    const travel = HIP_TRAVEL_PER_RAD * 2 * Math.atan2(proxy.quaternion.z, proxy.quaternion.w);
+    proxy.position.x = proxyX + travel;
+    joint.position.x = jointX + travel;
     this.root.updateMatrixWorld(true);
     this.root.getWorldQuaternion(this.qRoot).invert();
     for (const link of this.links) this.drive(link);
+    for (const leg of this.legs) this.plant(leg);
     for (const t of this.twists) {
       const rel = t.from.getWorldQuaternion(this.qa).invert().multiply(t.to.getWorldQuaternion(this.qb));
       const delta = t.local === "child" ? this.qb.copy(t.rest).invert().multiply(rel) : rel.multiply(this.qb.copy(t.rest).invert());
@@ -109,6 +147,13 @@ export class MhrAvatar implements AvatarRig {
       this.drive(link);
     }
     this.root.updateMatrixWorld(true);
+    for (const side of ["Left", "Right"] as const) {
+      const eye = this.proxies.get(`${side.toLowerCase()}Eye`)!.quaternion;
+      const down = LID_FOLLOW_PER_RAD * 2 * Math.atan2(eye.x, eye.w);
+      for (const [name, follow] of [[`eyeLookDown${side}`, down], [`eyeLookUp${side}`, -down]] as const) {
+        this.morph(name, Math.min(1, Math.max(0, follow) + (this.weights.get(name) ?? 0)));
+      }
+    }
   }
 
   dispose(): void {
@@ -137,6 +182,13 @@ export class MhrAvatar implements AvatarRig {
     joint.updateWorldMatrix(false, false);
   }
 
+  /** Turns a leg so that its foot stays where it stands. */
+  private plant({ joint, foot, down }: Leg): void {
+    const hip = this.root.worldToLocal(joint.getWorldPosition(this.hip));
+    const target = this.qa.setFromUnitVectors(down, hip.subVectors(foot, hip).normalize());
+    joint.quaternion.copy(joint.parent!.getWorldQuaternion(this.qb).premultiply(this.qRoot).invert().multiply(target));
+  }
+
   private buildProxy(): void {
     const pos = (n: string) => this.joint(n).getWorldPosition(new Vector3());
     const rest = new Map<string, Quaternion>();
@@ -147,6 +199,8 @@ export class MhrAvatar implements AvatarRig {
       ["upperChest", "c_spine3", "chest"],
       ["neck", "c_neck", "upperChest"],
       ["head", "c_head", "neck"],
+      ["leftEye", "l_eye", "head"],
+      ["rightEye", "r_eye", "head"],
     ];
     for (const side of ["right", "left"] as const) {
       const s = `${side[0]}_`;
@@ -218,13 +272,39 @@ export class MhrAvatar implements AvatarRig {
   }
 }
 
+/**
+ * Light that enters skin comes out again a little further on, red the furthest:
+ * the edge of a shadow is soft and warm. Done by letting direct light reach
+ * slightly past the point where the surface turns away from it.
+ */
+const SKIN_WRAP = "vec3(0.32, 0.12, 0.06)";
+
+function softenSkin(material: Material): void {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <lights_physical_pars_fragment>",
+      ShaderChunk.lights_physical_pars_fragment.replace(
+        /reflectedLight\.directDiffuse \+= irradiance \*/,
+        `reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + ${SKIN_WRAP}) / (1.0 + ${SKIN_WRAP})) * directLight.color *`,
+      ),
+    );
+  };
+  material.customProgramCacheKey = () => "skin";
+}
+
 export const mhrSkinLoader: SkinLoader = async (entry, ctx) => {
   const url = entry.url ?? (entry.file ? ctx.resolveFile(entry.file) : null);
   if (!url) throw new Error("mhr skin has no file or url");
   const gltf = await new GLTFLoader().loadAsync(url);
   gltf.scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const material = o.material as Material;
     // Hair strands are too fine to need their back and front sides in separate passes.
-    if (o instanceof Mesh) for (const m of [o.material].flat() as Material[]) m.forceSinglePass = true;
+    material.forceSinglePass = true;
+    // Hands that throw a shadow on the chest or the face show how close they are.
+    o.castShadow = !material.transparent && material.name !== "eyes";
+    o.receiveShadow = !material.transparent;
+    if (material.name === "skin") softenSkin(material);
   });
   return new MhrAvatar(entry.skin_id, gltf.scene);
 };

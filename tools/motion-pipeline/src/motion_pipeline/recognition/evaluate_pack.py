@@ -129,12 +129,17 @@ def evaluate_pack(
     recognizer: OnnxSignRecognizer,
     *,
     top_k: int = 5,
+    required_tag: str | None = None,
 ) -> dict[str, Any]:
-    """Evaluate every `.signclip.json` in a language pack directory."""
+    """Evaluate `.signclip.json` files in a language pack directory (optionally filtered by tag)."""
     manifest_path = pack_dir / "manifest.json"
     if manifest_path.is_file():
         manifest = PackManifest.model_validate(json.loads(manifest_path.read_text(encoding="utf-8")))
-        clip_paths = [(entry.sign_id, pack_dir / entry.clip_path) for entry in manifest.signs]
+        clip_paths = [
+            (entry.sign_id, pack_dir / entry.clip_path)
+            for entry in manifest.signs
+            if required_tag is None or required_tag in entry.tags
+        ]
         pack_id = manifest.pack_id
     else:
         clips_dir = pack_dir / "clips"
@@ -283,41 +288,93 @@ def render_pack_report_markdown(
     *,
     x17_ablation: dict[str, Any] | None = None,
     recognizer_meta: dict[str, Any] | None = None,
+    evaluation_scope: str = "in_distribution_qc",
 ) -> str:
-    """Render a clean GitHub-Flavored Markdown report for `evals/pack_recognition_report.md`."""
+    """Render a clean GitHub-Flavored Markdown report clearly separating unseen-signer vs pack QC (X-25)."""
     ov = pack_report["overall"]
+    scope_label = (
+        "Cross-Dataset Generalization (ASL Citizen shared vocab, unseen dataset)"
+        if evaluation_scope == "cross_dataset"
+        else "In-Distribution Pack Readability QC (not an unseen-signer generalization score)"
+    )
     lines: list[str] = [
-        f"# Language Pack Sign Recognition QC Report — `{pack_report['pack_id']}`",
+        f"# Sign Recognition Evaluation Report — `{pack_report['pack_id']}`",
         "",
-        "## 1. Summary Metrics",
-        "",
-        "| Metric | Value |",
-        "| :--- | :--- |",
-        f"| Pack ID | `{pack_report['pack_id']}` |",
-        "| Input Modality | Direct VRM 1.0 FK 3D joints from `.signclip.json` (not rendered `.mp4` videos) |",
-        f"| Total Clips Evaluated | {pack_report['total_clips']} |",
-        f"| Overlapping Recognizer Vocab Clips | {pack_report['in_vocab_clips']} |",
-        f"| Out-of-Vocab Clips | {pack_report['out_of_vocab_clips']} |",
-        f"| **Overall Top-1 Accuracy** | **{ov['top1_acc'] * 100:.2f}%** (95% Wilson CI: {ov.get('top1_ci95', [0.0, 0.0])[0] * 100:.1f}%–{ov.get('top1_ci95', [0.0, 0.0])[1] * 100:.1f}%) |",
-        f"| **Overall Top-5 Accuracy** | **{ov['top5_acc'] * 100:.2f}%** (95% Wilson CI: {ov.get('top5_ci95', [0.0, 0.0])[0] * 100:.1f}%–{ov.get('top5_ci95', [0.0, 0.0])[1] * 100:.1f}%) |",
-        f"| **Mean Target Confidence** | **{ov['mean_target_conf']:.4f}** |",
+        f"> **Evaluation scope:** {scope_label}.",
     ]
+    if evaluation_scope != "cross_dataset":
+        lines.append(
+            "> The 249 `asl-starter` PopSign clips come from the same GISLR recording pool used during "
+            "training; treat the **Signer-Disjoint Test Split** (or rendered `--view webcam` avatar "
+            "videos evaluated by a human-trained model) as the headline generalization metric, and "
+            "direct `.signclip.json` FK scores as an offline readability QC check."
+        )
+    lines.append("")
 
     if recognizer_meta and "metrics" in recognizer_meta:
         m = recognizer_meta["metrics"]
-        lines.extend(
-            [
-                f"| Recognizer Unseen-Signer Test Top-1 | {m.get('test_top1', 0.0) * 100:.2f}% |",
-                f"| Recognizer Unseen-Signer Test Top-5 | {m.get('test_top5', 0.0) * 100:.2f}% |",
-                f"| ONNX Model Size | {m.get('onnx_size_mb', 0.0):.2f} MB |",
-                f"| ONNX CPU Inference Latency | {m.get('onnx_cpu_latency_ms', 0.0):.2f} ms/clip |",
-            ]
-        )
+        test_top1 = float(m.get("test_top1", 0.0) or 0.0)
+        test_top5 = float(m.get("test_top5", 0.0) or 0.0)
+        val_top1 = float(m.get("best_val_top1", m.get("val_top1", 0.0)) or 0.0)
+        val_top5 = float(m.get("best_val_top5", m.get("val_top5", 0.0)) or 0.0)
+        metric_rows: list[str] = []
+        if test_top1 > 0.0 or test_top5 > 0.0:
+            metric_rows.append(
+                f"| **Unseen-Signer Test Top-1 Accuracy** | **{test_top1 * 100:.2f}%** |"
+            )
+            metric_rows.append(
+                f"| **Unseen-Signer Test Top-5 Accuracy** | **{test_top5 * 100:.2f}%** |"
+            )
+        elif val_top1 > 0.0 or val_top5 > 0.0:
+            metric_rows.append(
+                f"| **Unseen-Signer Val Top-1 Accuracy** | **{val_top1 * 100:.2f}%** |"
+            )
+            metric_rows.append(
+                f"| **Unseen-Signer Val Top-5 Accuracy** | **{val_top5 * 100:.2f}%** |"
+            )
+        if m.get("onnx_size_mb"):
+            metric_rows.append(f"| ONNX Model Size | {m.get('onnx_size_mb', 0.0):.2f} MB |")
+        if m.get("onnx_cpu_latency_ms"):
+            metric_rows.append(
+                f"| ONNX CPU Inference Latency | {m.get('onnx_cpu_latency_ms', 0.0):.2f} ms/clip |"
+            )
+        if metric_rows:
+            lines.extend(
+                [
+                    "## 1. Recognizer Reference Metrics",
+                    "",
+                    "| Metric | Value |",
+                    "| :--- | :--- |",
+                    *metric_rows,
+                    "",
+                ]
+            )
+
+    t1_ci = ov.get("top1_ci95", [0.0, 0.0])
+    t5_ci = ov.get("top5_ci95", [0.0, 0.0])
+    lines.extend(
+        [
+            "## 2. Pack Readability QC Summary (Direct VRM FK Joints)"
+            if evaluation_scope != "cross_dataset"
+            else "## 2. Cross-Dataset Shared-Vocabulary Generalization (Direct VRM FK Joints)",
+            "",
+            "| Metric | Value |",
+            "| :--- | :--- |",
+            f"| Pack ID | `{pack_report['pack_id']}` |",
+            "| Input Modality | Direct VRM 1.0 FK 3D joints from `.signclip.json` (not rendered `.mp4` videos; use `--view webcam` rendered videos as headline avatar score) |",
+            f"| Total Clips Evaluated | {pack_report['total_clips']} |",
+            f"| Overlapping Recognizer Vocab Clips | {pack_report['in_vocab_clips']} |",
+            f"| Out-of-Vocab Clips | {pack_report['out_of_vocab_clips']} |",
+            f"| Pack QC Top-1 Accuracy | **{ov['top1_acc'] * 100:.2f}%** (95% Wilson CI: {t1_ci[0] * 100:.1f}%–{t1_ci[1] * 100:.1f}%) |",
+            f"| Pack QC Top-5 Accuracy | **{ov['top5_acc'] * 100:.2f}%** (95% Wilson CI: {t5_ci[0] * 100:.1f}%–{t5_ci[1] * 100:.1f}%) |",
+            f"| Mean Target Confidence | **{ov['mean_target_conf']:.4f}** |",
+        ]
+    )
 
     lines.extend(
         [
             "",
-            "## 2. Breakdown by Clip Source (PopSign Mocap vs Procedural)",
+            "## 3. Breakdown by Clip Source (Mocap vs Procedural)",
             "",
             "| Clip Source | In-Vocab Clips | Top-1 Accuracy | Top-5 Accuracy | Mean Target Conf |",
             "| :--- | :---: | :---: | :---: | :---: |",
@@ -329,16 +386,18 @@ def render_pack_report_markdown(
             f"{stats['top5_acc'] * 100:.2f}% | {stats['mean_target_conf']:.4f} |"
         )
 
-    if x17_ablation is not None:
+    if x17_ablation is not None and int(x17_ablation.get("paired_clips", 0)) > 0:
         b = x17_ablation["before"]
         a = x17_ablation["after"]
         d = x17_ablation["delta"]
         lines.extend(
             [
                 "",
-                f"## 3. `X-17` 3-Bone Thumb-Fix Quantitative Ablation (`{x17_ablation['baseline_rev']}` vs `HEAD`)",
+                f"## 4. `X-17` 3-Bone Thumb-Fix QC Consistency Check (`{x17_ablation['baseline_rev']}` vs `HEAD`)",
                 "",
-                f"Evaluated on the **exact same {x17_ablation['paired_clips']} overlapping PopSign mocap clips**.",
+                (
+                    f"Evaluated on the **exact same {x17_ablation['paired_clips']} overlapping PopSign mocap clips**."
+                ),
                 "",
                 "| Metric | Before `X-17` (Inverted Thumbs) | After `X-17` (Fixed 3-Bone Thumb) | Delta |",
                 "| :--- | :---: | :---: | :---: |",
@@ -362,7 +421,7 @@ def render_pack_report_markdown(
     lines.extend(
         [
             "",
-            "## 4. Lowest-Confidence & Misclassified Clips (Take Re-Selection Queue)",
+            "## 5. Lowest-Confidence & Misclassified Clips (Take Re-Selection Queue)",
             "",
             "| Sign ID | Source | Target Conf | Top-1 Pred (Conf) | Top-5 Hit |",
             "| :--- | :--- | :---: | :--- | :---: |",
@@ -377,7 +436,7 @@ def render_pack_report_markdown(
     lines.extend(
         [
             "",
-            "## 5. Top Confusion Pairs",
+            "## 6. Top Confusion Pairs",
             "",
             "| True Sign | Predicted Sign | Count |",
             "| :--- | :--- | :---: |",
@@ -438,6 +497,17 @@ def main(argv: list[str] | None = None) -> int:
         help="Git revision before X-17 thumb fix for quantitative ablation (empty string to skip).",
     )
     parser.add_argument(
+        "--required-tag",
+        default=None,
+        help="Optional manifest tag filter (e.g. 'asl-citizen' for strict cross-dataset eval).",
+    )
+    parser.add_argument(
+        "--evaluation-scope",
+        choices=("in_distribution_qc", "cross_dataset"),
+        default="in_distribution_qc",
+        help="Label report as in-distribution pack QC or cross-dataset generalization (X-25).",
+    )
+    parser.add_argument(
         "--output-md",
         type=Path,
         default=repo_root / "evals" / "pack_recognition_report.md",
@@ -450,10 +520,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     recognizer = OnnxSignRecognizer(args.model_path, args.labels_path)
-    pack_report = evaluate_pack(args.pack_dir, recognizer)
+    pack_report = evaluate_pack(args.pack_dir, recognizer, required_tag=args.required_tag)
 
     x17_ablation: dict[str, Any] | None = None
-    if args.x17_baseline_rev:
+    if args.x17_baseline_rev and args.evaluation_scope != "cross_dataset":
         try:
             rel_pack_dir = args.pack_dir.resolve().relative_to(repo_root.resolve()).as_posix()
         except ValueError:
@@ -467,6 +537,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     full_json = {
+        "evaluation_scope": args.evaluation_scope,
         "pack_report": pack_report,
         "x17_ablation": x17_ablation,
         "recognizer_metrics": recognizer.metadata.get("metrics"),
@@ -478,6 +549,7 @@ def main(argv: list[str] | None = None) -> int:
         pack_report,
         x17_ablation=x17_ablation,
         recognizer_meta=recognizer.metadata,
+        evaluation_scope=args.evaluation_scope,
     )
     args.output_md.parent.mkdir(parents=True, exist_ok=True)
     args.output_md.write_text(md, encoding="utf-8")

@@ -14,6 +14,8 @@ export class ClipStore implements ClipResolver {
   private readonly clips = new Map<string, SignClip>();
   private readonly missing = new Set<string>();
   private readonly inflight = new Map<string, Promise<void>>();
+  /** Changes on every `clear`, so answers to older requests are dropped. */
+  private generation = 0;
 
   constructor(
     private readonly fetchClip: ClipFetcher,
@@ -27,6 +29,7 @@ export class ClipStore implements ClipResolver {
   }
 
   clear(): void {
+    this.generation++;
     this.clips.clear();
     this.missing.clear();
     this.inflight.clear();
@@ -52,15 +55,19 @@ export class ClipStore implements ClipResolver {
     if (this.clips.has(id) || this.missing.has(id)) return Promise.resolve();
     const existing = this.inflight.get(id);
     if (existing) return existing;
+    const generation = this.generation;
     const p = this.fetchClip(this.packId, id)
       .then((clip) => {
+        if (generation !== this.generation) return;
         if (clip && clip.bone_tracks && Object.keys(clip.bone_tracks).length > 0) this.clips.set(id, clip);
         else this.missing.add(id);
       })
       .catch(() => {
-        this.missing.add(id);
+        if (generation === this.generation) this.missing.add(id);
       })
-      .finally(() => this.inflight.delete(id));
+      .finally(() => {
+        if (this.inflight.get(id) === p) this.inflight.delete(id);
+      });
     this.inflight.set(id, p);
     return p;
   }

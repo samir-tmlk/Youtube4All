@@ -366,10 +366,27 @@ def test_evaluate_pack_and_markdown_report_generation(tmp_path: Path) -> None:
     assert report["top_confusion_pairs"][0]["predicted_sign"] == "HELLO"
 
     md = render_pack_report_markdown(report, recognizer_meta=stub.metadata)
-    assert "Language Pack Sign Recognition QC Report" in md
+    assert "Sign Recognition Evaluation Report" in md
     assert "mocap_mediapipe" in md
     assert "procedural" in md
     assert "WORK" in md
+
+    # Zero unseen-signer test metrics and empty X-17 ablations must not be rendered
+    md_no_test = render_pack_report_markdown(
+        report,
+        x17_ablation={"paired_clips": 0, "baseline_rev": "961d21a"},
+        recognizer_meta={
+            "metrics": {
+                "test_top1": 0.0,
+                "test_top5": 0.0,
+                "best_val_top1": 0.7298,
+                "best_val_top5": 0.9207,
+            }
+        },
+    )
+    assert "Unseen-Signer Test Top-1" not in md_no_test
+    assert "72.98%" in md_no_test
+    assert "X-17" not in md_no_test
 
     from motion_pipeline.recognition.evaluate_pack import _default_repo_root
 

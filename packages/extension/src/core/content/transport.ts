@@ -2,13 +2,14 @@
  * Translation transports used by content scripts and extension pages.
  */
 
-import type { SignClip, TranslateStreamRequest } from "@youtube4all/sign-dsl";
+import type { PackSummary, SignClip, TranslateStreamRequest } from "@youtube4all/sign-dsl";
 import { browser } from "wxt/browser";
 import type { TranslateHandlers } from "../api/translatorClient";
 import type { TranslationService } from "../background/translationService";
 import {
   type GetClipResponse,
   type HealthResult,
+  type ListPacksResult,
   type TranslatePortEvent,
   type TranslatePortRequest,
   TRANSLATE_PORT,
@@ -90,6 +91,13 @@ export class RuntimePortTransport implements TranslationTransport {
 
 export async function requestHealth(): Promise<HealthResult> {
   return (await browser.runtime.sendMessage({ type: "youtube4all.health" })) as HealthResult;
+}
+
+/** Language packs of the configured backend; rejects when it cannot be reached. */
+export async function requestPacks(): Promise<PackSummary[]> {
+  const res = (await browser.runtime.sendMessage({ type: "youtube4all.listPacks" })) as ListPacksResult | undefined;
+  if (!res?.ok) throw new Error(res?.error ?? "no response from background");
+  return res.packs;
 }
 
 /** In-process transport (tests and pages that host the service directly). */

@@ -722,39 +722,145 @@ def test_mocap_expression_normalization_removes_closed_eye_bias_keeps_real_blink
 
     from motion_pipeline.retarget_vrm import normalize_mocap_expression_tracks
 
-    raw = {
-        # Static downward-gaze eyelid droop (0.72..0.84) -> must be dropped so eyes stay open
+    # 1. Single-eye asymmetric blink + static eyelid droop + eyeLook* -> all eye tracks dropped
+    raw_asym = {
         "eyeBlinkLeft": [
             ScalarKeyframe(t_ms=0, v=0.72),
             ScalarKeyframe(t_ms=200, v=0.78),
             ScalarKeyframe(t_ms=400, v=0.84),
             ScalarKeyframe(t_ms=600, v=0.76),
         ],
-        # Genuine dynamic blink (0.25 -> 0.92 -> 0.25) -> preserved with 0.0 baseline
         "eyeBlinkRight": [
             ScalarKeyframe(t_ms=0, v=0.25),
             ScalarKeyframe(t_ms=200, v=0.92),
             ScalarKeyframe(t_ms=400, v=0.28),
             ScalarKeyframe(t_ms=600, v=0.25),
         ],
-        # Webcam downward gaze -> dropped so avatar keeps viewer eye contact
         "eyeLookDownLeft": [
             ScalarKeyframe(t_ms=0, v=0.85),
             ScalarKeyframe(t_ms=600, v=0.90),
         ],
-        # Genuine eyebrow raise -> preserved untouched
         "browInnerUp": [
             ScalarKeyframe(t_ms=0, v=0.05),
             ScalarKeyframe(t_ms=300, v=0.65),
             ScalarKeyframe(t_ms=600, v=0.05),
         ],
     }
+    cleaned_asym = normalize_mocap_expression_tracks(raw_asym)
+    assert "eyeBlinkLeft" not in cleaned_asym
+    assert "eyeBlinkRight" not in cleaned_asym
+    assert "eyeLookDownLeft" not in cleaned_asym
+    assert "browInnerUp" in cleaned_asym
+    assert cleaned_asym["browInnerUp"][1].v == 0.65
 
+    # 2. Sustained bilateral downward-gaze droop (>450 ms closed) -> dropped
+    sustained = [
+        ScalarKeyframe(t_ms=0, v=0.10),
+        ScalarKeyframe(t_ms=200, v=0.80),
+        ScalarKeyframe(t_ms=600, v=0.80),
+        ScalarKeyframe(t_ms=1000, v=0.80),
+        ScalarKeyframe(t_ms=1400, v=0.10),
+    ]
+    cleaned_sustained = normalize_mocap_expression_tracks(
+        {"eyeBlinkLeft": sustained, "eyeBlinkRight": sustained}
+    )
+    assert "eyeBlinkLeft" not in cleaned_sustained
+    assert "eyeBlinkRight" not in cleaned_sustained
+
+    # 3. Genuine short symmetric bilateral blink (<=450 ms, <=35% of frames) -> preserved
+    short_blink = [
+        ScalarKeyframe(t_ms=0, v=0.20),
+        ScalarKeyframe(t_ms=200, v=0.20),
+        ScalarKeyframe(t_ms=400, v=0.92),
+        ScalarKeyframe(t_ms=600, v=0.22),
+        ScalarKeyframe(t_ms=800, v=0.20),
+        ScalarKeyframe(t_ms=1000, v=0.20),
+    ]
+    cleaned_bilateral = normalize_mocap_expression_tracks(
+        {"eyeBlinkLeft": short_blink, "eyeBlinkRight": short_blink}
+    )
+    assert "eyeBlinkLeft" in cleaned_bilateral
+    assert "eyeBlinkRight" in cleaned_bilateral
+    assert cleaned_bilateral["eyeBlinkLeft"][0].v == 0.0
+    assert cleaned_bilateral["eyeBlinkLeft"][2].v > 0.8
+    assert cleaned_bilateral["eyeBlinkRight"][2].v > 0.8
+
+
+def test_x23_expression_despike_and_hand_gap_qc() -> None:
+    from sign_dsl import ScalarKeyframe, SignStroke
+
+    from motion_pipeline.biomechanical_qc import measure_max_hand_gap_ms, validate_sign_clip
+    from motion_pipeline.retarget_vrm import normalize_mocap_expression_tracks
+
+    # 1. Single-frame >0.5 spike & sudden 0.9 step on mouthPucker are smoothly clamped
+    raw = {
+        "mouthPucker": [
+            ScalarKeyframe(t_ms=0, v=0.05),
+            ScalarKeyframe(t_ms=33, v=0.05),
+            ScalarKeyframe(t_ms=66, v=0.92),  # single-frame spike
+            ScalarKeyframe(t_ms=99, v=0.06),
+            ScalarKeyframe(t_ms=132, v=0.06),
+            ScalarKeyframe(t_ms=165, v=0.88),  # step jump
+            ScalarKeyframe(t_ms=198, v=0.88),
+            ScalarKeyframe(t_ms=231, v=0.88),
+        ]
+    }
     cleaned = normalize_mocap_expression_tracks(raw)
-    assert "eyeBlinkLeft" not in cleaned
-    assert "eyeLookDownLeft" not in cleaned
-    assert "eyeBlinkRight" in cleaned
-    assert cleaned["eyeBlinkRight"][0].v == 0.0
-    assert cleaned["eyeBlinkRight"][1].v > 0.8
-    assert "browInnerUp" in cleaned
-    assert cleaned["browInnerUp"][1].v == 0.65
+    assert "mouthPucker" in cleaned
+    track = cleaned["mouthPucker"]
+    max_jump = max(abs(track[i].v - track[i - 1].v) for i in range(1, len(track)))
+    assert max_jump < 0.25, f"Expression jump still too sharp: {max_jump:.3f}"
+    # Single-frame spike at t=66ms was suppressed by the 3-frame median
+    assert track[2].v < 0.25
+
+    # 2. Lost right hand for 500ms inside stroke triggers HAND_TRACKING_GAP warning
+    clip = SignClip(
+        version="1.0",
+        sign_id="GAP_TEST",
+        language="ASL",
+        fps=30,
+        duration_ms=1000,
+        license="CC0-1.0",
+        source="mocap_mediapipe",
+        anchor_hand="right",
+        stroke=SignStroke(start_ms=100, end_ms=900),
+        bone_tracks={
+            "rightUpperArm": [QuaternionKeyframe(t_ms=t, q=(0.0, 0.0, 0.0, 1.0)) for t in range(0, 1001, 100)],
+            "rightHand": [
+                QuaternionKeyframe(t_ms=100, q=(0.0, 0.0, 0.0, 1.0)),
+                QuaternionKeyframe(t_ms=200, q=(0.0, 0.0, 0.0, 1.0)),
+                QuaternionKeyframe(t_ms=750, q=(0.0, 0.0, 0.0, 1.0)),
+                QuaternionKeyframe(t_ms=900, q=(0.0, 0.0, 0.0, 1.0)),
+            ],
+        },
+    )
+    assert measure_max_hand_gap_ms(clip) == 550
+    qc = validate_sign_clip(clip)
+    assert any(i.code == "HAND_TRACKING_GAP" for i in qc.issues)
+
+
+def test_x24_starter_manifest_aliases_are_unique_and_semantically_clean() -> None:
+    from sign_dsl import PackManifest
+
+    from motion_pipeline.synonym_enrichment import enrich_manifest_aliases
+
+    manifest_path = WORKTREE_ROOT / "packs" / "asl-starter" / "manifest.json"
+    enriched = enrich_manifest_aliases(
+        PackManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    )
+    owner: dict[str, str] = {}
+    for entry in enriched.signs:
+        for alias in entry.aliases:
+            norm = alias.strip().lower()
+            assert norm not in owner, (
+                f"Duplicate alias '{norm}' owned by both {owner[norm]} and {entry.sign_id}"
+            )
+            owner[norm] = entry.sign_id
+
+    by_id = {s.sign_id: set(s.aliases) for s in enriched.signs}
+    assert "family" not in by_id["PEOPLE"]
+    assert "small" not in by_id["DOWN"]
+    assert "soap" not in by_id["BATH"]
+    assert "since" not in by_id["AFTER"]
+    assert "place" not in by_id["HOME"]
+    assert "building" not in by_id["HOME"]

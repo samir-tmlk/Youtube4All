@@ -203,12 +203,10 @@ def _euler_xyz_to_quat(x: float, y: float, z: float) -> tuple[float, float, floa
 # relaxed idle arms lowered along the torso with a slight elbow bend so omitted
 # idle-arm tracks in one-handed clips do not stick out in a horizontal VRM T-pose.
 REST_POSE_BONES: dict[str, tuple[float, float, float, float]] = {
-    "rightUpperArm": _euler_xyz_to_quat(0.0, 0.12, 1.22),
-    "rightLowerArm": _euler_xyz_to_quat(0.0, 0.35, 0.0),
-    "rightHand": _euler_xyz_to_quat(0.0, 0.0, 0.05),
-    "leftUpperArm": _euler_xyz_to_quat(0.0, -0.12, -1.22),
-    "leftLowerArm": _euler_xyz_to_quat(0.0, -0.35, 0.0),
-    "leftHand": _euler_xyz_to_quat(0.0, 0.0, -0.05),
+    "rightUpperArm": _euler_xyz_to_quat(0.0, 0.15, 1.42),
+    "rightLowerArm": _euler_xyz_to_quat(0.0, 0.3, 0.0),
+    "leftUpperArm": _euler_xyz_to_quat(0.0, -0.15, -1.42),
+    "leftLowerArm": _euler_xyz_to_quat(0.0, -0.3, 0.0),
 }
 
 

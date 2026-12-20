@@ -27,7 +27,7 @@ export const CANONICAL_EYE_HEIGHT = 1.62;
  * only signs placed far to one side are drawn in, and they still read as such.
  */
 export const PALM_LIMITS = {
-  /** Just outside the hands at rest (0.347 m), so resting arms are never moved. */
+  /** Well outside the hands at rest, so resting arms are never moved. */
   lateralKnee: 0.35,
   lateralMax: 0.41,
   highKnee: 1.78,
@@ -40,7 +40,7 @@ export const PALM_LIMITS = {
 export const FRAMING_BOX = {
   halfWidth: PALM_LIMITS.lateralMax + 0.13,
   /** Just below the waist: keeps resting fingertips in view without showing the legs. */
-  minY: 0.84,
+  minY: 0.81,
   maxY: PALM_LIMITS.highMax + 0.1,
   /** Depth of the signing plane in front of the avatar (camera aim point). */
   planeZ: 0.25,
@@ -138,6 +138,11 @@ export function torsoPush(p: Readonly<Vec3>, margin = 0.04, feather = 0.1, torso
 const FINGER_MARGIN_M = 0.025;
 /** Forearm points kept out of the torso, as a fraction of the way from elbow to wrist. */
 const FOREARM_POINTS = [0.5, 0.75, 1];
+/** 1 for an arm that hangs beside the body: there it may be close to the torso. Fades out as the hand comes up or in. */
+export function hanging(palm: Readonly<Vec3>): number {
+  return (1 - smoothstep(0.88, 1.02, palm[1])) * smoothstep(0.12, 0.2, Math.abs(palm[0]));
+}
+
 /** The elbow moves less than the wrist, so a forearm correction needs a second look. */
 const TORSO_PASSES = 2;
 
@@ -149,6 +154,8 @@ const TORSO_PASSES = 2;
 export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04): boolean {
   let changed = false;
   for (const side of ["right", "left"] as Side[]) {
+    const strength = 1 - hanging(palmPosition(side, bones));
+    if (strength <= 0) continue;
     for (let pass = 0; pass < TORSO_PASSES; pass++) {
       let push = torsoPush(palmPosition(side, bones), margin);
       for (const { line } of handParts(side, bones)) push = Math.max(push, torsoPush(line[1], Math.min(margin, FINGER_MARGIN_M)));
@@ -159,6 +166,7 @@ export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04):
         const p = vAdd(elbow, vScale(vSub(wrist, elbow), f));
         push = Math.max(push, torsoPush(p, margin) / f);
       }
+      push *= strength;
       if (push < 1e-5) break;
       Object.assign(bones, offsetArm(side, bones, [0, 0, push]).bones);
       changed = true;

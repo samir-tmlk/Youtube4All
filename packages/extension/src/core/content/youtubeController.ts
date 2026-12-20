@@ -216,6 +216,7 @@ export class YoutubeSignController {
     if (prev.mode !== next.mode || prev.backendUrl !== next.backendUrl || prev.packId !== next.packId || JSON.stringify(prev.llm) !== JSON.stringify(next.llm)) {
       // Different translation source: start over for the current video.
       this.clips.setPack(next.packId);
+      this.queue.setPack(next.packId);
       this.clips.clear();
       await this.onNavigate(true);
     }

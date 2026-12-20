@@ -75,10 +75,13 @@ function cleanText(s: string): string {
     .trim();
 }
 
-/** True for captions that only describe sound ("[Music]", "♪♪", "(applause)"). */
+/** Hesitations that carry no meaning; they would be fingerspelled. */
+const FILLER = /(?<![\p{L}\p{N}'])(?:u+m+|u+h+|e+r+m*|h+m+|m+h*m+)(?![\p{L}\p{N}'])/giu;
+
+/** True for captions without words: "[Music]", ">> (applause)", "*laughs*", "♪♪", "um...". */
 export function isSoundOnly(text: string): boolean {
-  const stripped = text.replace(/\[[^\]]*\]|\([^)]*\)|[♪♫\s-]/g, "");
-  return stripped.length === 0;
+  const words = text.replace(/\[[^\]]*\]|【[^】]*】|\([^)]*\)|\*[^*]*\*/g, " ").replace(FILLER, " ");
+  return !/[\p{L}\p{N}]/u.test(words);
 }
 
 interface Json3Event {

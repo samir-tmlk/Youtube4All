@@ -6,11 +6,13 @@
  * `storage.onChanged`.
  */
 
+import type { PackSummary } from "@youtube4all/sign-dsl";
 import skinsManifest from "@avatars/skins.json";
 import { LLM_PRESETS, applyPreset, llmConfigWarnings, matchPreset } from "../llmPresets";
 import { CUSTOM_SKIN_ID, type SkinsManifest } from "../engine/skinRegistry";
 import { DEFAULT_PARTS, type OverlayParts } from "../overlay/overlay";
 import {
+  DEFAULT_SETTINGS,
   type ExtensionSettings,
   SETTINGS_KEY,
   type StorageAreaLike,
@@ -32,6 +34,8 @@ const TEMPLATE = `
     <label>Backend URL
       <input name="backendUrl" type="url" placeholder="http://127.0.0.1:8787" />
     </label>
+    <label>Language pack <select name="packId"></select></label>
+    <p class="hint" data-role="pack-hint" hidden>Packs are listed once the translator is running.</p>
     <label>LLM mode
       <select name="llm.mode">
         <option value="server">Server default</option>
@@ -97,10 +101,16 @@ function option(label: string, value: string): HTMLOptionElement {
   return o;
 }
 
+/** "ASL Starter Pack — 291 signs", without repeating a count that is already in the name. */
+function packLabel(p: PackSummary): string {
+  return p.display_name.includes(String(p.sign_count)) ? p.display_name : `${p.display_name} — ${p.sign_count} signs`;
+}
+
 export function mountSettingsForm(
   container: HTMLElement,
   store: StorageAreaLike,
   changes?: StorageChangeSource,
+  loadPacks?: () => Promise<PackSummary[]>,
 ): SettingsFormHandle {
   const form = document.createElement("form");
   form.autocomplete = "off";
@@ -126,9 +136,46 @@ export function mountSettingsForm(
     select.append(custom);
   };
 
+  const packSelect = field<HTMLSelectElement>("packId");
+  let packs: PackSummary[] | null = null;
+  let packsUrl: string | null = null;
+
+  const populatePacks = (s: ExtensionSettings) => {
+    const options = packs
+      ? packs.map((p) => option(packLabel(p), p.pack_id))
+      : [option(DEFAULT_SETTINGS.packId, DEFAULT_SETTINGS.packId)];
+    // The saved pack always stays selectable, or saving another field would change it.
+    if (!options.some((o) => o.value === s.packId)) {
+      options.push(option(packs ? `${s.packId} (not on this translator)` : s.packId, s.packId));
+    }
+    packSelect.replaceChildren(...options);
+    packSelect.value = s.packId;
+  };
+
+  /** Asks the translator for its packs, once per backend URL until it answers. */
+  const refreshPacks = async (s: ExtensionSettings) => {
+    if (!loadPacks || s.mode !== "live" || packsUrl === s.backendUrl) return;
+    const url = s.backendUrl;
+    packsUrl = url;
+    packs = null;
+    populatePacks(s);
+    const found = await loadPacks().catch(() => null);
+    if (packsUrl !== url) return; // the backend changed meanwhile
+    packs = found?.length ? found : null;
+    if (!packs) packsUrl = null;
+    form.querySelector<HTMLElement>("[data-role=pack-hint]")!.hidden = packs !== null;
+    if (current) populatePacks(current);
+  };
+  // The translator may have been started after the form was opened.
+  packSelect.addEventListener("focus", () => {
+    if (current && !packs) void refreshPacks(current);
+  });
+
   const render = (s: ExtensionSettings) => {
     current = s;
     populateSkins(s);
+    populatePacks(s);
+    void refreshPacks(s);
     field<HTMLSelectElement>("mode").value = s.mode;
     field<HTMLInputElement>("backendUrl").value = s.backendUrl;
     field<HTMLSelectElement>("llm.mode").value = s.llm.mode;
@@ -159,6 +206,7 @@ export function mountSettingsForm(
   const readForm = (): Partial<ExtensionSettings> => ({
     mode: field<HTMLSelectElement>("mode").value as ExtensionSettings["mode"],
     backendUrl: field<HTMLInputElement>("backendUrl").value.trim(),
+    packId: packSelect.value,
     llm: {
       mode: field<HTMLSelectElement>("llm.mode").value as ExtensionSettings["llm"]["mode"],
       baseUrl: field<HTMLInputElement>("llm.baseUrl").value.trim(),

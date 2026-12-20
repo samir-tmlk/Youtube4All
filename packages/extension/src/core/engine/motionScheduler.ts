@@ -8,8 +8,9 @@
  *    fingerspelling their gloss.
  *  - Time-stretch clips into their token window and sample them with SLERP
  *    or cubic Hermite interpolation.
- *  - Blend between segments with Hermite-eased SLERP transitions, holding
- *    briefly after a sign and returning to rest during long gaps.
+ *  - Blend between segments with Hermite-eased SLERP transitions. Short pauses
+ *    hold the last sign; in longer ones the avatar returns to rest and waits
+ *    there: breathing, blinking and now and then changing the leg that carries it.
  *  - Bow transitions forward ("torso-avoidance arcs") and clamp any hand
  *    position that would penetrate the torso.
  *  - Apply spatial loci, handedness (mirroring / two-handed symmetry) and
@@ -38,6 +39,19 @@ import {
   vLength,
   vSub,
 } from "../math/quat";
+import {
+  type Posture,
+  EYE_BONES,
+  PostureTrack,
+  applyBlink,
+  applyClauseLean,
+  applyGaze,
+  applyGravity,
+  applyPosture,
+  applyStanding,
+  blinkAt,
+  postureOf,
+} from "./bodyLanguage";
 import { type Side, armBones } from "./bones";
 import { type InterpolationMode, sampleClip } from "./clipSampler";
 import { fingerspellFrame, normalizeFingerspellText, relaxedHandBones } from "./fingerspeller";
@@ -46,7 +60,7 @@ import { type ArmSeparation, type Steps, applySeparation, finish, separationSear
 import { handSpreadSearch, spreadHands } from "./handContact";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
-import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
+import { constrainToSigningSpace, hanging, resolveTorsoContact } from "./signingSpace";
 import { type StrokeWindow, resolveStroke } from "./stroke";
 import { type BlendRoute, type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
 
@@ -71,8 +85,10 @@ export interface SchedulerOptions {
    * instead of holding and then returning to rest.
    */
   coarticulationGapMs?: number;
-  /** Enables subtle idle breathing on the upper chest. */
+  /** Enables breathing, blinks and weight shifts, and while signing also sway and small eye movements. */
   breathing?: boolean;
+  /** Lets the torso, shoulders and eyes follow what the arms and the head do. */
+  bodyLanguage?: boolean;
   /**
    * Duration of the synthesized preparation movement (rest -> first frame of
    * the stroke). It is placed in the gap *before* the token so the stroke
@@ -130,6 +146,9 @@ export interface ClauseSpan {
   cueId: string;
   start: number;
   end: number;
+  /** From the first to the last sign (an empty span if the clause is only a pause). */
+  signedStart: number;
+  signedEnd: number;
   nm: NonManualMarkers;
 }
 
@@ -156,11 +175,20 @@ export const LOCUS_OFFSET: Record<SpatialLocus, Vec3> = {
   addressee: [0, 0, 0.1],
 };
 
+const SPINE = ["spine", "chest", "upperChest"] as const;
+
 /** Poses checked per sign for crossed arms. */
 const SEPARATION_SAMPLES = 12;
 
 /** How far ahead contact searches are done. */
 const PREPARE_AHEAD_MS = 4000;
+
+/** Hands only go down between two signs when they can stay there at least this long. */
+const MIN_REST_MS = 300;
+
+/** How long after a sign (and before the next) the sway goes on, and how long it takes to fade. */
+const SWAY_STAYS_MS = 300;
+const SWAY_FADE_MS = 700;
 
 /** Gaze follows the locus: distance (m) of the virtual gaze target in front of the face. */
 const GAZE_DISTANCE_M = 0.6;
@@ -205,6 +233,7 @@ export class MotionScheduler {
   private clauses: ClauseSpan[] = [];
   private readonly sources = new Map<string, string>();
   private readonly opts: Required<Omit<SchedulerOptions, "clips">>;
+  private readonly posture = new PostureTrack((t) => this.postureAt(t));
   /** Contact search in progress (see `prepare`). */
   private work: Steps<void> | null = null;
 
@@ -218,6 +247,7 @@ export class MotionScheduler {
       arcStrength: options.arcStrength ?? 0.35,
       coarticulationGapMs: options.coarticulationGapMs ?? 400,
       breathing: options.breathing ?? true,
+      bodyLanguage: options.bodyLanguage ?? true,
       prepMs: options.prepMs ?? 300,
       transitSpeed: options.transitSpeed ?? 1.5,
       maxTransitMs: options.maxTransitMs ?? 650,
@@ -228,6 +258,7 @@ export class MotionScheduler {
   setInterpolation(mode: InterpolationMode): void {
     this.opts.interpolation = mode;
     this.work = null;
+    this.posture.reset();
     for (const s of this.segments) {
       delete s.endPose;
       delete s.prepFor;
@@ -249,6 +280,9 @@ export class MotionScheduler {
     for (const clause of score.clauses) {
       let clauseStart = Infinity;
       let clauseEnd = -Infinity;
+      // Facial grammar and head movement belong to what is signed, not to pauses around it.
+      let signedStart = Infinity;
+      let signedEnd = -Infinity;
       for (const tok of clause.tokens) {
         const start = tok.start_ms + shiftMs;
         const end = tok.end_ms + shiftMs;
@@ -276,10 +310,12 @@ export class MotionScheduler {
         } else if (tok.kind === "fingerspell") {
           if (normalizeFingerspellText(tok.text).length === 0) continue;
           this.segments.push({ ...base, kind: "fingerspell", text: tok.text, label: `#${tok.text.toUpperCase()}`, fallback: false });
-        }
+        } else continue;
+        signedStart = Math.min(signedStart, start);
+        signedEnd = Math.max(signedEnd, end);
       }
       if (clauseEnd > clauseStart) {
-        this.clauses.push({ cueId: score.cue_id, start: clauseStart, end: clauseEnd, nm: clause.non_manual });
+        this.clauses.push({ cueId: score.cue_id, start: clauseStart, end: clauseEnd, signedStart, signedEnd, nm: clause.non_manual });
       }
     }
     this.normalizeTimeline();
@@ -287,6 +323,7 @@ export class MotionScheduler {
 
   removeCue(cueId: string): void {
     this.work = null;
+    this.posture.reset();
     this.segments = this.segments.filter((s) => s.cueId !== cueId);
     this.clauses = this.clauses.filter((c) => c.cueId !== cueId);
     this.sources.delete(cueId);
@@ -304,6 +341,7 @@ export class MotionScheduler {
 
   clear(): void {
     this.work = null;
+    this.posture.reset();
     this.segments = [];
     this.clauses = [];
     this.sources.clear();
@@ -329,43 +367,62 @@ export class MotionScheduler {
 
   /** Samples the full avatar pose at video time `t` (ms). */
   sample(t: number): Pose {
+    const pose = clonePose(this.armsPose(t));
+    const recordedTorso = SPINE.some((bone) => pose.bones[bone]);
+    const lean = this.applyNonManuals(pose, t);
+    settle(pose.bones);
+    const hangs = { right: hanging(palmPosition("right", pose.bones)), left: hanging(palmPosition("left", pose.bones)) };
+    let atFace = 0;
+    if (this.opts.bodyLanguage) {
+      const posture = this.posture.at(t);
+      // Never let the head drift away from a hand that has just reached the face.
+      atFace = posture.atFace = Math.max(posture.atFace, postureOf(pose.bones, REST_WITH_HANDS.bones).atFace);
+      if (!recordedTorso) {
+        applyPosture(pose.bones, posture);
+        applyClauseLean(pose.bones, lean, atFace);
+      }
+    }
+    const signing = this.opts.breathing ? this.signingAt(t) : 0;
+    if (this.opts.breathing) {
+      applyStanding(pose.bones, t, atFace, signing);
+      applyBlink(pose.expressions, blinkAt(t, this.clauses.filter((c) => c.signedEnd > c.signedStart).map((c) => c.signedEnd)));
+    }
+    if ((this.opts.bodyLanguage && !recordedTorso) || this.opts.breathing) applyGravity(pose.bones, hangs);
+    if (this.opts.bodyLanguage) applyGaze(pose, t, signing);
+    return pose;
+  }
+
+  /** 1 during and around signs, 0 while waiting for the next one. */
+  private signingAt(t: number): number {
+    const idx = this.findSegment(t);
+    const since = idx >= 0 ? t - this.segments[idx]!.end : Infinity;
+    const until = (this.segments[idx + 1]?.start ?? Infinity) - t;
+    return 1 - smoothstep((Math.min(since, until) - SWAY_STAYS_MS) / SWAY_FADE_MS);
+  }
+
+  private postureAt(t: number): Posture {
+    return postureOf(this.armsPose(t).bones, REST_WITH_HANDS.bones);
+  }
+
+  /** Arms, hands and recorded expressions at `t`. May be a cached pose: do not change it. */
+  private armsPose(t: number): Pose {
     const idx = this.findSegment(t);
     const seg = idx >= 0 ? this.segments[idx] : undefined;
     const prev = idx > 0 ? this.segments[idx - 1] : undefined;
-    let pose: Pose;
     if (seg && t < seg.end) {
-      if (prev && this.coarticulated(prev, seg) && t < seg.start + this.blendInMs(seg)) {
-        pose = this.passagePose(prev, seg, t);
-      } else {
-        // Otherwise the preparation already happened before `seg.start`.
-        pose = this.segmentPose(seg, t);
-      }
-    } else {
-      const next = this.segments[idx + 1];
-      if (seg && next && this.coarticulated(seg, next)) {
-        // Inside a short gap: already moving toward the next sign's first frame.
-        pose = this.passagePose(seg, next, t);
-      } else {
-        const prep = next ? this.prepMs(seg, next) : 0;
-        if (next && t >= next.start - prep) {
-          // Preparation: from wherever the idle motion is toward the stroke start.
-          const at = this.preparation(seg, next, prep);
-          if (!next.arrival || next.arrival.from !== seg) finish(this.arrivalSearch(seg, next, at));
-          pose = separated(at, (t - (next.start - prep)) / prep, next.arrival!.separation);
-        } else {
-          pose = this.idlePose(seg, t);
-        }
-      }
+      if (prev && this.coarticulated(prev, seg) && t < seg.start + this.blendInMs(seg)) return this.passagePose(prev, seg, t);
+      // Otherwise the preparation already happened before `seg.start`.
+      return this.segmentPose(seg, t);
     }
-    pose = clonePose(pose);
-
-    this.applyNonManuals(pose, t);
-    if (this.opts.breathing) {
-      const breath = fromEuler(0.012 * Math.sin((2 * Math.PI * t) / 4200), 0, 0);
-      pose.bones.upperChest = multiply(pose.bones.upperChest ?? IDENTITY, breath);
-    }
-    settle(pose.bones);
-    return pose;
+    const next = this.segments[idx + 1];
+    // Inside a short gap: already moving toward the next sign's first frame.
+    if (seg && next && this.coarticulated(seg, next)) return this.passagePose(seg, next, t);
+    const prep = next ? this.prepMs(seg, next) : 0;
+    if (!next || t < next.start - prep) return this.idlePose(seg, t, next);
+    // Preparation: from wherever the idle motion is toward the stroke start.
+    const at = this.preparation(seg, next, prep);
+    if (!next.arrival || next.arrival.from !== seg) finish(this.arrivalSearch(seg, next, at));
+    return separated(at, (t - (next.start - prep)) / prep, next.arrival!.separation);
   }
 
   /**
@@ -410,6 +467,7 @@ export class MotionScheduler {
 
   private normalizeTimeline(): void {
     this.work = null;
+    this.posture.reset();
     this.segments.sort((a, b) => a.start - b.start || a.end - b.end);
     // Enforce non-overlap (the contract forbids it, but be defensive).
     const out: Segment[] = [];
@@ -523,8 +581,8 @@ export class MotionScheduler {
   /** The movement from the idle pose after `prev` to the start of `next`, for s in 0..1. */
   private preparation(prev: Segment | undefined, next: Segment, prepMs: number): Movement {
     const begin = next.start - prepMs;
-    const route = { from: this.idlePose(prev, begin), to: this.segmentPose(next, next.start) };
-    return (s) => this.transition(this.idlePose(prev, begin + s * prepMs), route.to, s, route);
+    const route = { from: this.idlePose(prev, begin, next), to: this.segmentPose(next, next.start) };
+    return (s) => this.transition(this.idlePose(prev, begin + s * prepMs, next), route.to, s, route);
   }
 
   /** The movement back to rest after `seg`, for s in 0..1. */
@@ -542,7 +600,7 @@ export class MotionScheduler {
       const prev = this.segments[i - 1];
       const joined = prev !== undefined && this.coarticulated(prev, seg);
       // The way back to rest of `prev` is part of the way here: search it first.
-      if (prev && !joined && !prev.departure) return this.departureSearch(prev);
+      if (prev && !joined && !prev.departure && !this.staysUp(prev, seg)) return this.departureSearch(prev);
       if (from < seg.end && (!seg.arrival || seg.arrival.from !== prev)) {
         // Contacts of `prev` are only missing after a seek; `sample` fills them in.
         if (prev?.kind === "clip" && prev.separation === undefined) return this.contactSearch(prev);
@@ -596,15 +654,23 @@ export class MotionScheduler {
     for (const side of sidesOf(seg.hand)) {
       Object.assign(pose.bones, offsetArm(side, pose.bones, off).bones);
     }
-    // Eye gaze / head orientation follows the locus.
+    // The eyes go to the locus and the head follows part of the way.
     const yaw = Math.atan2(off[0], GAZE_DISTANCE_M);
     const pitch = -Math.atan2(off[1], GAZE_DISTANCE_M);
     pose.bones.head = multiply(pose.bones.head ?? IDENTITY, fromEuler(pitch * 0.5, yaw * 0.6, 0));
+    for (const bone of EYE_BONES) pose.bones[bone] = fromEuler(pitch, yaw, 0);
   }
 
-  private idlePose(prev: Segment | undefined, t: number): Pose {
+  /** Whether the pause is too short for the hands to go down, rest and come up again. */
+  private staysUp(prev: Segment, next: Segment): boolean {
+    const trip = this.opts.holdMs + this.restReturnMs(prev) + this.prepMs(prev, next);
+    return next.start - prev.end < trip + MIN_REST_MS;
+  }
+
+  private idlePose(prev: Segment | undefined, t: number, next?: Segment): Pose {
     if (!prev) return REST_WITH_HANDS as Pose;
     const held = this.segmentPose(prev, prev.end);
+    if (next && this.staysUp(prev, next)) return held;
     const elapsed = t - prev.end;
     if (elapsed <= this.opts.holdMs) return held;
     const s = (elapsed - this.opts.holdMs) / this.restReturnMs(prev);
@@ -630,24 +696,28 @@ export class MotionScheduler {
     return pose;
   }
 
-  private applyNonManuals(pose: Pose, t: number): void {
+  /** Adds facial grammar and head movement. Returns how far the torso leans with it (rad). */
+  private applyNonManuals(pose: Pose, t: number): number {
+    let lean = 0;
     let head: Quat = [0, 0, 0, 1];
     let neck: Quat = [0, 0, 0, 1];
     let active = false;
     for (const c of this.clauses) {
       if (c.start > t) break;
-      const env = nonManualEnvelope(t, c.start, c.end);
+      const env = nonManualEnvelope(t, c.signedStart, c.signedEnd);
       if (env <= 0) continue;
-      const frame = nonManualFrame(c.nm, t - c.start, env);
+      const frame = nonManualFrame(c.nm, t - c.signedStart, env);
       mergeExpressionsMax(pose.expressions, frame.expressions);
       head = multiply(head, frame.head);
       neck = multiply(neck, frame.neck);
+      lean += frame.lean;
       active = true;
     }
     if (active) {
       pose.bones.head = multiply(pose.bones.head ?? IDENTITY, head);
       pose.bones.neck = multiply(pose.bones.neck ?? IDENTITY, neck);
     }
+    return lean;
   }
 }
 

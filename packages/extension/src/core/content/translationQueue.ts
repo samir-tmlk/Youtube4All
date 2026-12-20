@@ -11,6 +11,8 @@
  */
 
 import type { CaptionCue, SignLanguageCode, SignScore, SseErrorPayload } from "@youtube4all/sign-dsl";
+import { isSoundOnly } from "../captions/timedtext";
+import { naturalPace } from "../engine/pacing";
 import type { MotionScheduler } from "../engine/motionScheduler";
 import type { ClipStore } from "./clipStore";
 import type { TranslationHandle, TranslationTransport } from "./transport";
@@ -57,12 +59,19 @@ export class TranslationQueue {
   private readonly batchSize: number;
   private readonly retryDelayMs: number;
   private readonly wallNow: () => number;
+  private packId: string;
 
   constructor(private readonly opts: QueueOptions) {
+    this.packId = opts.packId;
     this.lookaheadMs = opts.lookaheadMs ?? 30_000;
     this.batchSize = opts.batchSize ?? 8;
     this.retryDelayMs = opts.retryDelayMs ?? 8_000;
     this.wallNow = opts.now ?? (() => Date.now());
+  }
+
+  /** Language pack for the next requests; call `reset` to redo earlier ones. */
+  setPack(packId: string): void {
+    this.packId = packId;
   }
 
   /** Starts a new video/track context; drops all pending work. */
@@ -103,7 +112,7 @@ export class TranslationQueue {
 
   /** Adds a live (DOM fallback) cue; ignored when a full track is present. */
   addLiveCue(cue: CaptionCue): void {
-    if (this.hasTrack || this.live.has(cue.cue_id)) return;
+    if (this.hasTrack || this.live.has(cue.cue_id) || isSoundOnly(cue.text)) return;
     this.live.add(cue.cue_id);
     this.liveQueue.push(cue);
   }
@@ -158,7 +167,7 @@ export class TranslationQueue {
         const nowVideo = this.opts.videoNow?.() ?? videoMsAtRequest;
         shift = Math.max(0, nowVideo - score.cue_start_ms);
       }
-      this.opts.scheduler.addScore(score, shift);
+      this.opts.scheduler.addScore(naturalPace(score, (id) => this.opts.clips.getClip(id)), shift);
       this.translated++;
     };
 
@@ -166,7 +175,7 @@ export class TranslationQueue {
     this.inflight = this.opts.transport.translate(
       {
         video_id: ctx.videoId || "unknown",
-        pack_id: this.opts.packId,
+        pack_id: this.packId,
         source_language: ctx.sourceLanguage,
         target_language: this.opts.targetLanguage,
         cues: batch,

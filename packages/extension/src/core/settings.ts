@@ -28,6 +28,8 @@ export interface ExtensionSettings {
   faceCloseUp: boolean;
 }
 
+export const PACK_ID_RE = /^[a-z0-9-]+$/;
+
 export const SETTINGS_KEY = "youtube4all.settings";
 
 export const DEFAULT_SETTINGS: Readonly<ExtensionSettings> = Object.freeze<ExtensionSettings>({
@@ -77,7 +79,7 @@ export function sanitizeSettings(raw: unknown): ExtensionSettings {
     enabled: typeof r.enabled === "boolean" ? r.enabled : DEFAULT_SETTINGS.enabled,
     mode: r.mode === "live" ? "live" : "mock",
     backendUrl: httpUrl(r.backendUrl, DEFAULT_SETTINGS.backendUrl),
-    packId: typeof r.packId === "string" && /^[a-z0-9-]+$/.test(r.packId) ? r.packId : DEFAULT_SETTINGS.packId,
+    packId: typeof r.packId === "string" && PACK_ID_RE.test(r.packId) ? r.packId : DEFAULT_SETTINGS.packId,
     llm: {
       mode: llmMode,
       baseUrl: str(llmRaw.baseUrl, ""),
