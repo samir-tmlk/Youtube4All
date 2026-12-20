@@ -85,6 +85,8 @@
 }
 ```
 
+> **Why official signer `P1` is absent from Stage 2 training (`34` vs `35` `train.csv` signers):** In `ASL_Citizen/splits/train.csv`, signer `P1` appears in `104` rows — and all `104/104` (`100%`) occur within the first 3 takes per gloss (`train.csv[:3]`), which were excluded upfront as `asl-citizen-local` pack-candidate takes (`6,903` excluded clips total) to guarantee zero take leakage between training and pack evaluation. That leaves `34` training signers + `6` validation signers (`40` train+val signers) and `11` held-out official `test.csv` signers.
+
 ### `B5_smoke_tests` — **PASS**
 ```json
 {
@@ -133,15 +135,20 @@
 
 ## 2. Final Validation, ONNX Parity & Held-Out Human Test Scores
 
+> **Update — Full 11-Signer Official `test.csv` Re-Extraction (Frozen Model, Zero Retraining):**
+> The original overnight held-out test score (`59.51% Top-1 / 83.41% Top-5`, `n = 8,347`) came from a legacy pre-fix cache covering only **4 of the 11** official `test.csv` signers (`ac_P15`, `ac_P17`, `ac_P18`, `ac_P22`), extracted before the MediaPipe mixed-aspect-ratio reset fix. Re-extracting **all 11 official `test.csv` signers** (`32,756 / 32,941` videos, `99.44%` success, `185` skipped) with the fixed extractor and scoring the **exact same frozen model once** (zero retraining or tuning) raises the same 4 signers to **60.77% / 84.25%** (`n = 11,863`, recovering `3,516` dropped clips and `+1.26 pp` Top-1) and gives **65.71% Top-1 / 88.19% Top-5** across all 11 official test signers (removing 4-signer selection bias). See [`evals/stage2_test11_and_paired171_report.json`](stage2_test11_and_paired171_report.json) and [`evals/avatar_intelligibility_report.md`](avatar_intelligibility_report.md) for the full per-signer breakdown and **rendered `--view webcam` avatar headline scores**.
+
 | Metric | Value | 95% Wilson CI |
 | :--- | :---: | :---: |
 | Best Epoch (selected on val Top-1 only) | `34` | — |
-| Official Val Top-1 (`10266` clips, 6 unseen signers) | **72.98%** | 72.1%–73.8% |
-| Official Val Top-5 (`10266` clips, 6 unseen signers) | **92.07%** | 91.5%–92.6% |
-| Held-Out Official Human Test Top-1 (`8347` clips, 4 unseen `test.csv` signers) | **59.51%** | 58.5%–60.6% |
-| Held-Out Official Human Test Top-5 (`8347` clips, 4 unseen `test.csv` signers) | **83.41%** | 82.6%–84.2% |
+| Official Val Top-1 (`10,266` clips, 6 unseen signers) | **72.98%** | 72.1%–73.8% |
+| Official Val Top-5 (`10,266` clips, 6 unseen signers) | **92.07%** | 91.5%–92.6% |
+| **Held-Out Official Human Test Top-1 — ALL 11 `test.csv` signers (fixed extractor, `n = 32,756`)** | **65.71%** | **65.2%–66.2%** |
+| **Held-Out Official Human Test Top-5 — ALL 11 `test.csv` signers (fixed extractor, `n = 32,756`)** | **88.19%** | **87.8%–88.5%** |
+| Held-Out Official Human Test — Same 4 signers re-extracted (fixed extractor, `n = 11,863`) | 60.77% / 84.25% | 59.9%–61.6% / 83.6%–84.9% |
+| Held-Out Official Human Test — Original 4 signers (legacy pre-fix extractor, `n = 8,347`) | 59.51% / 83.41% | 58.5%–60.6% / 82.6%–84.2% |
 | ONNX Size / CPU Latency | `14.968 MB` / `5.375 ms` | — |
-| ONNX vs PyTorch Parity (`128` val clips) | max diff `8e-06`, Top-1 agree **100.0%** | — |
+| ONNX vs PyTorch Parity (`128` val & `128` test11 clips) | max diff `≤ 1.1e-05`, Top-1 agree **100.0%** | — |
 
 ## 3. Training Curve (Every Epoch)
 

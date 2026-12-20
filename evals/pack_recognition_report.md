@@ -1,4 +1,6 @@
-# Language Pack Sign Recognition QC Report — `asl-starter`
+# Language Pack Sign Recognition QC Report — `asl-starter` *(Legacy v1 Circular Model)*
+
+> **Warning — Circular v1 Evaluation:** This legacy report was generated with **`sign_recognizer_vrm.onnx`** (v1 250-class GISLR model trained on **VRM-retargeted** direct FK joints from the same GISLR recording pool, not raw human videos). The **88.35% Top-1** score is **circular / in-distribution retargeter-consistency QC only** — not a valid avatar intelligibility or generalization metric. For non-circular evaluation, use the **rendered `--view webcam` avatar video** scores from the human-trained models (`sign_recognizer_human_gislr.onnx` and `sign_recognizer_human_asl_citizen_2301.onnx`).
 
 ## 1. Summary Metrics
 

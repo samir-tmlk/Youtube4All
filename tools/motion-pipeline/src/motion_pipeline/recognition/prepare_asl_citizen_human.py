@@ -20,6 +20,7 @@ License safety:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import os
@@ -192,6 +193,10 @@ def select_asl_citizen_rows(
 def _init_worker(model_path_str: str, max_width: int, zip_path_str: str | None) -> None:
     global _WORKER_EXTRACTOR, _WORKER_ZIP
     os.environ.setdefault("GLOG_minloglevel", "2")
+    with contextlib.suppress(Exception):
+        import cv2  # type: ignore[import-not-found]
+
+        cv2.setNumThreads(1)
     _WORKER_EXTRACTOR = ReusableHolisticExtractor(
         Path(model_path_str),
         max_width=max_width,
@@ -529,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model-path", type=Path, default=datasets_root / "models" / "holistic_landmarker.task")
     parser.add_argument("--max-per-sign", type=int, default=8)
     parser.add_argument("--min-samples-per-sign", type=int, default=3)
-    parser.add_argument("--workers", type=int, default=12)
+    parser.add_argument("--workers", type=int, default=14)
     parser.add_argument("--max-width", type=int, default=320)
     parser.add_argument("--frame-stride", type=int, default=2)
     parser.add_argument("--chunk-size", type=int, default=64)
