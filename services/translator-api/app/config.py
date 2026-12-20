@@ -5,9 +5,25 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sign_dsl import LlmMode
+
+
+def _same_http_origin(configured: str, requested: str) -> bool:
+    """Compare origins using the upstream HTTP client's URL normalization."""
+    try:
+        server = httpx.URL(configured)
+        client = httpx.URL(requested)
+    except httpx.InvalidURL:
+        return False
+    return (
+        server.scheme in ("http", "https")
+        and bool(server.raw_host)
+        and (server.scheme, server.raw_host, server.port)
+        == (client.scheme, client.raw_host, client.port)
+    )
 
 
 @dataclass(frozen=True)
@@ -158,7 +174,10 @@ class Settings(BaseSettings):
 
         if self.allow_client_byok_override:
             if header_base_url:
-                base_url = header_base_url.strip()
+                requested_url = header_base_url.strip()
+                if not _same_http_origin(base_url, requested_url):
+                    api_key = ""
+                base_url = requested_url
             if header_model:
                 model = header_model.strip()
             if header_api_key:
