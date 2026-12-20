@@ -132,7 +132,7 @@ const NEUTRAL_CLIP: SignClip = {
 
 describe("spatial loci via IK in the scheduler", () => {
   const palmAt = (locus: SpatialLocus, t: number, clip: SignClip = NEUTRAL_CLIP) => {
-    const s = new MotionScheduler({ clips: { getClip: () => clip }, breathing: false });
+    const s = new MotionScheduler({ clips: { getClip: () => clip }, breathing: false, bodyLanguage: false });
     s.addScore(locusScore(locus));
     const bones = s.sample(t).bones;
     return { palm: palmPosition("right", bones), hand: worldTransform("rightHand", bones).rotation };

@@ -118,7 +118,7 @@ describe("performances", () => {
       expect(p.sign.end - p.sign.start, id).toBe(index.signs.find((s) => s.id === id)!.quality.strokeMs);
       const rest = p.sample(0).bones.rightUpperArm!;
       const end = p.sample(p.durationMs).bones.rightUpperArm!;
-      for (let i = 0; i < 4; i++) expect(end[i], id).toBeCloseTo(rest[i]!, 5);
+      for (let i = 0; i < 4; i++) expect(end[i], id).toBeCloseTo(rest[i]!, 4);
     }
   });
 

@@ -1,6 +1,6 @@
 /**
- * Automatic sign check: plays every sign of the pack on the realistic avatar and
- * looks for hands that pass through each other or through the body.
+ * Automatic sign check: plays every sign of the pack on the realistic avatar, with
+ * the way there and back, and looks for hands that pass through each other or through the body.
  *
  * The limits are a ratchet, not a target: they hold the pack at its current
  * quality and should go down as signs and contact handling improve.
@@ -17,21 +17,25 @@ import { AvatarBody, type Overlap } from "./helpers/avatarBody";
 
 const PACK = resolve(__dirname, "../../../packs/asl-starter");
 const STEP_MS = 30;
+/** Also covers the way from and to the waiting pose, at the sides of the body. */
+const AROUND_MS = 900;
 /** Skin gives way a little on contact; deeper than this looks like a collision. */
 const VISIBLE_M = 0.01;
 /** Signs with a visible collision in the 291-sign pack of 2026-12-18. */
-const MAX_SIGNS = { hands: 1, body: 0 } as const;
+const MAX_SIGNS = { hands: 1, body: 0, legs: 0 } as const;
 
 interface Finding extends Overlap {
   id: string;
   ms: number;
 }
 
+type Findings = Record<"hands" | "body" | "legs", Finding[]>;
+
 const signs = (JSON.parse(readFileSync(resolve(PACK, "manifest.json"), "utf8")) as { signs: { sign_id: string; clip_path: string }[] }).signs;
 
-function check(): { hands: Finding[]; body: Finding[] } {
+function check(): Findings {
   const body = new AvatarBody();
-  const found: { hands: Finding[]; body: Finding[] } = { hands: [], body: [] };
+  const found: Findings = { hands: [], body: [], legs: [] };
   for (const { sign_id: id, clip_path } of signs) {
     const clip = JSON.parse(readFileSync(resolve(PACK, clip_path), "utf8")) as SignClip;
     const stroke = resolveStroke(clip);
@@ -51,16 +55,17 @@ function check(): { hands: Finding[]; body: Finding[] } {
         },
       ],
     });
-    const worst = { hands: { id, ms: 0, depth: 0, parts: "" }, body: { id, ms: 0, depth: 0, parts: "" } };
-    for (let t = 1000; t <= end; t += STEP_MS) {
+    const worst = { hands: { id, ms: 0, depth: 0, parts: "" }, body: { id, ms: 0, depth: 0, parts: "" }, legs: { id, ms: 0, depth: 0, parts: "" } };
+    for (let t = 1000 - AROUND_MS; t <= end + AROUND_MS; t += STEP_MS) {
       body.pose(scheduler.sample(t));
-      for (const [kind, overlap] of [["hands", body.handsOverlap()], ["body", body.bodyOverlap()]] as const) {
+      for (const [kind, overlap] of [["hands", body.handsOverlap()], ["body", body.bodyOverlap()], ["legs", body.legOverlap()]] as const) {
         if (overlap.depth > VISIBLE_M) worst[kind].ms += STEP_MS;
         if (overlap.depth > worst[kind].depth) Object.assign(worst[kind], overlap);
       }
     }
     if (worst.hands.ms) found.hands.push(worst.hands);
     if (worst.body.ms) found.body.push(worst.body);
+    if (worst.legs.ms) found.legs.push(worst.legs);
   }
   for (const list of Object.values(found)) list.sort((a, b) => b.depth - a.depth);
   return found;
@@ -77,5 +82,6 @@ describe("sign check on the realistic avatar", () => {
     }
     expect(found.hands.length, "hands through each other").toBeLessThanOrEqual(MAX_SIGNS.hands);
     expect(found.body.length, "hands through the body").toBeLessThanOrEqual(MAX_SIGNS.body);
+    expect(found.legs.length, "hands through the legs").toBeLessThanOrEqual(MAX_SIGNS.legs);
   });
 });

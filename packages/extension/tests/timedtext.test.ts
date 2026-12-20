@@ -54,5 +54,7 @@ describe("timedtext parsing", () => {
     expect(decodeEntities("&lt;a&gt; &#x41;&#66; &bogus;")).toBe("<a> AB &bogus;");
     expect(isSoundOnly("[Music] ♪♪")).toBe(true);
     expect(isSoundOnly("(laughs) okay")).toBe(false);
+    for (const text of [">> [Music]", "*sighs*", "Um, uh...", "hmm", "【Music】", "..."]) expect(isSoundOnly(text), text).toBe(true);
+    for (const text of ["umbrella", "her", "5", "um yes", "été"]) expect(isSoundOnly(text), text).toBe(false);
   });
 });

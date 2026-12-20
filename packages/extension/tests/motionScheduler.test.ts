@@ -136,7 +136,8 @@ describe("MotionScheduler", () => {
         },
       ],
     };
-    const s = new MotionScheduler({ clips: mockClips, breathing: false });
+    // Without body language, which lets the idle arm swing a little with the torso.
+    const s = new MotionScheduler({ clips: mockClips, breathing: false, bodyLanguage: false });
     s.addScore(base);
     const pose = s.sample(400);
     const restL = REST_WITH_HANDS.bones.leftUpperArm!;

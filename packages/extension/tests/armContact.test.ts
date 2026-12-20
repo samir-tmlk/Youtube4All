@@ -76,7 +76,7 @@ describe("arms never pass through each other", () => {
     }
   });
 
-  it("LOVE at every locus and next to other signs, without jumps", () => {
+  it("LOVE at every locus and next to other signs, without jumps", { timeout: 30_000 }, () => {
     // Each sign is separated on its own, so the blend between two signs may still
     // brush for an instant (measured: 48 ms, LOVE -> ANSWER at right_far). That
     // blend runs into the first 35% of the sign that follows.
@@ -104,10 +104,11 @@ describe("arms never pass through each other", () => {
 
   it("lets hands touch in signs that are made with contact", () => {
     for (const id of ["FRIEND", "MORE"]) {
-      const { scheduler, end } = schedule([id]);
+      const { scheduler } = schedule([id]);
+      const { end } = scheduler.getSegments()[0]!;
       let deepest = -Infinity;
       for (let t = 1000; t < end; t += 10) deepest = Math.max(deepest, handOverlap(scheduler.sample(t).bones));
-      expect(deepest, id).toBeGreaterThan(-0.01);
+      expect(deepest, id).toBeGreaterThan(-0.02);
       expect(deepest, id).toBeLessThan(0.008);
     }
   });

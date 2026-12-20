@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { SignClip, SignScore } from "@youtube4all/sign-dsl";
 import { CONVENTIONS } from "@/core/engine/conventions";
 import { palmPosition } from "@/core/engine/kinematics";
-import { MotionScheduler } from "@/core/engine/motionScheduler";
+import { MotionScheduler, REST_WITH_HANDS } from "@/core/engine/motionScheduler";
 import { detectStroke, resolveStroke } from "@/core/engine/stroke";
 import { angleBetween } from "@/core/math/quat";
 import { FIXTURE_HELLO_CLIP } from "@/core/mock/fixtures";
@@ -131,7 +131,7 @@ describe("MotionScheduler preparation / stroke timing", () => {
     expect(atStart[1]).toBeGreaterThan(1.5); // the salute at the forehead, not the rest pose
     // Preparation is distance-scaled (rest -> forehead ~0.8 m) and capped at maxTransitMs (650).
     const early = palmPosition("right", scheduler.sample(2000 - 700).bones);
-    expect(early[1]).toBeLessThan(CONVENTIONS.qc_bounds.rest_palm_y_max);
+    expect(early[1]).toBeCloseTo(palmPosition("right", REST_WITH_HANDS.bones)[1], 5);
     const mid = palmPosition("right", scheduler.sample(2000 - 150).bones);
     expect(mid[1]).toBeGreaterThan(early[1] + 0.1);
     expect(mid[1]).toBeLessThan(atStart[1]);

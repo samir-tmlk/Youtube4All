@@ -15,6 +15,8 @@ export interface NonManualFrame {
   head: Quat;
   /** Extra local rotation for the neck bone. */
   neck: Quat;
+  /** Forward lean of the torso (rad). */
+  lean: number;
 }
 
 export const NMM_ATTACK_MS = 160;
@@ -36,6 +38,20 @@ const MOUTH_MORPHEMES: Record<string, Record<string, number>> = {
   puff: { cheekPuff: 0.85, mouthClose: 0.3 },
   tight: { mouthPressLeft: 0.8, mouthPressRight: 0.8, mouthStretchLeft: 0.2, mouthStretchRight: 0.2 },
 };
+
+/**
+ * Nods and shakes as people do them: the first one is the largest, the rhythm is
+ * a little uneven, and nods go further down than up. `t` in seconds, about -1..1.
+ */
+function nod(t: number): number {
+  const phase = 2 * Math.PI * (1.8 * t + 0.07 * Math.sin(3.1 * t));
+  return (0.5 + 0.5 * Math.exp(-t / 0.9)) * (Math.sin(phase) + 0.15 * (1 - Math.cos(2 * phase)));
+}
+
+function shake(t: number): number {
+  const phase = 2 * Math.PI * (2.1 * t + 0.06 * Math.sin(2.7 * t));
+  return (0.6 + 0.4 * Math.exp(-t / 1.1)) * (1 + 0.12 * Math.sin(1.9 * t + 1)) * Math.sin(phase);
+}
 
 /**
  * Computes the NMM frame at `elapsedMs` into the clause, scaled by `envelope`
@@ -89,15 +105,19 @@ export function nonManualFrame(nm: NonManualMarkers, elapsedMs: number, envelope
   let pitch = 0;
   let yaw = 0;
   let roll = 0;
+  let lean = 0;
   switch (headMotion) {
     case "nod":
-      pitch = 0.14 * Math.sin(2 * Math.PI * 2.0 * t);
+      pitch = 0.15 * nod(t);
       break;
     case "shake":
-      yaw = 0.2 * Math.sin(2 * Math.PI * 2.4 * t);
+      yaw = 0.2 * shake(t);
+      roll = -0.12 * yaw;
+      pitch = 0.02;
       break;
     case "tilt_forward":
       pitch = 0.16;
+      lean = 0.05;
       break;
     case "tilt_side":
       roll = 0.14;
@@ -105,6 +125,7 @@ export function nonManualFrame(nm: NonManualMarkers, elapsedMs: number, envelope
     default:
       if (nm.sentence_type === "polar_question") pitch = 0.08;
       if (nm.sentence_type === "wh_question") roll = 0.06;
+      if (nm.sentence_type === "polar_question" || nm.sentence_type === "wh_question") lean = 0.04;
       break;
   }
   pitch *= k;
@@ -114,5 +135,6 @@ export function nonManualFrame(nm: NonManualMarkers, elapsedMs: number, envelope
     expressions: ex,
     head: fromEuler(pitch * 0.6, yaw * 0.6, roll * 0.6),
     neck: fromEuler(pitch * 0.4, yaw * 0.4, roll * 0.4),
+    lean: lean * k,
   };
 }
