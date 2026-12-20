@@ -7,7 +7,8 @@
  * - Live cues (DOM fallback): translated immediately; scores arriving after
  *   their cue started are shifted to "now" so the signing is not skipped.
  * - Seeks simply re-target the next batch; nothing already translated is lost.
- * - Fatal errors (backend offline) back off before retrying.
+ * - Fatal errors (backend offline, stream cut short) back off, then retry the
+ *   cues that got no answer.
  */
 
 import type { CaptionCue, SignLanguageCode, SignScore, SseErrorPayload } from "@youtube4all/sign-dsl";
@@ -177,6 +178,8 @@ export class TranslationQueue {
     };
 
     const pending: Promise<void>[] = [];
+    // Cues the server answered (a score or a per-cue error): not retried.
+    const answered = new Set<string>();
     this.inflight = this.opts.transport.translate(
       {
         video_id: ctx.videoId || "unknown",
@@ -187,9 +190,13 @@ export class TranslationQueue {
       },
       {
         onScore: (score) => {
+          answered.add(score.cue_id);
           pending.push(accept(score));
         },
-        onError: (err) => this.opts.onCueError?.(err),
+        onError: (err) => {
+          if (err.cue_id) answered.add(err.cue_id);
+          this.opts.onCueError?.(err);
+        },
       },
     );
     const handle = this.inflight;
@@ -201,9 +208,12 @@ export class TranslationQueue {
       })
       .catch((err: unknown) => {
         if (ctx.generation !== this.ctx.generation) return;
-        // Allow the failed cues to be retried after a back-off.
-        for (const c of batch) this.requested.delete(c.cue_id);
-        if (batch.every((c) => this.live.has(c.cue_id))) this.liveQueue.unshift(...batch);
+        // Retry the cues that got no answer after a back-off; the ones already
+        // played stay as they are.
+        const missing = batch.filter((c) => !answered.has(c.cue_id));
+        for (const c of missing) this.requested.delete(c.cue_id);
+        const liveMissing = missing.filter((c) => this.live.has(c.cue_id));
+        if (liveMissing.length > 0) this.liveQueue.unshift(...liveMissing);
         this.blockedUntil = this.wallNow() + this.retryDelayMs;
         this.opts.onStatus?.({ kind: "error", message: err instanceof Error ? err.message : String(err) });
       })
