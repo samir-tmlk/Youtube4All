@@ -746,13 +746,58 @@ def _despike_and_rate_limit_expression(
     ]
 
 
+def _max_contiguous_above_ms(kfs: list[ScalarKeyframe], threshold: float) -> int:
+    """Return longest contiguous time span (ms) where keyframes stay >= threshold."""
+    best = 0
+    start_ms: int | None = None
+    for k in kfs:
+        if k.v >= threshold:
+            if start_ms is None:
+                start_ms = k.t_ms
+            best = max(best, k.t_ms - start_ms)
+        else:
+            start_ms = None
+    return best
+
+
+def _is_reliable_bilateral_blink(
+    left_kfs: list[ScalarKeyframe] | None,
+    right_kfs: list[ScalarKeyframe] | None,
+    *,
+    active_threshold: float = 0.25,
+    max_closure_ms: int = 450,
+    max_active_ratio: float = 0.35,
+    max_lr_diff: float = 0.30,
+) -> bool:
+    """Keep mocap blinks only when both eyes execute a short, symmetric blink.
+
+    Single-eye winks (hand occlusion), prolonged downward gaze (>450 ms closed), or
+    strongly diverging L/R eyelid tracks are dropped so the 3D engine's procedural
+    clause-end blink controller keeps natural eye contact.
+    """
+    if not left_kfs or not right_kfs:
+        return False
+    if (
+        _max_contiguous_above_ms(left_kfs, active_threshold) > max_closure_ms
+        or _max_contiguous_above_ms(right_kfs, active_threshold) > max_closure_ms
+    ):
+        return False
+    left_ratio = sum(1 for k in left_kfs if k.v >= active_threshold) / len(left_kfs)
+    right_ratio = sum(1 for k in right_kfs if k.v >= active_threshold) / len(right_kfs)
+    if left_ratio > max_active_ratio or right_ratio > max_active_ratio:
+        return False
+    right_by_t = {k.t_ms: k.v for k in right_kfs}
+    diffs = [abs(k.v - right_by_t[k.t_ms]) for k in left_kfs if k.t_ms in right_by_t]
+    return not (diffs and max(diffs) > max_lr_diff)
+
+
 def normalize_mocap_expression_tracks(
     tracks: dict[str, list[ScalarKeyframe]],
     *,
     expression_threshold: float = 0.05,
     min_blink_delta: float = 0.30,
 ) -> dict[str, list[ScalarKeyframe]]:
-    """Strip static MediaPipe gaze/eyelid bias and smooth spikes/step glitches (X-21, X-23)."""
+    """Strip static MediaPipe gaze/eyelid bias, doubtful blinks, and spikes/step glitches."""
     cleaned: dict[str, list[ScalarKeyframe]] = {}
     for name, kfs in tracks.items():
         if not kfs or name in _DROPPED_MOCAP_GAZE_TRACKS:
@@ -803,6 +848,16 @@ def normalize_mocap_expression_tracks(
             if vals[-1] < expression_threshold:
                 continue
             cleaned[name] = smooth_kfs
+
+    # 2. Drop doubtful eyeBlink tracks (single-eye winks, sustained >450ms gaze droop, L/R mismatch)
+    if (
+        "eyeBlinkLeft" in cleaned or "eyeBlinkRight" in cleaned
+    ) and not _is_reliable_bilateral_blink(
+        cleaned.get("eyeBlinkLeft"),
+        cleaned.get("eyeBlinkRight"),
+    ):
+        cleaned.pop("eyeBlinkLeft", None)
+        cleaned.pop("eyeBlinkRight", None)
 
     return cleaned
 

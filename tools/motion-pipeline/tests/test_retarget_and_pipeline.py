@@ -722,42 +722,68 @@ def test_mocap_expression_normalization_removes_closed_eye_bias_keeps_real_blink
 
     from motion_pipeline.retarget_vrm import normalize_mocap_expression_tracks
 
-    raw = {
-        # Static downward-gaze eyelid droop (0.72..0.84) -> must be dropped so eyes stay open
+    # 1. Single-eye asymmetric blink + static eyelid droop + eyeLook* -> all eye tracks dropped
+    raw_asym = {
         "eyeBlinkLeft": [
             ScalarKeyframe(t_ms=0, v=0.72),
             ScalarKeyframe(t_ms=200, v=0.78),
             ScalarKeyframe(t_ms=400, v=0.84),
             ScalarKeyframe(t_ms=600, v=0.76),
         ],
-        # Genuine dynamic blink (0.25 -> 0.92 -> 0.25) -> preserved with 0.0 baseline
         "eyeBlinkRight": [
             ScalarKeyframe(t_ms=0, v=0.25),
             ScalarKeyframe(t_ms=200, v=0.92),
             ScalarKeyframe(t_ms=400, v=0.28),
             ScalarKeyframe(t_ms=600, v=0.25),
         ],
-        # Webcam downward gaze -> dropped so avatar keeps viewer eye contact
         "eyeLookDownLeft": [
             ScalarKeyframe(t_ms=0, v=0.85),
             ScalarKeyframe(t_ms=600, v=0.90),
         ],
-        # Genuine eyebrow raise -> preserved untouched
         "browInnerUp": [
             ScalarKeyframe(t_ms=0, v=0.05),
             ScalarKeyframe(t_ms=300, v=0.65),
             ScalarKeyframe(t_ms=600, v=0.05),
         ],
     }
+    cleaned_asym = normalize_mocap_expression_tracks(raw_asym)
+    assert "eyeBlinkLeft" not in cleaned_asym
+    assert "eyeBlinkRight" not in cleaned_asym
+    assert "eyeLookDownLeft" not in cleaned_asym
+    assert "browInnerUp" in cleaned_asym
+    assert cleaned_asym["browInnerUp"][1].v == 0.65
 
-    cleaned = normalize_mocap_expression_tracks(raw)
-    assert "eyeBlinkLeft" not in cleaned
-    assert "eyeLookDownLeft" not in cleaned
-    assert "eyeBlinkRight" in cleaned
-    assert cleaned["eyeBlinkRight"][0].v == 0.0
-    assert cleaned["eyeBlinkRight"][1].v > 0.8
-    assert "browInnerUp" in cleaned
-    assert cleaned["browInnerUp"][1].v == 0.65
+    # 2. Sustained bilateral downward-gaze droop (>450 ms closed) -> dropped
+    sustained = [
+        ScalarKeyframe(t_ms=0, v=0.10),
+        ScalarKeyframe(t_ms=200, v=0.80),
+        ScalarKeyframe(t_ms=600, v=0.80),
+        ScalarKeyframe(t_ms=1000, v=0.80),
+        ScalarKeyframe(t_ms=1400, v=0.10),
+    ]
+    cleaned_sustained = normalize_mocap_expression_tracks(
+        {"eyeBlinkLeft": sustained, "eyeBlinkRight": sustained}
+    )
+    assert "eyeBlinkLeft" not in cleaned_sustained
+    assert "eyeBlinkRight" not in cleaned_sustained
+
+    # 3. Genuine short symmetric bilateral blink (<=450 ms, <=35% of frames) -> preserved
+    short_blink = [
+        ScalarKeyframe(t_ms=0, v=0.20),
+        ScalarKeyframe(t_ms=200, v=0.20),
+        ScalarKeyframe(t_ms=400, v=0.92),
+        ScalarKeyframe(t_ms=600, v=0.22),
+        ScalarKeyframe(t_ms=800, v=0.20),
+        ScalarKeyframe(t_ms=1000, v=0.20),
+    ]
+    cleaned_bilateral = normalize_mocap_expression_tracks(
+        {"eyeBlinkLeft": short_blink, "eyeBlinkRight": short_blink}
+    )
+    assert "eyeBlinkLeft" in cleaned_bilateral
+    assert "eyeBlinkRight" in cleaned_bilateral
+    assert cleaned_bilateral["eyeBlinkLeft"][0].v == 0.0
+    assert cleaned_bilateral["eyeBlinkLeft"][2].v > 0.8
+    assert cleaned_bilateral["eyeBlinkRight"][2].v > 0.8
 
 
 def test_x23_expression_despike_and_hand_gap_qc() -> None:
