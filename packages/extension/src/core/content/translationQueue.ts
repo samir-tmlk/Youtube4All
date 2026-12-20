@@ -12,7 +12,7 @@
 
 import type { CaptionCue, SignLanguageCode, SignScore, SseErrorPayload } from "@youtube4all/sign-dsl";
 import { isSoundOnly } from "../captions/timedtext";
-import { naturalPace } from "../engine/pacing";
+import { TrackPacer } from "../engine/pacing";
 import type { MotionScheduler } from "../engine/motionScheduler";
 import type { ClipStore } from "./clipStore";
 import type { TranslationHandle, TranslationTransport } from "./transport";
@@ -60,6 +60,7 @@ export class TranslationQueue {
   private readonly retryDelayMs: number;
   private readonly wallNow: () => number;
   private packId: string;
+  private readonly pacer: TrackPacer;
 
   constructor(private readonly opts: QueueOptions) {
     this.packId = opts.packId;
@@ -67,6 +68,7 @@ export class TranslationQueue {
     this.batchSize = opts.batchSize ?? 8;
     this.retryDelayMs = opts.retryDelayMs ?? 8_000;
     this.wallNow = opts.now ?? (() => Date.now());
+    this.pacer = new TrackPacer((id) => opts.clips.getClip(id));
   }
 
   /** Language pack for the next requests; call `reset` to redo earlier ones. */
@@ -86,6 +88,7 @@ export class TranslationQueue {
     this.blockedUntil = 0;
     this.ctx = { videoId, sourceLanguage, generation: this.ctx.generation + 1 };
     this.opts.scheduler.clear();
+    this.pacer.clear();
     this.opts.onStatus?.({ kind: "idle" });
   }
 
@@ -107,6 +110,7 @@ export class TranslationQueue {
     this.cues = [...cues].sort((a, b) => a.start_ms - b.start_ms);
     this.requested.clear();
     this.opts.scheduler.clear();
+    this.pacer.clear();
     this.translated = 0;
   }
 
@@ -167,7 +171,8 @@ export class TranslationQueue {
         const nowVideo = this.opts.videoNow?.() ?? videoMsAtRequest;
         shift = Math.max(0, nowVideo - score.cue_start_ms);
       }
-      this.opts.scheduler.addScore(naturalPace(score, (id) => this.opts.clips.getClip(id)), shift);
+      // Paced as a chain with the captions around it: this one may move later ones.
+      for (const paced of this.pacer.add(shiftScore(score, shift))) this.opts.scheduler.addScore(paced);
       this.translated++;
     };
 
@@ -206,4 +211,18 @@ export class TranslationQueue {
         if (this.inflight === handle) this.inflight = null;
       });
   }
+}
+
+/** The score moved later in video time by `shiftMs`. */
+function shiftScore(score: SignScore, shiftMs: number): SignScore {
+  if (shiftMs === 0) return score;
+  return {
+    ...score,
+    cue_start_ms: score.cue_start_ms + shiftMs,
+    cue_end_ms: score.cue_end_ms + shiftMs,
+    clauses: score.clauses.map((c) => ({
+      ...c,
+      tokens: c.tokens.map((t) => ({ ...t, start_ms: t.start_ms + shiftMs, end_ms: t.end_ms + shiftMs })),
+    })),
+  };
 }

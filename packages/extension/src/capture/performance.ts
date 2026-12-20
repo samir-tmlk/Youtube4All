@@ -5,7 +5,7 @@
 
 import type { SignClip, SignScore } from "@youtube4all/sign-dsl";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
-import { naturalPace } from "@/core/engine/pacing";
+import { paceTrack } from "@/core/engine/pacing";
 import type { Pose } from "@/core/engine/pose";
 import { resolveStroke } from "@/core/engine/stroke";
 
@@ -64,8 +64,7 @@ export function soloScore(clip: SignClip): SignScore {
 export function capture(scores: SignScore[], getClip: (signId: string) => SignClip | undefined, fps: number): Capture {
   const scheduler = new MotionScheduler({ clips: { getClip } });
   const played: CapturedToken[] = [];
-  for (const raw of scores) {
-    const score = naturalPace(raw, getClip);
+  for (const score of paceTrack(scores, getClip)) {
     scheduler.addScore(score);
     for (const t of score.clauses.flatMap((c) => c.tokens)) {
       if (t.kind === "pause") continue;
