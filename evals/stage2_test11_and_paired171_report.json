@@ -1,0 +1,296 @@
+{
+  "model_adult": "datasets/models/sign_recognizer_human_asl_citizen_2301.onnx",
+  "model_gislr": "datasets/models/sign_recognizer_human_gislr.onnx",
+  "extraction_note": "Re-extracted all 11 official ASL Citizen test.csv signers using the fixed ReusableHolisticExtractor (resets MediaPipe VIDEO landmarker on aspect-ratio changes, max_width=320, frame_stride=2, output_face_blendshapes=False). Old 4-signer score (59.51% Top-1 / 83.41% Top-5, n=8,347) came from the legacy pre-fix cache covering only 4 of 11 test signers.",
+  "test11_cache_stats": {
+    "extracted": 32756,
+    "skipped": 185,
+    "distinct_signers": 11,
+    "distinct_classes": 2301
+  },
+  "onnx_parity_adult": {
+    "checked_clips": 128,
+    "top1_agree": 1.0,
+    "max_abs_diff": 1.1444091796875e-05
+  },
+  "onnx_parity_gislr": {
+    "checked_clips": 128,
+    "top1_agree": 1.0,
+    "max_abs_diff": 6.198883056640625e-06
+  },
+  "old_4_signers_unfixed_extractor": {
+    "signers": [
+      "ac_P15",
+      "ac_P17",
+      "ac_P18",
+      "ac_P22"
+    ],
+    "n_clips": 8347,
+    "top1_acc": 0.5951,
+    "top1_ci95": [
+      0.5845,
+      0.6056
+    ],
+    "top5_acc": 0.8341,
+    "top5_ci95": [
+      0.826,
+      0.8419
+    ]
+  },
+  "new_4_signers_fixed_extractor": {
+    "n_clips": 11863,
+    "top1_acc": 0.6077,
+    "top1_ci95": [
+      0.5989,
+      0.6164
+    ],
+    "top5_acc": 0.8425,
+    "top5_ci95": [
+      0.8358,
+      0.8489
+    ],
+    "mean_target_conf": 0.4359
+  },
+  "new_remaining_7_signers_fixed_extractor": {
+    "n_clips": 20893,
+    "top1_acc": 0.6852,
+    "top1_ci95": [
+      0.6789,
+      0.6915
+    ],
+    "top5_acc": 0.9043,
+    "top5_ci95": [
+      0.9003,
+      0.9082
+    ],
+    "mean_target_conf": 0.5122
+  },
+  "new_all_11_signers_fixed_extractor": {
+    "n_clips": 32756,
+    "top1_acc": 0.6571,
+    "top1_ci95": [
+      0.652,
+      0.6623
+    ],
+    "top5_acc": 0.8819,
+    "top5_ci95": [
+      0.8784,
+      0.8854
+    ],
+    "mean_target_conf": 0.4846
+  },
+  "per_signer_adult2301": {
+    "ac_P15": {
+      "n_clips": 2994,
+      "top1_acc": 0.678,
+      "top1_ci95": [
+        0.6611,
+        0.6945
+      ],
+      "top5_acc": 0.9011,
+      "top5_ci95": [
+        0.8899,
+        0.9113
+      ],
+      "mean_target_conf": 0.531
+    },
+    "ac_P17": {
+      "n_clips": 2984,
+      "top1_acc": 0.5543,
+      "top1_ci95": [
+        0.5364,
+        0.572
+      ],
+      "top5_acc": 0.7979,
+      "top5_ci95": [
+        0.7831,
+        0.8119
+      ],
+      "mean_target_conf": 0.3811
+    },
+    "ac_P18": {
+      "n_clips": 2905,
+      "top1_acc": 0.621,
+      "top1_ci95": [
+        0.6032,
+        0.6385
+      ],
+      "top5_acc": 0.8172,
+      "top5_ci95": [
+        0.8027,
+        0.8308
+      ],
+      "mean_target_conf": 0.4508
+    },
+    "ac_P22": {
+      "n_clips": 2980,
+      "top1_acc": 0.5775,
+      "top1_ci95": [
+        0.5597,
+        0.5951
+      ],
+      "top5_acc": 0.8527,
+      "top5_ci95": [
+        0.8395,
+        0.865
+      ],
+      "mean_target_conf": 0.3807
+    },
+    "ac_P35": {
+      "n_clips": 2997,
+      "top1_acc": 0.7327,
+      "top1_ci95": [
+        0.7166,
+        0.7483
+      ],
+      "top5_acc": 0.9516,
+      "top5_ci95": [
+        0.9433,
+        0.9587
+      ],
+      "mean_target_conf": 0.5749
+    },
+    "ac_P42": {
+      "n_clips": 2982,
+      "top1_acc": 0.7622,
+      "top1_ci95": [
+        0.7466,
+        0.7772
+      ],
+      "top5_acc": 0.943,
+      "top5_ci95": [
+        0.9341,
+        0.9508
+      ],
+      "mean_target_conf": 0.6034
+    },
+    "ac_P47": {
+      "n_clips": 2965,
+      "top1_acc": 0.8405,
+      "top1_ci95": [
+        0.8269,
+        0.8532
+      ],
+      "top5_acc": 0.9825,
+      "top5_ci95": [
+        0.9771,
+        0.9866
+      ],
+      "mean_target_conf": 0.69
+    },
+    "ac_P48": {
+      "n_clips": 2990,
+      "top1_acc": 0.704,
+      "top1_ci95": [
+        0.6874,
+        0.7201
+      ],
+      "top5_acc": 0.9261,
+      "top5_ci95": [
+        0.9162,
+        0.9349
+      ],
+      "mean_target_conf": 0.5272
+    },
+    "ac_P49": {
+      "n_clips": 2988,
+      "top1_acc": 0.6489,
+      "top1_ci95": [
+        0.6316,
+        0.6658
+      ],
+      "top5_acc": 0.8959,
+      "top5_ci95": [
+        0.8845,
+        0.9064
+      ],
+      "mean_target_conf": 0.4552
+    },
+    "ac_P6": {
+      "n_clips": 2984,
+      "top1_acc": 0.4906,
+      "top1_ci95": [
+        0.4727,
+        0.5086
+      ],
+      "top5_acc": 0.7708,
+      "top5_ci95": [
+        0.7554,
+        0.7855
+      ],
+      "mean_target_conf": 0.3162
+    },
+    "ac_P9": {
+      "n_clips": 2987,
+      "top1_acc": 0.6183,
+      "top1_ci95": [
+        0.6008,
+        0.6356
+      ],
+      "top5_acc": 0.8607,
+      "top5_ci95": [
+        0.8478,
+        0.8727
+      ],
+      "mean_target_conf": 0.4197
+    }
+  },
+  "words_171_human_test": {
+    "adult2301_all_non_numbered_videos": {
+      "n_clips": 2072,
+      "top1_acc": 0.6197,
+      "top1_ci95": [
+        0.5986,
+        0.6404
+      ],
+      "top5_acc": 0.8764,
+      "top5_ci95": [
+        0.8616,
+        0.8899
+      ],
+      "mean_target_conf": 0.4494
+    },
+    "adult2301_exact_171_paired_takes": {
+      "n_clips": 171,
+      "top1_acc": 0.6842,
+      "top1_ci95": [
+        0.6111,
+        0.7492
+      ],
+      "top5_acc": 0.9181,
+      "top5_ci95": [
+        0.8673,
+        0.9506
+      ],
+      "mean_target_conf": 0.5181
+    },
+    "gislr250_all_non_numbered_videos": {
+      "n_clips": 2072,
+      "top1_acc": 0.5077,
+      "top1_ci95": [
+        0.4862,
+        0.5292
+      ],
+      "top5_acc": 0.7703,
+      "top5_ci95": [
+        0.7517,
+        0.7879
+      ],
+      "mean_target_conf": 0.3416
+    },
+    "gislr250_exact_171_paired_takes": {
+      "n_clips": 171,
+      "top1_acc": 0.5789,
+      "top1_ci95": [
+        0.504,
+        0.6504
+      ],
+      "top5_acc": 0.8129,
+      "top5_ci95": [
+        0.7478,
+        0.8642
+      ],
+      "mean_target_conf": 0.378
+    }
+  }
+}

@@ -13,6 +13,7 @@ The kinematic hierarchy and canonical hand geometry strictly mirror:
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -182,9 +183,38 @@ def _rotate_vec_batch(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     return v + q_w * t + np.cross(q_xyz, t)
 
 
+def _euler_xyz_to_quat(x: float, y: float, z: float) -> tuple[float, float, float, float]:
+    """Intrinsic XYZ Euler angles (radians) -> `[x, y, z, w]` unit quaternion.
+
+    Exact mirror of `fromEuler` in `packages/extension/src/core/math/quat.ts`.
+    """
+    c1, s1 = math.cos(x / 2.0), math.sin(x / 2.0)
+    c2, s2 = math.cos(y / 2.0), math.sin(y / 2.0)
+    c3, s3 = math.cos(z / 2.0), math.sin(z / 2.0)
+    return (
+        s1 * c2 * c3 + c1 * s2 * s3,
+        c1 * s2 * c3 - s1 * c2 * s3,
+        c1 * c2 * s3 + s1 * s2 * c3,
+        c1 * c2 * c3 - s1 * s2 * s3,
+    )
+
+
+# Exact mirror of `REST_POSE` in `packages/extension/src/core/engine/pose.ts`:
+# relaxed idle arms lowered along the torso with a slight elbow bend so omitted
+# idle-arm tracks in one-handed clips do not stick out in a horizontal VRM T-pose.
+REST_POSE_BONES: dict[str, tuple[float, float, float, float]] = {
+    "rightUpperArm": _euler_xyz_to_quat(0.0, 0.15, 1.42),
+    "rightLowerArm": _euler_xyz_to_quat(0.0, 0.3, 0.0),
+    "leftUpperArm": _euler_xyz_to_quat(0.0, -0.15, -1.42),
+    "leftLowerArm": _euler_xyz_to_quat(0.0, -0.3, 0.0),
+}
+
+
 def sample_bone_track_slerp(
     keyframes: list[QuaternionKeyframe] | None,
     t_grid: np.ndarray,
+    *,
+    default_q: tuple[float, float, float, float] | None = None,
 ) -> np.ndarray:
     """Sample a quaternion bone track at timestamps `t_grid` via shortest-path SLERP.
 
@@ -192,6 +222,9 @@ def sample_bone_track_slerp(
     """
     num_t = t_grid.shape[0]
     if not keyframes:
+        if default_q is not None:
+            q_def = _normalize_quats(np.asarray(default_q, dtype=np.float64))
+            return np.broadcast_to(q_def, (num_t, 4)).copy()
         out = np.zeros((num_t, 4), dtype=np.float64)
         out[:, 3] = 1.0
         return out
@@ -342,6 +375,7 @@ def clip_to_fk_tensor(
     *,
     num_frames: int = NUM_FRAMES,
     conventions: dict[str, Any] | None = None,
+    use_rest_pose: bool = True,
 ) -> FkFeatureTensor:
     """Convert a VRM 1.0 `SignClip` into a canonical `(T, 49, 6)` float32 FK tensor.
 
@@ -376,7 +410,12 @@ def clip_to_fk_tensor(
         parent_rot = world_rot[parent] if parent is not None else ident_rot
 
         pos = parent_pos + _rotate_vec_batch(parent_rot, offset)
-        q_local = sample_bone_track_slerp(clip.bone_tracks.get(bone_name), t_grid)
+        default_q = REST_POSE_BONES.get(bone_name) if use_rest_pose else None
+        q_local = sample_bone_track_slerp(
+            clip.bone_tracks.get(bone_name),
+            t_grid,
+            default_q=default_q,
+        )
         rot = _normalize_quats(_quat_mul_batch(parent_rot, q_local))
 
         world_pos[bone_name] = pos
@@ -424,3 +463,154 @@ def load_clip_to_fk_tensor(
     raw = json.loads(clip_path.read_text(encoding="utf-8"))
     clip = SignClip.model_validate(raw)
     return clip_to_fk_tensor(clip, num_frames=num_frames)
+
+
+def pose_sequence_to_canonical_tensor(
+    seq: Any,
+    *,
+    num_frames: int = NUM_FRAMES,
+) -> FkFeatureTensor:
+    """Convert a raw human `PoseSequence` directly into a canonical `(T, 49, 6)` tensor.
+
+    Bypasses `retarget_pose_sequence_to_vrm()` completely so a sign recognizer can be trained
+    purely on real human 3D pose motion and evaluated zero-shot on rendered VRM 1.0 avatars
+    without retargeter circularity.
+
+    Joint layout strictly matches `clip_to_fk_tensor`:
+      - `[0..6]`:   head (ear midpoint or nose), leftShoulder, leftElbow, leftWrist,
+                    rightShoulder, rightElbow, rightWrist
+      - `[7..27]`:  21 right-hand landmarks (MediaPipe order: wrist + Thumb..Little)
+      - `[28..48]`: 21 left-hand landmarks (MediaPipe order: wrist + Thumb..Little)
+
+    All positions are centered at the inter-shoulder midpoint and divided by inter-shoulder
+    width at each frame.
+    """
+    frames = list(seq.frames)
+    if not frames:
+        raise ValueError("PoseSequence has no frames")
+
+    n_src = len(frames)
+    src_ts = np.asarray([float(f.t_ms) for f in frames], dtype=np.float64)
+
+    # Active hand window: trim idle lead-in / trail-out frames with neither hand present (+-2 context)
+    active_indices = [
+        i
+        for i, f in enumerate(frames)
+        if (f.right_hand is not None and len(f.right_hand) >= NUM_HAND_JOINTS)
+        or (f.left_hand is not None and len(f.left_hand) >= NUM_HAND_JOINTS)
+    ]
+    if len(active_indices) >= 4:
+        lo_idx = max(0, active_indices[0] - 2)
+        hi_idx = min(n_src - 1, active_indices[-1] + 2)
+    else:
+        lo_idx, hi_idx = 0, n_src - 1
+
+    t_start = float(src_ts[lo_idx])
+    t_end = float(src_ts[hi_idx])
+    if t_end <= t_start:
+        t_start = float(src_ts[0])
+        t_end = float(src_ts[-1])
+
+    # Build raw `(n_src, 49, 3)` joint positions + `(n_src, 2)` hand presence mask
+    raw_pos = np.zeros((n_src, NUM_JOINTS, 3), dtype=np.float64)
+    raw_mask = np.zeros((n_src, 2), dtype=np.float64)
+
+    # Carry-forward last valid upper-body joints so brief pose dropouts stay continuous
+    last_body = np.array(
+        [
+            [0.0, 0.25, 0.0],   # head
+            [0.18, 0.0, 0.0],   # leftShoulder
+            [0.24, -0.25, 0.0], # leftElbow
+            [0.20, -0.45, 0.1], # leftWrist
+            [-0.18, 0.0, 0.0],  # rightShoulder
+            [-0.24, -0.25, 0.0],# rightElbow
+            [-0.20, -0.45, 0.1],# rightWrist
+        ],
+        dtype=np.float64,
+    )
+    body_keys = (
+        "head",
+        "leftShoulder",
+        "leftElbow",
+        "leftWrist",
+        "rightShoulder",
+        "rightElbow",
+        "rightWrist",
+    )
+
+    for i, fr in enumerate(frames):
+        pj = fr.pose_joints
+        # Prefer ear midpoint for anatomical head center (matches VRM head bone), fallback to nose
+        if "leftEar" in pj and "rightEar" in pj:
+            le = pj["leftEar"]
+            re = pj["rightEar"]
+            head_pt: tuple[float, float, float] | None = (
+                0.5 * (le[0] + re[0]),
+                0.5 * (le[1] + re[1]),
+                0.5 * (le[2] + re[2]),
+            )
+        else:
+            head_pt = pj.get("nose")
+
+        for j, key in enumerate(body_keys):
+            pt = head_pt if key == "head" else pj.get(key)
+            if pt is not None:
+                last_body[j] = (float(pt[0]), float(pt[1]), float(pt[2]))
+        raw_pos[i, :7, :] = last_body
+
+        if fr.right_hand is not None and len(fr.right_hand) >= NUM_HAND_JOINTS:
+            rh = np.asarray(fr.right_hand[:NUM_HAND_JOINTS], dtype=np.float64)
+            # Anchor hand wrist to upper-body rightWrist for consistent global hand trajectory
+            rh = rh - rh[0:1, :] + last_body[6:7, :]
+            raw_pos[i, 7:28, :] = rh
+            raw_mask[i, 0] = 1.0
+        else:
+            raw_pos[i, 7:28, :] = last_body[6:7, :]
+
+        if fr.left_hand is not None and len(fr.left_hand) >= NUM_HAND_JOINTS:
+            lh = np.asarray(fr.left_hand[:NUM_HAND_JOINTS], dtype=np.float64)
+            lh = lh - lh[0:1, :] + last_body[3:4, :]
+            raw_pos[i, 28:49, :] = lh
+            raw_mask[i, 1] = 1.0
+        else:
+            raw_pos[i, 28:49, :] = last_body[3:4, :]
+
+    # Normalize every source frame relative to shoulder midpoint and inter-shoulder width
+    l_sh = raw_pos[:, 1, :]
+    r_sh = raw_pos[:, 4, :]
+    origin = 0.5 * (l_sh + r_sh)  # (n_src, 3)
+    sw = np.linalg.norm(l_sh - r_sh, axis=-1)  # (n_src,)
+    valid_sw = sw[sw > 1e-4]
+    med_sw = float(np.median(valid_sw)) if valid_sw.size > 0 else 0.36
+    safe_sw = np.where(sw > 1e-4, sw, med_sw)[:, None, None]  # (n_src, 1, 1)
+    norm_src = (raw_pos - origin[:, None, :]) / safe_sw
+
+    # Resample linearly onto uniform `num_frames` temporal grid across `[t_start, t_end]`
+    if n_src == 1 or t_end <= t_start:
+        norm_pos = np.repeat(norm_src[0:1], num_frames, axis=0)
+        hand_mask = np.repeat(raw_mask[0:1], num_frames, axis=0).astype(np.float32)
+    else:
+        t_grid = np.linspace(t_start, t_end, num_frames, dtype=np.float64)
+        idx_hi = np.searchsorted(src_ts, t_grid, side="right")
+        idx_hi = np.clip(idx_hi, 1, n_src - 1)
+        idx_lo = idx_hi - 1
+        t0 = src_ts[idx_lo]
+        t1 = src_ts[idx_hi]
+        alpha = np.clip((t_grid - t0) / np.maximum(t1 - t0, 1e-9), 0.0, 1.0)
+
+        norm_pos = (1.0 - alpha[:, None, None]) * norm_src[idx_lo] + alpha[:, None, None] * norm_src[idx_hi]
+        hand_mask = (
+            ((1.0 - alpha[:, None]) * raw_mask[idx_lo] + alpha[:, None] * raw_mask[idx_hi]) >= 0.5
+        ).astype(np.float32)
+
+    velocity = np.zeros_like(norm_pos)
+    if num_frames > 1:
+        velocity[1:] = norm_pos[1:] - norm_pos[:-1]
+
+    features = np.concatenate([norm_pos, velocity], axis=-1).astype(np.float32)
+    return FkFeatureTensor(
+        features=features,
+        hand_mask=hand_mask,
+        window_start_ms=t_start,
+        window_end_ms=t_end,
+    )

@@ -13,6 +13,7 @@ Both backends emit the exact same `PoseSequence` -> `retarget_pose_sequence_to_v
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -337,6 +338,7 @@ class ReusableHolisticExtractor:
         *,
         max_width: int = 640,
         hand_backend: str = "mediapipe",
+        output_face_blendshapes: bool = True,
     ) -> None:
         try:
             import cv2  # type: ignore[import-not-found]
@@ -355,16 +357,16 @@ class ReusableHolisticExtractor:
 
         self._cv2 = cv2
         self._mp = mp
+        self._vision = vision
+        self._mp_python = mp_python
+        self._model_asset_path = model_asset_path
         self._max_width = max_width
         self._hand_backend = hand_backend
+        self._output_face_blendshapes = output_face_blendshapes
         self._wilor_pipe: Any = None
-        self._timestamp_offset_ms = 0
-        options = vision.HolisticLandmarkerOptions(
-            base_options=mp_python.BaseOptions(model_asset_path=str(model_asset_path)),
-            running_mode=vision.RunningMode.VIDEO,
-            output_face_blendshapes=True,
-        )
-        self._landmarker = vision.HolisticLandmarker.create_from_options(options)
+        self._max_cached_shapes = 4
+        self._landmarkers: dict[tuple[int, int], Any] = {}
+        self._timestamp_offsets: dict[tuple[int, int], int] = {}
 
         if hand_backend == "wilor":
             os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
@@ -375,7 +377,7 @@ class ReusableHolisticExtractor:
                     WiLorHandPose3dEstimationPipeline,
                 )
             except ImportError as exc:
-                self._landmarker.close()
+                self.close()
                 raise RuntimeError(
                     "WiLoR GPU hand backend requires `torch` (ROCm or CUDA) and `wilor-mini`. "
                     "Install via: pip install git+https://github.com/warmshao/WiLoR-mini"
@@ -424,8 +426,40 @@ class ReusableHolisticExtractor:
             else:
                 pose_frame.left_hand = converted
 
+    def _create_landmarker(self) -> Any:
+        options = self._vision.HolisticLandmarkerOptions(
+            base_options=self._mp_python.BaseOptions(model_asset_path=str(self._model_asset_path)),
+            running_mode=self._vision.RunningMode.VIDEO,
+            output_face_blendshapes=self._output_face_blendshapes,
+        )
+        return self._vision.HolisticLandmarker.create_from_options(options)
+
+    def _get_landmarker_for_shape(self, shape: tuple[int, int]) -> Any:
+        """Return a cached MediaPipe VIDEO landmarker for `(h, w)` without rebuilding on aspect switches."""
+        lm = self._landmarkers.get(shape)
+        if lm is not None:
+            return lm
+        if len(self._landmarkers) >= self._max_cached_shapes:
+            oldest_shape = next(iter(self._landmarkers))
+            self._evict_shape_landmarker(oldest_shape)
+        lm = self._create_landmarker()
+        self._landmarkers[shape] = lm
+        self._timestamp_offsets[shape] = 0
+        return lm
+
+    def _evict_shape_landmarker(self, shape: tuple[int, int]) -> None:
+        lm = self._landmarkers.pop(shape, None)
+        self._timestamp_offsets.pop(shape, None)
+        if lm is not None:
+            with contextlib.suppress(Exception):
+                lm.close()
+
     def close(self) -> None:
-        self._landmarker.close()
+        for lm in list(self._landmarkers.values()):
+            with contextlib.suppress(Exception):
+                lm.close()
+        self._landmarkers.clear()
+        self._timestamp_offsets.clear()
 
     def __enter__(self) -> Self:
         return self
@@ -441,19 +475,26 @@ class ReusableHolisticExtractor:
         language: SignLanguageCode = "ASL",
         license_id: str = "CC-BY-4.0",
         max_frames: int = 150,
+        frame_stride: int = 1,
     ) -> PoseSequence:
         cap = self._cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
             raise RuntimeError(f"OpenCV failed to open video: {video_path}")
 
+        stride = max(1, int(frame_stride))
         fps = max(15, min(60, round(cap.get(self._cv2.CAP_PROP_FPS) or 30.0)))
         frames: list[PoseFrame] = []
         frame_idx = 0
-        # Advance monotonic clock by >= 60s between unrelated videos so MediaPipe's temporal tracker resets
-        base_ts = self._timestamp_offset_ms
-        last_ts = base_ts
+        active_shape: tuple[int, int] | None = None
+        base_ts = 0
+        last_ts = 0
         try:
             while frame_idx < max_frames:
+                if stride > 1 and (frame_idx % stride) != 0:
+                    if not cap.grab():
+                        break
+                    frame_idx += 1
+                    continue
                 ok, bgr = cap.read()
                 if not ok:
                     break
@@ -461,14 +502,29 @@ class ReusableHolisticExtractor:
                 if self._max_width > 0 and w > self._max_width:
                     scale = self._max_width / float(w)
                     bgr = self._cv2.resize(bgr, (self._max_width, max(2, round(h * scale))))
+                cur_shape = (int(bgr.shape[0]), int(bgr.shape[1]))
+                if cur_shape != active_shape:
+                    if active_shape is not None:
+                        self._timestamp_offsets[active_shape] = last_ts + 60_000
+                    landmarker = self._get_landmarker_for_shape(cur_shape)
+                    active_shape = cur_shape
+                    base_ts = self._timestamp_offsets.get(cur_shape, 0)
+                    last_ts = base_ts
+                else:
+                    landmarker = self._landmarkers[cur_shape]
                 rgb = self._cv2.cvtColor(bgr, self._cv2.COLOR_BGR2RGB)
                 rel_ms = round((frame_idx / fps) * 1000)
                 abs_ms = base_ts + rel_ms
-                if abs_ms <= last_ts and frame_idx > 0:
+                if abs_ms <= last_ts and (frame_idx > 0 or base_ts > 0):
                     abs_ms = last_ts + 1
                 last_ts = abs_ms
                 mp_image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
-                result = self._landmarker.detect_for_video(mp_image, abs_ms)
+                try:
+                    result = landmarker.detect_for_video(mp_image, abs_ms)
+                except Exception:
+                    self._evict_shape_landmarker(cur_shape)
+                    active_shape = None
+                    raise
                 pose_frame = _mediapipe_result_to_pose_frame(result, rel_ms)
                 if self._wilor_pipe is not None:
                     self._override_hands_with_wilor(bgr, pose_frame)
@@ -476,7 +532,9 @@ class ReusableHolisticExtractor:
                 frame_idx += 1
         finally:
             cap.release()
-            self._timestamp_offset_ms = last_ts + 60_000
+            if active_shape is not None and active_shape in self._timestamp_offsets:
+                # Advance monotonic clock by >= 60s between unrelated videos so MediaPipe's tracker resets
+                self._timestamp_offsets[active_shape] = last_ts + 60_000
 
         if not frames:
             raise ValueError(f"No readable frames in video: {video_path}")

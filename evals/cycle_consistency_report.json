@@ -1,4 +1,5 @@
 {
+  "historical_recognizer_note": "Earlier cycle-consistency Avatar Top-1/Top-5 scores of 89.6%/92.5% (asl-starter) and 91.5%/96.6% (asl-citizen-local) in commit 446577a used sign_recognizer_vrm.onnx (legacy v1 circular VRM-retargeted 250-class GISLR model on direct FK joints), not the non-circular human-trained models.",
   "runs": [
     {
       "mode": "heuristic",

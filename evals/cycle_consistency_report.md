@@ -2,6 +2,8 @@
 
 Closed-loop evaluation: `English Caption -> Translator API -> SignScore -> VRM FK -> ONNX Sign Recognizer -> Back-Translated English`.
 
+> **Model attribution note:** The earlier cycle-consistency avatar Top-1 scores of **89.6% / 92.5%** (`asl-starter`) and **91.5% / 96.6%** (`asl-citizen-local`) reported in commit `446577a` were produced by **`sign_recognizer_vrm.onnx`** (the legacy v1 **circular** 250-class GISLR model trained on VRM-retargeted direct FK joints, not raw human videos). The post-`X-26` runs below were executed without an ONNX recognizer loaded (`N/A`); for non-circular avatar intelligibility, see the rendered `--view webcam` video evaluations with the human-trained models (`sign_recognizer_human_asl_citizen_2301.onnx` and `sign_recognizer_human_gislr.onnx`).
+
 ## 1. Run Summary Comparison
 
 | Mode / Model | Pack (`signs`) | Contract Valid | Lexical Coverage | Fingerspell % | Avatar Top-1 / Top-5 | Cosine Sim | Token F1 | Latency p50 / p95 |

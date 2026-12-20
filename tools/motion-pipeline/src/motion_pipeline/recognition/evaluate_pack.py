@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -51,6 +52,20 @@ class AggregateMetrics:
     top1_acc: float
     top5_acc: float
     mean_target_conf: float
+    top1_ci95: tuple[float, float] = (0.0, 0.0)
+    top5_ci95: tuple[float, float] = (0.0, 0.0)
+
+
+def wilson_ci95(hits: int, n: int, *, z: float = 1.959963984540054) -> tuple[float, float]:
+    """Return 95% Wilson score confidence interval `(low, high)` for binomial proportion `hits / n`."""
+    if n <= 0:
+        return (0.0, 0.0)
+    p = hits / float(n)
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    return (round(max(0.0, center - half), 4), round(min(1.0, center + half), 4))
 
 
 def _aggregate(results: list[ClipEvalResult]) -> AggregateMetrics:
@@ -58,14 +73,18 @@ def _aggregate(results: list[ClipEvalResult]) -> AggregateMetrics:
     n = len(in_vocab)
     if n == 0:
         return AggregateMetrics(count=0, top1_acc=0.0, top5_acc=0.0, mean_target_conf=0.0)
-    top1 = sum(1 for r in in_vocab if r.top1_hit) / n
-    top5 = sum(1 for r in in_vocab if r.top5_hit) / n
+    top1_hits = sum(1 for r in in_vocab if r.top1_hit)
+    top5_hits = sum(1 for r in in_vocab if r.top5_hit)
+    top1 = top1_hits / n
+    top5 = top5_hits / n
     mean_conf = sum(r.target_conf or 0.0 for r in in_vocab) / n
     return AggregateMetrics(
         count=n,
         top1_acc=round(top1, 4),
         top5_acc=round(top5, 4),
         mean_target_conf=round(mean_conf, 4),
+        top1_ci95=wilson_ci95(top1_hits, n),
+        top5_ci95=wilson_ci95(top5_hits, n),
     )
 
 
@@ -286,41 +305,68 @@ def render_pack_report_markdown(
     if evaluation_scope != "cross_dataset":
         lines.append(
             "> The 249 `asl-starter` PopSign clips come from the same GISLR recording pool used during "
-            "training; treat the **Signer-Disjoint Test Split** below as the headline generalization "
-            "metric, and the pack score as an automated readability QC check."
+            "training; treat the **Signer-Disjoint Test Split** (or rendered `--view webcam` avatar "
+            "videos evaluated by a human-trained model) as the headline generalization metric, and "
+            "direct `.signclip.json` FK scores as an offline readability QC check."
         )
     lines.append("")
 
     if recognizer_meta and "metrics" in recognizer_meta:
         m = recognizer_meta["metrics"]
-        lines.extend(
-            [
-                "## 1. Headline Generalization Metric (Strict Signer-Disjoint GISLR Test Split)",
-                "",
-                "| Metric | Value |",
-                "| :--- | :--- |",
-                f"| **Unseen-Signer Test Top-1 Accuracy** | **{m.get('test_top1', 0.0) * 100:.2f}%** |",
-                f"| **Unseen-Signer Test Top-5 Accuracy** | **{m.get('test_top5', 0.0) * 100:.2f}%** |",
-                f"| ONNX Model Size | {m.get('onnx_size_mb', 0.0):.2f} MB |",
-                f"| ONNX CPU Inference Latency | {m.get('onnx_cpu_latency_ms', 0.0):.2f} ms/clip |",
-                "",
-            ]
-        )
+        test_top1 = float(m.get("test_top1", 0.0) or 0.0)
+        test_top5 = float(m.get("test_top5", 0.0) or 0.0)
+        val_top1 = float(m.get("best_val_top1", m.get("val_top1", 0.0)) or 0.0)
+        val_top5 = float(m.get("best_val_top5", m.get("val_top5", 0.0)) or 0.0)
+        metric_rows: list[str] = []
+        if test_top1 > 0.0 or test_top5 > 0.0:
+            metric_rows.append(
+                f"| **Unseen-Signer Test Top-1 Accuracy** | **{test_top1 * 100:.2f}%** |"
+            )
+            metric_rows.append(
+                f"| **Unseen-Signer Test Top-5 Accuracy** | **{test_top5 * 100:.2f}%** |"
+            )
+        elif val_top1 > 0.0 or val_top5 > 0.0:
+            metric_rows.append(
+                f"| **Unseen-Signer Val Top-1 Accuracy** | **{val_top1 * 100:.2f}%** |"
+            )
+            metric_rows.append(
+                f"| **Unseen-Signer Val Top-5 Accuracy** | **{val_top5 * 100:.2f}%** |"
+            )
+        if m.get("onnx_size_mb"):
+            metric_rows.append(f"| ONNX Model Size | {m.get('onnx_size_mb', 0.0):.2f} MB |")
+        if m.get("onnx_cpu_latency_ms"):
+            metric_rows.append(
+                f"| ONNX CPU Inference Latency | {m.get('onnx_cpu_latency_ms', 0.0):.2f} ms/clip |"
+            )
+        if metric_rows:
+            lines.extend(
+                [
+                    "## 1. Recognizer Reference Metrics",
+                    "",
+                    "| Metric | Value |",
+                    "| :--- | :--- |",
+                    *metric_rows,
+                    "",
+                ]
+            )
 
+    t1_ci = ov.get("top1_ci95", [0.0, 0.0])
+    t5_ci = ov.get("top5_ci95", [0.0, 0.0])
     lines.extend(
         [
-            "## 2. Pack Readability QC Summary"
+            "## 2. Pack Readability QC Summary (Direct VRM FK Joints)"
             if evaluation_scope != "cross_dataset"
-            else "## 2. Cross-Dataset Shared-Vocabulary Generalization",
+            else "## 2. Cross-Dataset Shared-Vocabulary Generalization (Direct VRM FK Joints)",
             "",
             "| Metric | Value |",
             "| :--- | :--- |",
             f"| Pack ID | `{pack_report['pack_id']}` |",
+            "| Input Modality | Direct VRM 1.0 FK 3D joints from `.signclip.json` (not rendered `.mp4` videos; use `--view webcam` rendered videos as headline avatar score) |",
             f"| Total Clips Evaluated | {pack_report['total_clips']} |",
             f"| Overlapping Recognizer Vocab Clips | {pack_report['in_vocab_clips']} |",
             f"| Out-of-Vocab Clips | {pack_report['out_of_vocab_clips']} |",
-            f"| Pack QC Top-1 Accuracy | **{ov['top1_acc'] * 100:.2f}%** |",
-            f"| Pack QC Top-5 Accuracy | **{ov['top5_acc'] * 100:.2f}%** |",
+            f"| Pack QC Top-1 Accuracy | **{ov['top1_acc'] * 100:.2f}%** (95% Wilson CI: {t1_ci[0] * 100:.1f}%–{t1_ci[1] * 100:.1f}%) |",
+            f"| Pack QC Top-5 Accuracy | **{ov['top5_acc'] * 100:.2f}%** (95% Wilson CI: {t5_ci[0] * 100:.1f}%–{t5_ci[1] * 100:.1f}%) |",
             f"| Mean Target Confidence | **{ov['mean_target_conf']:.4f}** |",
         ]
     )
@@ -328,7 +374,7 @@ def render_pack_report_markdown(
     lines.extend(
         [
             "",
-            "## 3. Breakdown by Clip Source (PopSign Mocap vs Procedural)",
+            "## 3. Breakdown by Clip Source (Mocap vs Procedural)",
             "",
             "| Clip Source | In-Vocab Clips | Top-1 Accuracy | Top-5 Accuracy | Mean Target Conf |",
             "| :--- | :---: | :---: | :---: | :---: |",
@@ -340,7 +386,7 @@ def render_pack_report_markdown(
             f"{stats['top5_acc'] * 100:.2f}% | {stats['mean_target_conf']:.4f} |"
         )
 
-    if x17_ablation is not None:
+    if x17_ablation is not None and int(x17_ablation.get("paired_clips", 0)) > 0:
         b = x17_ablation["before"]
         a = x17_ablation["after"]
         d = x17_ablation["delta"]
@@ -350,9 +396,7 @@ def render_pack_report_markdown(
                 f"## 4. `X-17` 3-Bone Thumb-Fix QC Consistency Check (`{x17_ablation['baseline_rev']}` vs `HEAD`)",
                 "",
                 (
-                    f"Evaluated on the **exact same {x17_ablation['paired_clips']} overlapping PopSign mocap clips**. "
-                    "*(Note: because the recognizer is trained on post-`X-17` VRM 1.0 thumb geometry, this "
-                    "ablation measures retargeting consistency with canonical thumbs rather than unseen-signer generalization.)*"
+                    f"Evaluated on the **exact same {x17_ablation['paired_clips']} overlapping PopSign mocap clips**."
                 ),
                 "",
                 "| Metric | Before `X-17` (Inverted Thumbs) | After `X-17` (Fixed 3-Bone Thumb) | Delta |",
@@ -392,7 +436,7 @@ def render_pack_report_markdown(
     lines.extend(
         [
             "",
-            "## 5. Top Confusion Pairs",
+            "## 6. Top Confusion Pairs",
             "",
             "| True Sign | Predicted Sign | Count |",
             "| :--- | :--- | :---: |",
@@ -481,7 +525,7 @@ def main(argv: list[str] | None = None) -> int:
     x17_ablation: dict[str, Any] | None = None
     if args.x17_baseline_rev and args.evaluation_scope != "cross_dataset":
         try:
-            rel_pack_dir = str(args.pack_dir.resolve().relative_to(repo_root.resolve()))
+            rel_pack_dir = args.pack_dir.resolve().relative_to(repo_root.resolve()).as_posix()
         except ValueError:
             rel_pack_dir = ""
         if rel_pack_dir:

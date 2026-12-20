@@ -1,0 +1,570 @@
+{
+  "model_path": "d:\\Projets\\Youtube4All\\datasets\\models\\sign_recognizer_human_gislr.onnx",
+  "num_classes": 250,
+  "gloss_merging_note": "Numbered ASL Citizen variants share one canonical label (2,731 glosses -> 2,301 classes).",
+  "video_eval": {
+    "input_modality": "rendered_video_mediapipe_320w_stride2",
+    "preprocessing": {
+      "max_width": 320,
+      "frame_stride": 2,
+      "trimming_policy": "active_hand_window_plus_minus_2_frames_then_resample_64",
+      "gloss_merging_policy": "strip_trailing_variant_digits_2731_glosses_to_2301_classes"
+    },
+    "total_videos_found": 60,
+    "in_vocab_evaluated": 60,
+    "skipped": 0,
+    "top1_acc": 0.3,
+    "top1_ci95": [
+      0.199,
+      0.4251
+    ],
+    "top5_acc": 0.5167,
+    "top5_ci95": [
+      0.3931,
+      0.6382
+    ],
+    "mean_target_conf": 0.1992,
+    "records": [
+      {
+        "video": "AFTER.mp4",
+        "sign_id": "AFTER",
+        "top1_pred": "OLD",
+        "top1_conf": 0.0528,
+        "target_conf": 0.0295,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "ANIMAL.mp4",
+        "sign_id": "ANIMAL",
+        "top1_pred": "HOT",
+        "top1_conf": 0.3743,
+        "target_conf": 0.0035,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "ARM.mp4",
+        "sign_id": "ARM",
+        "top1_pred": "ARM",
+        "top1_conf": 0.1454,
+        "target_conf": 0.1454,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "BAD.mp4",
+        "sign_id": "BAD",
+        "top1_pred": "FARM",
+        "top1_conf": 0.5737,
+        "target_conf": 0.0007,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "BECAUSE.mp4",
+        "sign_id": "BECAUSE",
+        "top1_pred": "BECAUSE",
+        "top1_conf": 0.8555,
+        "target_conf": 0.8555,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "BEFORE.mp4",
+        "sign_id": "BEFORE",
+        "top1_pred": "OLD",
+        "top1_conf": 0.2728,
+        "target_conf": 0.0016,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "BLACK.mp4",
+        "sign_id": "BLACK",
+        "top1_pred": "GO",
+        "top1_conf": 0.4013,
+        "target_conf": 0.0008,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "BOOK.mp4",
+        "sign_id": "BOOK",
+        "top1_pred": "TASTE",
+        "top1_conf": 0.1267,
+        "target_conf": 0.0212,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "BROWN.mp4",
+        "sign_id": "BROWN",
+        "top1_pred": "BROWN",
+        "top1_conf": 0.4603,
+        "target_conf": 0.4603,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "CAR.mp4",
+        "sign_id": "CAR",
+        "top1_pred": "GRANDMA",
+        "top1_conf": 0.3759,
+        "target_conf": 0.0068,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "CEREAL.mp4",
+        "sign_id": "CEREAL",
+        "top1_pred": "CEREAL",
+        "top1_conf": 0.8513,
+        "target_conf": 0.8513,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "CHILD.mp4",
+        "sign_id": "CHILD",
+        "top1_pred": "BAD",
+        "top1_conf": 0.0961,
+        "target_conf": 0.0925,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "CLOSE.mp4",
+        "sign_id": "CLOSE",
+        "top1_pred": "ELEPHANT",
+        "top1_conf": 0.0795,
+        "target_conf": 0.0157,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "CLOWN.mp4",
+        "sign_id": "CLOWN",
+        "top1_pred": "CLOWN",
+        "top1_conf": 0.529,
+        "target_conf": 0.529,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "CUT.mp4",
+        "sign_id": "CUT",
+        "top1_pred": "STUCK",
+        "top1_conf": 0.1482,
+        "target_conf": 0.0868,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "DIRTY.mp4",
+        "sign_id": "DIRTY",
+        "top1_pred": "POLICE",
+        "top1_conf": 0.3131,
+        "target_conf": 0.0069,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "DOWN.mp4",
+        "sign_id": "DOWN",
+        "top1_pred": "DOWN",
+        "top1_conf": 0.4948,
+        "target_conf": 0.4948,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "DROP.mp4",
+        "sign_id": "DROP",
+        "top1_pred": "HUNGRY",
+        "top1_conf": 0.1003,
+        "target_conf": 0.0095,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "EAR.mp4",
+        "sign_id": "EAR",
+        "top1_pred": "CRY",
+        "top1_conf": 0.4066,
+        "target_conf": 0.0018,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "FACE.mp4",
+        "sign_id": "FACE",
+        "top1_pred": "BLACK",
+        "top1_conf": 0.1883,
+        "target_conf": 0.0021,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "FIND.mp4",
+        "sign_id": "FIND",
+        "top1_pred": "FIND",
+        "top1_conf": 0.6572,
+        "target_conf": 0.6572,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "FINISH.mp4",
+        "sign_id": "FINISH",
+        "top1_pred": "FINISH",
+        "top1_conf": 0.7367,
+        "target_conf": 0.7367,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "FISH.mp4",
+        "sign_id": "FISH",
+        "top1_pred": "OLD",
+        "top1_conf": 0.7508,
+        "target_conf": 0.0006,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "FRENCHFRIES.mp4",
+        "sign_id": "FRENCHFRIES",
+        "top1_pred": "FRENCHFRIES",
+        "top1_conf": 0.7629,
+        "target_conf": 0.7629,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "GIRAFFE.mp4",
+        "sign_id": "GIRAFFE",
+        "top1_pred": "HOT",
+        "top1_conf": 0.3194,
+        "target_conf": 0.0109,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "GRASS.mp4",
+        "sign_id": "GRASS",
+        "top1_pred": "HOT",
+        "top1_conf": 0.4772,
+        "target_conf": 0.0041,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "HAIR.mp4",
+        "sign_id": "HAIR",
+        "top1_pred": "STAIRS",
+        "top1_conf": 0.6435,
+        "target_conf": 0.0032,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "HAVE.mp4",
+        "sign_id": "HAVE",
+        "top1_pred": "OLD",
+        "top1_conf": 0.1007,
+        "target_conf": 0.0103,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "HELICOPTER.mp4",
+        "sign_id": "HELICOPTER",
+        "top1_pred": "FARM",
+        "top1_conf": 0.8245,
+        "target_conf": 0.0053,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "HIGH.mp4",
+        "sign_id": "HIGH",
+        "top1_pred": "MILK",
+        "top1_conf": 0.185,
+        "target_conf": 0.0338,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "HOT.mp4",
+        "sign_id": "HOT",
+        "top1_pred": "POLICE",
+        "top1_conf": 0.7774,
+        "target_conf": 0.0118,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "IF.mp4",
+        "sign_id": "IF",
+        "top1_pred": "IF",
+        "top1_conf": 0.8163,
+        "target_conf": 0.8163,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "LAMP.mp4",
+        "sign_id": "LAMP",
+        "top1_pred": "POLICE",
+        "top1_conf": 0.5949,
+        "target_conf": 0.0036,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "LION.mp4",
+        "sign_id": "LION",
+        "top1_pred": "HORSE",
+        "top1_conf": 0.3878,
+        "target_conf": 0.0016,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "MAD.mp4",
+        "sign_id": "MAD",
+        "top1_pred": "MANY",
+        "top1_conf": 0.2791,
+        "target_conf": 0.0262,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "MANY.mp4",
+        "sign_id": "MANY",
+        "top1_pred": "MANY",
+        "top1_conf": 0.8263,
+        "target_conf": 0.8263,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "MOUSE.mp4",
+        "sign_id": "MOUSE",
+        "top1_pred": "MOUSE",
+        "top1_conf": 0.4805,
+        "target_conf": 0.4805,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "NIGHT.mp4",
+        "sign_id": "NIGHT",
+        "top1_pred": "THANK_YOU",
+        "top1_conf": 0.1477,
+        "target_conf": 0.1373,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "NOW.mp4",
+        "sign_id": "NOW",
+        "top1_pred": "DRAWER",
+        "top1_conf": 0.3832,
+        "target_conf": 0.1951,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "OPEN.mp4",
+        "sign_id": "OPEN",
+        "top1_pred": "BESIDE",
+        "top1_conf": 0.4714,
+        "target_conf": 0.08,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "PEN.mp4",
+        "sign_id": "PEN",
+        "top1_pred": "TONGUE",
+        "top1_conf": 0.2993,
+        "target_conf": 0.01,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "PERSON.mp4",
+        "sign_id": "PERSON",
+        "top1_pred": "HORSE",
+        "top1_conf": 0.2133,
+        "target_conf": 0.0016,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "PLEASE.mp4",
+        "sign_id": "PLEASE",
+        "top1_pred": "ARM",
+        "top1_conf": 0.8739,
+        "target_conf": 0.001,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "RADIO.mp4",
+        "sign_id": "RADIO",
+        "top1_pred": "CAR",
+        "top1_conf": 0.4368,
+        "target_conf": 0.0028,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "RED.mp4",
+        "sign_id": "RED",
+        "top1_pred": "RED",
+        "top1_conf": 0.7608,
+        "target_conf": 0.7608,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "SAD.mp4",
+        "sign_id": "SAD",
+        "top1_pred": "WET",
+        "top1_conf": 0.6692,
+        "target_conf": 0.0051,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "SEE.mp4",
+        "sign_id": "SEE",
+        "top1_pred": "SEE",
+        "top1_conf": 0.2256,
+        "target_conf": 0.2256,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "SLEEP.mp4",
+        "sign_id": "SLEEP",
+        "top1_pred": "DIRTY",
+        "top1_conf": 0.3192,
+        "target_conf": 0.0064,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "STAIRS.mp4",
+        "sign_id": "STAIRS",
+        "top1_pred": "FROG",
+        "top1_conf": 0.809,
+        "target_conf": 0.0011,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "STUCK.mp4",
+        "sign_id": "STUCK",
+        "top1_pred": "STUCK",
+        "top1_conf": 0.7901,
+        "target_conf": 0.7901,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "TALK.mp4",
+        "sign_id": "TALK",
+        "top1_pred": "TALK",
+        "top1_conf": 0.4475,
+        "target_conf": 0.4475,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "THAT.mp4",
+        "sign_id": "THAT",
+        "top1_pred": "ANOTHER",
+        "top1_conf": 0.214,
+        "target_conf": 0.1401,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "TIGER.mp4",
+        "sign_id": "TIGER",
+        "top1_pred": "HOT",
+        "top1_conf": 0.4528,
+        "target_conf": 0.0005,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "TONGUE.mp4",
+        "sign_id": "TONGUE",
+        "top1_pred": "RED",
+        "top1_conf": 0.2264,
+        "target_conf": 0.1362,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "TREE.mp4",
+        "sign_id": "TREE",
+        "top1_pred": "KISS",
+        "top1_conf": 0.8553,
+        "target_conf": 0.0017,
+        "top1_hit": false,
+        "top5_hit": false
+      },
+      {
+        "video": "UNDERWEAR.mp4",
+        "sign_id": "UNDERWEAR",
+        "top1_pred": "UNDERWEAR",
+        "top1_conf": 0.2719,
+        "target_conf": 0.2719,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "WATER.mp4",
+        "sign_id": "WATER",
+        "top1_pred": "KISS",
+        "top1_conf": 0.1957,
+        "target_conf": 0.1119,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "WHO.mp4",
+        "sign_id": "WHO",
+        "top1_pred": "BIRD",
+        "top1_conf": 0.1981,
+        "target_conf": 0.0548,
+        "top1_hit": false,
+        "top5_hit": true
+      },
+      {
+        "video": "YELLOW.mp4",
+        "sign_id": "YELLOW",
+        "top1_pred": "YELLOW",
+        "top1_conf": 0.5601,
+        "target_conf": 0.5601,
+        "top1_hit": true,
+        "top5_hit": true
+      },
+      {
+        "video": "YOURSELF.mp4",
+        "sign_id": "YOURSELF",
+        "top1_pred": "HOT",
+        "top1_conf": 0.0734,
+        "target_conf": 0.0062,
+        "top1_hit": false,
+        "top5_hit": false
+      }
+    ]
+  }
+}

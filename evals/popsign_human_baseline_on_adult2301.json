@@ -1,0 +1,145 @@
+{
+  "model_path": "datasets/models/sign_recognizer_human_asl_citizen_2301.onnx",
+  "num_classes": 2301,
+  "onnx_gpu_parity_max_diff": 7.152557373046875e-06,
+  "dataset": "PopSign / GISLR raw human recordings (datasets/gislr_human_cache)",
+  "note": "Baseline of real human PopSign recordings scored by the frozen 2,301-sign adult ASL Citizen model (zero training overlap, no known signer overlap).",
+  "subsets": {
+    "all_in_vocab_popsign_human": {
+      "n_clips": 78607,
+      "n_signs": 208,
+      "n_signers": 21,
+      "top1_acc": 0.1435,
+      "top1_ci95": [
+        0.1411,
+        0.146
+      ],
+      "top5_acc": 0.3012,
+      "top5_ci95": [
+        0.298,
+        0.3044
+      ],
+      "mean_target_conf": 0.0793
+    },
+    "words_171_non_numbered": {
+      "n_clips": 64638,
+      "n_signs": 171,
+      "n_signers": 21,
+      "top1_acc": 0.1418,
+      "top1_ci95": [
+        0.1392,
+        0.1445
+      ],
+      "top5_acc": 0.302,
+      "top5_ci95": [
+        0.2985,
+        0.3055
+      ],
+      "mean_target_conf": 0.0768
+    },
+    "starter_60_signs": {
+      "n_clips": 22501,
+      "n_signs": 60,
+      "n_signers": 21,
+      "top1_acc": 0.1404,
+      "top1_ci95": [
+        0.136,
+        0.145
+      ],
+      "top5_acc": 0.2991,
+      "top5_ci95": [
+        0.2931,
+        0.3051
+      ],
+      "mean_target_conf": 0.0739
+    },
+    "asl_starter_in_vocab_all_takes": {
+      "n_clips": 78237,
+      "n_signs": 207,
+      "n_signers": 21,
+      "top1_acc": 0.1435,
+      "top1_ci95": [
+        0.1411,
+        0.146
+      ],
+      "top5_acc": 0.3012,
+      "top5_ci95": [
+        0.298,
+        0.3044
+      ],
+      "mean_target_conf": 0.0794
+    },
+    "exact_starter_selected_takes_in_vocab": {
+      "n_clips": 207,
+      "n_signs": 207,
+      "n_signers": 21,
+      "top1_acc": 0.1594,
+      "top1_ci95": [
+        0.1158,
+        0.2154
+      ],
+      "top5_acc": 0.343,
+      "top5_ci95": [
+        0.2817,
+        0.41
+      ],
+      "mean_target_conf": 0.1014
+    },
+    "exact_unseen58_selected_takes_in_vocab": {
+      "n_clips": 47,
+      "n_signs": 47,
+      "n_signers": 4,
+      "top1_acc": 0.1489,
+      "top1_ci95": [
+        0.0741,
+        0.2769
+      ],
+      "top5_acc": 0.4043,
+      "top5_ci95": [
+        0.2764,
+        0.5466
+      ],
+      "mean_target_conf": 0.0956
+    }
+  },
+  "by_handedness": {
+    "two_handed": {
+      "n_clips": 758,
+      "pct_of_dataset": 1.0,
+      "top1_acc": 0.0264,
+      "top5_acc": 0.0686
+    },
+    "right_only": {
+      "n_clips": 40122,
+      "pct_of_dataset": 51.0,
+      "top1_acc": 0.1664,
+      "top5_acc": 0.3376
+    },
+    "left_only": {
+      "n_clips": 29625,
+      "pct_of_dataset": 37.7,
+      "top1_acc": 0.144,
+      "top5_acc": 0.3095
+    },
+    "neither": {
+      "n_clips": 8102,
+      "pct_of_dataset": 10.3,
+      "top1_acc": 0.0399,
+      "top5_acc": 0.1127
+    }
+  },
+  "exact_unseen58_human_on_gislr250": {
+    "n_clips": 58,
+    "top1_acc": 0.7414,
+    "top1_ci95": [
+      0.6162,
+      0.8365
+    ],
+    "top5_acc": 0.9483,
+    "top5_ci95": [
+      0.8586,
+      0.9823
+    ],
+    "mean_target_conf": 0.5804
+  }
+}
