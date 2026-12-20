@@ -92,7 +92,10 @@ export class TranslationService {
       await mockStreamTranslate(request, handlers, { signal, latencyMs: this.options.mockLatencyMs });
       return;
     }
-    await streamTranslate(request, this.config(s), handlers, signal);
+    const done = await streamTranslate(request, this.config(s), handlers, signal);
+    // A stream cut before its terminal `done` event (server crash, dropped
+    // connection) is a failure: the caller retries the cues it did not get.
+    if (!done && !signal?.aborted) throw new Error("translation stream ended before it finished");
   }
 
   async getClip(packId: string, signId: string): Promise<SignClip> {

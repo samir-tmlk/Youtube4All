@@ -6,6 +6,7 @@ import { type QueueStatus, TranslationQueue } from "@/core/content/translationQu
 import { LocalTransport, type TranslationTransport } from "@/core/content/transport";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { FIXTURE_REQUEST } from "@/core/mock/fixtures";
+import { mockStreamTranslate } from "@/core/mock/mockTranslator";
 import { DEFAULT_SETTINGS, type ExtensionSettings } from "@/core/settings";
 
 const flush = async () => {
@@ -108,6 +109,63 @@ describe("TranslationQueue (end-to-end in mock mode, no backend)", () => {
     queue.tick(0);
     await flush();
     expect(calls).toBe(2);
+  });
+
+  it("retries only the unanswered cues when a stream is cut short", async () => {
+    const service = new TranslationService(async () => DEFAULT_SETTINGS, undefined, { mockLatencyMs: 0 });
+    const calls: string[][] = [];
+    // First stream answers c0 (score) and c1 (error), then dies before c2..c3 and `done`.
+    const transport: TranslationTransport = {
+      getClip: (p, s) => service.getClip(p, s),
+      translate(request, handlers) {
+        calls.push(request.cues.map((c) => c.cue_id));
+        if (calls.length > 1) return { cancel() {}, done: mockStreamTranslate(request, handlers, { latencyMs: 0 }).then(() => undefined) };
+        const done = (async () => {
+          await mockStreamTranslate({ ...request, cues: request.cues.slice(0, 1) }, { onScore: handlers.onScore }, { latencyMs: 0 });
+          handlers.onError?.({ cue_id: "c1", code: "LLM_TIMEOUT", message: "timed out" });
+          throw new Error("translation stream ended before it finished");
+        })();
+        return { cancel() {}, done };
+      },
+    };
+    const clips = new ClipStore((p, s) => transport.getClip(p, s), "asl-starter");
+    const scheduler = new MotionScheduler({ clips });
+    const statuses: QueueStatus[] = [];
+    let wall = 0;
+    const queue = new TranslationQueue({
+      transport, scheduler, clips, packId: "asl-starter", targetLanguage: "ASL",
+      lookaheadMs: 20_000, batchSize: 4, now: () => wall, onStatus: (s) => statuses.push(s),
+    });
+    queue.reset("v", "en");
+    queue.setTrack(cues(4), "en");
+    queue.tick(0);
+    await flush();
+    expect(statuses.at(-1)).toMatchObject({ kind: "error" });
+    expect(new Set(scheduler.getSegments().map((s) => s.cueId))).toEqual(new Set(["c0"]));
+    wall = 60_000;
+    queue.tick(0);
+    await flush();
+    expect(calls).toEqual([["c0", "c1", "c2", "c3"], ["c2", "c3"]]);
+    expect(new Set(scheduler.getSegments().map((s) => s.cueId))).toEqual(new Set(["c0", "c2", "c3"]));
+  });
+
+  it("treats a live stream that ends without `done` as a failure", async () => {
+    const enc = new TextEncoder();
+    const cut = (async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(enc.encode('event: error\ndata: {"cue_id":"c0","code":"X","message":"m"}\n\n'));
+            c.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      )) as unknown as typeof fetch;
+    const settings = { ...DEFAULT_SETTINGS, mode: "live" as const };
+    const service = new TranslationService(async () => settings, cut, { mockLatencyMs: 0 });
+    await expect(service.translate({ ...FIXTURE_REQUEST, cues: cues(1) }, { onScore: () => {} })).rejects.toThrow(
+      "ended before it finished",
+    );
   });
 
   it("drops stale results after a video change", async () => {
