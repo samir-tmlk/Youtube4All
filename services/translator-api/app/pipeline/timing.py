@@ -25,6 +25,7 @@ from sign_dsl import (
 from app.providers.llm_client import LlmScoreDraft, LlmTokenDraft
 
 _ALNUM_RE = re.compile(r"[^A-Z0-9]+")
+_FILLER_FINGERSPELL_RE = re.compile(r"^(?:UM+|UH+|HMM+)$")
 _MIN_TOKEN_MS = 120
 _MIN_SIGN_BUDGET_MS = 420
 _DEFAULT_GAP_MS = 65
@@ -33,6 +34,8 @@ _MS_PER_FINGERSPELL_CHAR = 300
 _MAX_OVERRUN_MS = 400
 # Comfortable signing compression ceiling before pruning redundant/overcrowded tokens
 _MAX_COMFORTABLE_SPEED = 1.35
+# Slowest stretch allowed on long cues (matches extension pacing.ts MAX_STRETCH = 1.15, X-26)
+_MAX_STRETCH_FACTOR = 1.15
 
 # Low-information function/filler signs dropped BEFORE content words when a cue is overcrowded (X-22)
 _FUNCTION_SIGN_IDS: frozenset[str] = frozenset(
@@ -172,9 +175,9 @@ def _normalize_draft_token(
                 else entry.duration_ms
             )
             return clean_tok, max(_MIN_SIGN_BUDGET_MS, natural_dur)
-        # Demote unknown/hallucinated sign_id to fingerspelling
+        # Demote unknown/hallucinated sign_id to fingerspelling (never fingerspell vocal fillers)
         fallback_text = sanitize_fingerspell_text(tok.text or norm_id.replace("_", ""))
-        if not fallback_text:
+        if not fallback_text or _FILLER_FINGERSPELL_RE.match(fallback_text):
             return None
         clean_tok = LlmTokenDraft(
             kind="fingerspell",
@@ -187,7 +190,7 @@ def _normalize_draft_token(
 
     if tok.kind == "fingerspell":
         cleaned = sanitize_fingerspell_text(tok.text or tok.sign_id or "")
-        if not cleaned:
+        if not cleaned or _FILLER_FINGERSPELL_RE.match(cleaned):
             return None
         clean_tok = LlmTokenDraft(
             kind="fingerspell",
@@ -266,10 +269,18 @@ def align_draft_to_cue(
     flat_durations = [dur for _, toks in sanitized_clauses for _, dur in toks]
     token_count = len(flat_durations)
     total_natural_ms = sum(flat_durations)
+    has_non_pause = any(
+        tok.kind != "pause" for _, toks in sanitized_clauses for tok, _ in toks
+    )
+    est_gaps_ms = _DEFAULT_GAP_MS * max(0, token_count - 1)
+    max_stretched_ms = round(total_natural_ms * _MAX_STRETCH_FACTOR) + est_gaps_ms
 
-    # Use cue_end normally; extend up to max_end only when natural speech is tight
+    # Extend up to max_end when speech is tight; on long cues, cap stretch at 1.15x natural length
+    # and keep tokens at the start of the cue so the avatar returns calmly to rest (X-26).
     if total_natural_ms > cue_window_ms and max_end > cue_end:
         available_end = min(max_end, cue_start + total_natural_ms)
+    elif has_non_pause and cue_window_ms > max_stretched_ms:
+        available_end = max(cue_start + token_count, cue_start + max_stretched_ms)
     else:
         available_end = cue_end
 

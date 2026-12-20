@@ -9,12 +9,19 @@ _WHITESPACE_RE = re.compile(r"\s+")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 # Clean YouTube auto-caption noise such as [Music], (Applause), ♪
 _CAPTION_NOISE_RE = re.compile(r"(\[[^\]]+\]|\([^)]+\)|♪[^♪]*♪|♪)")
+# Drop spoken hesitation fillers ("um", "uh", "hmm") inside sentences so they are never fingerspelled (X-26)
+_VOCAL_FILLER_RE = re.compile(r"\b(?:um+|uh+|hmm+)\b(?:,\s*|\s*-\s*)?", re.IGNORECASE)
+_ORPHAN_COMMA_RE = re.compile(r"(?:^\s*[,;:\-]+\s*|\s+,(?=\s|$)|,\s*(?=[.!?]))")
 
 
 def clean_caption_text(text: str) -> str:
-    """Remove non-speech caption annotations and collapse whitespace."""
+    """Remove non-speech caption annotations, drop vocal fillers, and collapse whitespace."""
     cleaned = _CAPTION_NOISE_RE.sub(" ", text)
+    cleaned = _VOCAL_FILLER_RE.sub(" ", cleaned)
+    cleaned = _ORPHAN_COMMA_RE.sub("", cleaned)
     cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
+    if not any(ch.isalnum() for ch in cleaned):
+        return ""
     return cleaned
 
 

@@ -783,3 +783,78 @@ def test_x22_timing_budgets_on_stroke_and_prunes_function_words_first() -> None:
     # Function words AND/FOR must be pruned BEFORE trailing content words GO/OUTSIDE
     assert "GO" in emitted and "OUTSIDE" in emitted
     assert "AND" not in emitted or "FOR" not in emitted
+
+
+def test_x26_long_cue_caps_stretch_at_1_15x_and_drops_vocal_fillers() -> None:
+    from sign_dsl import CaptionCue, LexiconEntry
+
+    from app.pipeline.timing import align_draft_to_cue
+
+    # 1. Vocal fillers ("um", "uh", "hmm") stripped inside sentences without hurting real words
+    assert clean_caption_text("Um, hello uh friend, hmm good!") == "hello friend, good!"
+    assert clean_caption_text("I, uhh, need an umbrella in summer.") == "I, need an umbrella in summer."
+    assert clean_caption_text("Um... uh, hmm.") == ""
+
+    entries = {
+        sid: LexiconEntry(
+            sign_id=sid,
+            gloss=sid,
+            aliases=[sid.lower()],
+            tags=["asl"],
+            duration_ms=1400,
+            clip_path=f"clips/{sid}.signclip.json",
+        )
+        for sid in ("WORD", "SEASON", "SPRING")
+    }
+    strokes = {"WORD": 800, "SEASON": 800, "SPRING": 800}
+
+    draft = LlmScoreDraft(
+        clauses=[
+            LlmClauseDraft(
+                non_manual=NonManualMarkers(),
+                tokens=[
+                    LlmTokenDraft(kind="fingerspell", text="UM"),  # must be dropped
+                    LlmTokenDraft(kind="sign", sign_id="WORD"),
+                    LlmTokenDraft(kind="fingerspell", text="UH"),  # must be dropped
+                    LlmTokenDraft(kind="sign", sign_id="SEASON"),
+                    LlmTokenDraft(kind="fingerspell", text="HMM"),  # must be dropped
+                    LlmTokenDraft(kind="sign", sign_id="SPRING"),
+                ],
+            )
+        ]
+    )
+
+    # 2. Long 7,000 ms cue: last token ends early near 1.15x natural length, no speed_scale < 0.87
+    long_score = align_draft_to_cue(
+        draft=draft,
+        cue=CaptionCue(
+            cue_id="long-1",
+            start_ms=1000,
+            end_ms=8000,
+            text="Um words and phrases about the season of spring.",
+        ),
+        target_language="ASL",
+        entries_by_id=entries,
+        stroke_durations_by_id=strokes,
+    )
+    long_tokens = [t for c in long_score.clauses for t in c.tokens]
+    assert [t.sign_id for t in long_tokens] == ["WORD", "SEASON", "SPRING"]
+    assert long_tokens[0].start_ms == 1000
+    assert long_tokens[-1].end_ms <= 1000 + round(2400 * 1.15) + 2 * 65 + 5
+    assert long_tokens[-1].end_ms < 5000  # Leaves the rest of the 7s cue empty for waiting pose
+    assert long_score.cue_end_ms == 8000
+    assert all(t.speed_scale >= 0.87 for t in long_tokens)
+
+    # 3. Tight 2,200 ms cue: left untouched (no premature compression)
+    tight_score = align_draft_to_cue(
+        draft=draft,
+        cue=CaptionCue(cue_id="tight-1", start_ms=1000, end_ms=3200, text="Words season spring."),
+        target_language="ASL",
+        entries_by_id=entries,
+        stroke_durations_by_id=strokes,
+        next_cue_start_ms=3200,
+    )
+    tight_tokens = [t for c in tight_score.clauses for t in c.tokens]
+    assert tight_tokens[0].start_ms == 1000
+    assert tight_tokens[-1].end_ms == 3200
+    assert all(t.speed_scale >= 1.0 for t in tight_tokens)
