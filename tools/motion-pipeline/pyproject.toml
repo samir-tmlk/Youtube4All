@@ -4,6 +4,7 @@ version = "0.2.0"
 description = "Offline pose-to-VRM animation pipeline, biomechanical QC, and language pack builder for Youtube4All"
 requires-python = ">=3.11"
 dependencies = [
+    "numpy>=1.26,<3.0",
     "pydantic>=2.7,<3.0",
     "youtube4all-sign-dsl",
 ]
