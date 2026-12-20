@@ -482,8 +482,14 @@ class TranslationPipeline:
 
         clauses_hint = segment_into_clauses(cleaned)
         query_embedding = None
-        emb_cfg = self._settings.resolve_embedding_config()
-        if emb_cfg.enabled and self._embedding_client is not None:
+        emb_cfg = self._settings.resolve_embedding_config(llm_config.mode)
+        # Only the server mode's vector space is indexed at startup. A mode
+        # override must use lexical retrieval, even for equal vector dimensions.
+        if (
+            emb_cfg.enabled
+            and emb_cfg.mode == self._settings.llm_mode
+            and self._embedding_client is not None
+        ):
             query_embedding = await self._embedding_client.embed_query(
                 config=emb_cfg,
                 text=cleaned,

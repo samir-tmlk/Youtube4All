@@ -197,8 +197,9 @@ class Settings(BaseSettings):
         service_dir = Path(__file__).resolve().parents[1]
         return (service_dir / raw).resolve()
 
-    def resolve_embedding_config(self) -> ResolvedEmbeddingConfig:
-        if self.llm_mode == "local":
+    def resolve_embedding_config(self, mode: LlmMode | None = None) -> ResolvedEmbeddingConfig:
+        """Use the request mode, or the server default when building the pack index."""
+        if (mode or self.llm_mode) == "local":
             return ResolvedEmbeddingConfig(
                 enabled=self.enable_dense_embeddings,
                 mode="local",
