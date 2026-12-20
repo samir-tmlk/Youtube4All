@@ -242,12 +242,87 @@ _VRM_UPPER_ARM_M = 0.27
 _VRM_LOWER_ARM_M = 0.24
 
 
+def _push_out_of_head_clearance(
+    wrist_rel_mid_shoulder: Vec3,
+    hand_points: list[Vec3] | None = None,
+    *,
+    hand_scale: float = 1.0,
+    head_center: Vec3 = (0.0, 0.165, 0.025),
+    radii: Vec3 = (0.215, 0.220, 0.260),
+) -> Vec3:
+    """Keep the IK wrist and its hand/fingertips outside the realistic head/face volume.
+
+    Prevents face-contact signs (FOOD, LISTEN, CHEEK, BROTHER, GIRAFFE) from clipping
+    fingers into the skull when monocular MediaPipe Z-depth underestimates forward offset,
+    while leaving non-face signs completely untouched.
+    """
+    sample_offsets: list[Vec3] = [(0.0, 0.0, 0.0), (0.0, 0.08, 0.0)]
+    if hand_points is not None and len(hand_points) >= 21:
+        w0 = hand_points[0]
+        s = hand_scale * 1.15
+        for idx in (4, 5, 8, 9, 12, 13, 16, 17, 20):
+            p = hand_points[idx]
+            sample_offsets.append(((p[0] - w0[0]) * s, (p[1] - w0[1]) * s, (p[2] - w0[2]) * s))
+
+    # Iterative projection (max 3 passes) so pushing one fingertip out cannot push another in
+    wx, wy, wz = wrist_rel_mid_shoulder
+    for _ in range(3):
+        worst_r = 1.0
+        worst_dx = worst_dy = worst_dz = 0.0
+        for ox, oy, oz in sample_offsets:
+            dx = (wx + ox) - head_center[0]
+            dy = (wy + oy) - head_center[1]
+            dz = (wz + oz) - head_center[2]
+            nx = dx / radii[0]
+            ny = dy / radii[1]
+            nz = dz / radii[2]
+            r2 = nx * nx + ny * ny + nz * nz
+            if r2 < worst_r * worst_r:
+                worst_r = math.sqrt(r2)
+                worst_dx, worst_dy, worst_dz = dx, dy, dz
+        if worst_r >= 1.0:
+            break
+        if worst_r < 1e-4:
+            wz += radii[2]
+            continue
+        # Push radially outward onto the ellipsoid surface (preferring +Z forward when behind face center)
+        inv_r = 1.0 / worst_r
+        push_x = worst_dx * (inv_r - 1.0)
+        push_y = worst_dy * (inv_r - 1.0) * 0.35
+        push_z = worst_dz * (inv_r - 1.0)
+        if worst_dz < 0.0:
+            # Never push a face sign *behind* the head; push forward onto the front of the face
+            ny_new = max(-0.95, min(0.95, (worst_dy + push_y) / radii[1]))
+            nx_new = max(-0.95, min(0.95, (worst_dx + push_x) / radii[0]))
+            rem = max(0.0, 1.0 - nx_new * nx_new - ny_new * ny_new)
+            push_z = radii[2] * math.sqrt(rem) - worst_dz
+        else:
+            # Ensure full clearance after damping vertical push
+            ny_new = max(-0.98, min(0.98, (worst_dy + push_y) / radii[1]))
+            rem_h = max(0.0, 1.0 - ny_new * ny_new)
+            cur_h = math.hypot((worst_dx + push_x) / radii[0], (worst_dz + push_z) / radii[2])
+            if cur_h < math.sqrt(rem_h):
+                target_h = math.sqrt(rem_h)
+                if cur_h < 1e-4:
+                    push_z = radii[2] * target_h - worst_dz
+                else:
+                    hm = target_h / cur_h
+                    push_x = (worst_dx + push_x) * hm - worst_dx
+                    push_z = (worst_dz + push_z) * hm - worst_dz
+        wx += push_x
+        wy += push_y
+        wz += push_z
+    return (wx, wy, wz)
+
+
 def _solve_arm_ik_2bone(
     *,
+    side: str,
     shoulder: Vec3,
     elbow: Vec3,
     wrist: Vec3,
     human_shoulder_width: float,
+    hand_points: list[Vec3] | None = None,
     vrm_shoulder_width: float = _VRM_SHOULDER_WIDTH_M,
     l_upper: float = _VRM_UPPER_ARM_M,
     l_lower: float = _VRM_LOWER_ARM_M,
@@ -259,11 +334,16 @@ def _solve_arm_ik_2bone(
     `upperArm / shoulder_width` ratio (0.844) compared to human MediaPipe pose (~0.688).
     """
     scale = vrm_shoulder_width / max(human_shoulder_width, 0.10)
-    w_vec: Vec3 = (
+    sh_x_vrm = -0.5 * vrm_shoulder_width if side == "right" else 0.5 * vrm_shoulder_width
+    w_raw: Vec3 = (
         (wrist[0] - shoulder[0]) * scale,
         (wrist[1] - shoulder[1]) * scale,
         (wrist[2] - shoulder[2]) * scale,
     )
+    # Apply fingertip-aware head-clearance guard in mid-shoulder VRM coordinates
+    w_mid: Vec3 = (w_raw[0] + sh_x_vrm, w_raw[1], w_raw[2])
+    w_mid_safe = _push_out_of_head_clearance(w_mid, hand_points=hand_points, hand_scale=scale)
+    w_vec: Vec3 = (w_mid_safe[0] - sh_x_vrm, w_mid_safe[1], w_mid_safe[2])
     e_vec: Vec3 = (
         (elbow[0] - shoulder[0]) * scale,
         (elbow[1] - shoulder[1]) * scale,
@@ -352,10 +432,12 @@ def _solve_arm_chain(
     rest_arm = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
     if wrist is not None and human_shoulder_width is not None and human_shoulder_width > 0.10:
         upper_dir, lower_dir = _solve_arm_ik_2bone(
+            side=side,
             shoulder=shoulder,
             elbow=elbow,
             wrist=wrist,
             human_shoulder_width=human_shoulder_width,
+            hand_points=hand_points,
         )
     else:
         u_raw = _unit(_sub(elbow, shoulder))

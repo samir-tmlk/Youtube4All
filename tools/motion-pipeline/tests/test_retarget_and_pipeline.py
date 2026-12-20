@@ -876,7 +876,7 @@ def test_retarget_v2_2bone_ik_preserves_shoulder_normalized_wrist_position() -> 
     from motion_pipeline.recognition.fk_features import clip_to_fk_tensor
 
     # Human with shoulder width = 0.40 m, shorter upperArm/sw = 0.65 (typical MediaPipe ratio),
-    # signing right wrist right at chest/chin level (+0.05 m above shoulders, 0.25 m forward)
+    # signing right wrist at chest level (-0.08 m below shoulders, 0.28 m forward, outside head clearance)
     frames = [
         PoseFrame(
             t_ms=t_ms,
@@ -884,7 +884,7 @@ def test_retarget_v2_2bone_ik_preserves_shoulder_normalized_wrist_position() -> 
                 "leftShoulder": (0.20, 0.0, 0.0),
                 "rightShoulder": (-0.20, 0.0, 0.0),
                 "rightElbow": (-0.24, -0.24, 0.08),
-                "rightWrist": (-0.08, 0.04, 0.28),
+                "rightWrist": (-0.08, -0.08, 0.28),
                 "leftElbow": (0.24, -0.24, 0.05),
                 "leftWrist": (0.22, -0.35, 0.08),
             },
@@ -893,7 +893,7 @@ def test_retarget_v2_2bone_ik_preserves_shoulder_normalized_wrist_position() -> 
         for t_ms in (0, 100, 200)
     ]
     seq = PoseSequence(
-        sign_id="CHIN_SIGN",
+        sign_id="CHEST_SIGN",
         language="ASL",
         fps=30,
         source="mocap_mediapipe",
@@ -906,9 +906,9 @@ def test_retarget_v2_2bone_ik_preserves_shoulder_normalized_wrist_position() -> 
     mid_sh = 0.5 * (pos[1] + pos[4])
     sw = float(((pos[1] - pos[4]) ** 2).sum() ** 0.5)
     vrm_rel_wri = (pos[6] - mid_sh) / sw
-    # Target human wrist relative to mid-shoulder normalized by sw=0.40: (-0.08/0.40, +0.04/0.40, +0.28/0.40) = (-0.20, +0.10, +0.70)
+    # Target human wrist relative to mid-shoulder normalized by sw=0.40: (-0.20, -0.20, +0.70)
     assert abs(float(vrm_rel_wri[0]) - (-0.20)) < 0.04
-    assert abs(float(vrm_rel_wri[1]) - 0.10) < 0.04
+    assert abs(float(vrm_rel_wri[1]) - (-0.20)) < 0.04
     assert abs(float(vrm_rel_wri[2]) - 0.70) < 0.04
 
 
