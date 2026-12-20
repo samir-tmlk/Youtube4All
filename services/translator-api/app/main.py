@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -250,64 +249,65 @@ def create_app(
                         message=exc.message,
                     )
                     return [("error", err_payload.model_dump_json())]
-                except Exception as exc:
-                    logger.exception("Unexpected error translating cue '%s'", cue.cue_id)
-                    err_payload = SseErrorPayload(
-                        cue_id=cue.cue_id,
-                        code="INTERNAL_ERROR",
-                        message=str(exc),
-                    )
-                    return [("error", err_payload.model_dump_json())]
 
         async def event_generator() -> AsyncIterator[str]:
             started = time.perf_counter()
-            translated_count = 0
-            error_count = 0
+            translated_count = error_count = 0
             sem = asyncio.Semaphore(max_concurrency)
-            tasks: list[asyncio.Task[list[tuple[str, str]]]] = []
+            tasks: dict[int, asyncio.Future[list[tuple[str, str]]]] = {}
+            disconnected = False
 
             try:
-                start_idx = 0
-                # If the endpoint is not yet proven healthy, run cues sequentially until it succeeds
-                # (avoids wasting concurrent API calls against an offline/404 endpoint or tripping
-                # the breaker late). Once healthy, fan out remaining lookahead cues in parallel.
-                if ordered_cues and not pipeline.is_llm_proven_healthy(endpoint_key):
-                    while start_idx < len(ordered_cues):
-                        cue_events = await _translate_one(sem, start_idx)
-                        start_idx += 1
-                        for evt_kind, evt_payload in cue_events:
-                            if evt_kind == "score":
-                                translated_count += 1
-                            else:
-                                error_count += 1
-                            yield _format_sse(evt_kind, evt_payload)
-                        if pipeline.is_llm_proven_healthy(endpoint_key):
-                            break
+                for idx, cue in enumerate(ordered_cues):
+                    try:
+                        # Probe sequentially until healthy, then schedule the remaining
+                        # cues once and await them in caption order.
+                        if not tasks and pipeline.is_llm_proven_healthy(endpoint_key):
+                            for pending in range(idx, len(ordered_cues)):
+                                work = _translate_one(sem, pending)
+                                try:
+                                    tasks[pending] = asyncio.create_task(work)
+                                except Exception as exc:  # noqa: BLE001 - re-raised on await
+                                    work.close()
+                                    # Report scheduling failures in order with task failures.
+                                    failed = asyncio.get_running_loop().create_future()
+                                    failed.set_exception(exc)
+                                    tasks[pending] = failed
+                        if idx in tasks:
+                            events = await tasks[idx]
+                        else:
+                            events = await _translate_one(sem, idx)
+                    except Exception:
+                        logger.exception("Translation failed for cue '%s'", cue.cue_id)
+                        error = SseErrorPayload(
+                            cue_id=cue.cue_id,
+                            code="INTERNAL_ERROR",
+                            message="Unable to translate this cue.",
+                        )
+                        events = [("error", error.model_dump_json())]
 
-                # Fan out remaining cues in parallel (bounded by Semaphore) while emitting in strict order
-                for idx in range(start_idx, len(ordered_cues)):
-                    tasks.append(asyncio.create_task(_translate_one(sem, idx)))
-
-                for task in tasks:
-                    cue_events = await task
-                    for evt_kind, evt_payload in cue_events:
-                        if evt_kind == "score":
+                    for kind, payload in events:
+                        if kind == "score":
                             translated_count += 1
                         else:
                             error_count += 1
-                        yield _format_sse(evt_kind, evt_payload)
+                        yield _format_sse(kind, payload)
+            except (asyncio.CancelledError, GeneratorExit):
+                disconnected = True
+                raise
             finally:
-                for task in tasks:
+                for task in tasks.values():
                     if not task.done():
                         task.cancel()
-
-            elapsed_ms = int((time.perf_counter() - started) * 1000)
-            done = SseDonePayload(
-                translated_count=translated_count,
-                error_count=error_count,
-                elapsed_ms=elapsed_ms,
-            )
-            yield _format_sse("done", json.dumps(done.model_dump(mode="json")))
+                if tasks:
+                    await asyncio.gather(*tasks.values(), return_exceptions=True)
+                if not disconnected:
+                    done = SseDonePayload(
+                        translated_count=translated_count,
+                        error_count=error_count,
+                        elapsed_ms=int((time.perf_counter() - started) * 1000),
+                    )
+                    yield _format_sse("done", done.model_dump_json())
 
         return StreamingResponse(
             event_generator(),
