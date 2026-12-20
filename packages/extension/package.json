@@ -12,6 +12,7 @@
     "studio": "vite --config vite.studio.config.ts",
     "studio:build": "vite build --config vite.studio.config.ts",
     "studio:preview": "vite preview --config vite.studio.config.ts",
+    "capture": "node scripts/capture-avatar.mjs",
     "postinstall": "wxt prepare",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
