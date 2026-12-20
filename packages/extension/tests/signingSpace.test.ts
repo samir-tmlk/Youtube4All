@@ -75,7 +75,11 @@ describe("soft signing-space limits", () => {
 describe("every starter-pack clip stays inside the signing space and the camera frame", () => {
   const LOCI: SpatialLocus[] = ["center", "left_far", "right_far", "high_center", "addressee"];
 
-  it("bounds palms on every pack clip x loci while keeping motion continuous", { timeout: 60_000 }, () => {
+  it("bounds palms on every pack clip x loci while keeping motion continuous", { timeout: 120_000 }, () => {
+    // Millions of comparisons: `expect` is only called for one that fails, it is slow.
+    const below = (value: number, limit: number, where: () => string) => {
+      if (!(value < limit)) expect(value, where()).toBeLessThan(limit);
+    };
     expect(clips.length).toBeGreaterThanOrEqual(64);
     for (const clip of clips) {
       for (const locus of LOCI) {
@@ -87,17 +91,17 @@ describe("every starter-pack clip stays inside the signing space and the camera 
           const bones = s.sample(t).bones;
           for (const side of ["right", "left"] as const) {
             const p = palmPosition(side, bones);
-            expect(Math.abs(p[0]), `${clip.sign_id}/${locus}@${t}`).toBeLessThan(PALM_LIMITS.lateralMax + 0.01);
-            expect(p[1], `${clip.sign_id}/${locus}@${t}`).toBeLessThan(PALM_LIMITS.highMax + 0.01);
+            below(Math.abs(p[0]), PALM_LIMITS.lateralMax + 0.01, () => `${clip.sign_id}/${locus}@${t}`);
+            below(p[1], PALM_LIMITS.highMax + 0.01, () => `${clip.sign_id}/${locus}@${t}`);
             // Visible speed: palms stay under 5 m/s (human peak ~3-4 m/s) at every locus.
             const pPrev = palmPosition(side, prev);
-            expect(Math.hypot(p[0] - pPrev[0], p[1] - pPrev[1], p[2] - pPrev[2]), `${clip.sign_id}/${locus}@${t} palm`).toBeLessThan(0.05);
+            below(Math.hypot(p[0] - pPrev[0], p[1] - pPrev[1], p[2] - pPrev[2]), 0.05, () => `${clip.sign_id}/${locus}@${t} palm`);
             // Joints: Track B's QC limit (DEFAULT_MAX_ANGULAR_VELOCITY_RAD_S = 18 rad/s) when the
             // clip plays as authored; loci IK on a folded arm may legitimately go faster, but
             // never pop (the bugs this guards against were 40-80 rad/s).
             const maxJoint = locus === "center" ? 0.18 : 0.3;
             for (const bone of [`${side}UpperArm`, `${side}LowerArm`]) {
-              expect(angleBetween(prev[bone]!, bones[bone]!), `${clip.sign_id}/${locus}@${t} ${bone}`).toBeLessThan(maxJoint);
+              below(angleBetween(prev[bone]!, bones[bone]!), maxJoint, () => `${clip.sign_id}/${locus}@${t} ${bone}`);
             }
           }
           prev = bones;
