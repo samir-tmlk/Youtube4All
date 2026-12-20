@@ -123,7 +123,7 @@ def test_fk_matches_canonical_tpose_and_thumb_geometry() -> None:
             ],
         },
     )
-    fk = clip_to_fk_tensor(tpose_clip, conventions=conv)
+    fk = clip_to_fk_tensor(tpose_clip, conventions=conv, use_rest_pose=False)
     pos0 = fk.features[0, :, :3]
 
     # Shoulder width in normalized coordinates must equal 1.0
@@ -147,6 +147,33 @@ def test_fk_matches_canonical_tpose_and_thumb_geometry() -> None:
 
     # Zero velocity on static clip
     assert float(np.max(np.abs(fk.features[:, :, 3:]))) < 1e-6
+
+
+def test_fk_omitted_idle_arm_uses_relaxed_rest_pose() -> None:
+    """Verify omitted arm tracks fall back to the extension REST_POSE (lowered arms, not T-pose)."""
+    conv = load_canonical_conventions()
+    one_handed_clip = SignClip(
+        version="1.0",
+        sign_id="ONE_HAND",
+        language="ASL",
+        fps=30,
+        duration_ms=500,
+        license="CC-BY-4.0",
+        source="procedural",
+        bone_tracks={
+            "rightUpperArm": [
+                QuaternionKeyframe(t_ms=0, q=(0.0, 0.0, 0.0, 1.0)),
+                QuaternionKeyframe(t_ms=500, q=(0.0, 0.0, 0.0, 1.0)),
+            ],
+        },
+    )
+    fk = clip_to_fk_tensor(one_handed_clip, conventions=conv)
+    pos0 = fk.features[0, :, :3]
+    left_sh = pos0[1]
+    left_wrist = pos0[3]
+    # Omitted left arm must hang well below the left shoulder (relaxed at torso side)
+    assert float(left_wrist[1] - left_sh[1]) < -1.0
+    assert float(abs(left_wrist[0] - left_sh[0])) < 0.8
 
 
 def test_signer_disjoint_split_and_stratified_selection(tmp_path: Path) -> None:

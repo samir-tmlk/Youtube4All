@@ -13,6 +13,7 @@ The kinematic hierarchy and canonical hand geometry strictly mirror:
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -182,9 +183,40 @@ def _rotate_vec_batch(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     return v + q_w * t + np.cross(q_xyz, t)
 
 
+def _euler_xyz_to_quat(x: float, y: float, z: float) -> tuple[float, float, float, float]:
+    """Intrinsic XYZ Euler angles (radians) -> `[x, y, z, w]` unit quaternion.
+
+    Exact mirror of `fromEuler` in `packages/extension/src/core/math/quat.ts`.
+    """
+    c1, s1 = math.cos(x / 2.0), math.sin(x / 2.0)
+    c2, s2 = math.cos(y / 2.0), math.sin(y / 2.0)
+    c3, s3 = math.cos(z / 2.0), math.sin(z / 2.0)
+    return (
+        s1 * c2 * c3 + c1 * s2 * s3,
+        c1 * s2 * c3 - s1 * c2 * s3,
+        c1 * c2 * s3 + s1 * s2 * c3,
+        c1 * c2 * c3 - s1 * s2 * s3,
+    )
+
+
+# Exact mirror of `REST_POSE` in `packages/extension/src/core/engine/pose.ts`:
+# relaxed idle arms lowered along the torso with a slight elbow bend so omitted
+# idle-arm tracks in one-handed clips do not stick out in a horizontal VRM T-pose.
+REST_POSE_BONES: dict[str, tuple[float, float, float, float]] = {
+    "rightUpperArm": _euler_xyz_to_quat(0.0, 0.12, 1.22),
+    "rightLowerArm": _euler_xyz_to_quat(0.0, 0.35, 0.0),
+    "rightHand": _euler_xyz_to_quat(0.0, 0.0, 0.05),
+    "leftUpperArm": _euler_xyz_to_quat(0.0, -0.12, -1.22),
+    "leftLowerArm": _euler_xyz_to_quat(0.0, -0.35, 0.0),
+    "leftHand": _euler_xyz_to_quat(0.0, 0.0, -0.05),
+}
+
+
 def sample_bone_track_slerp(
     keyframes: list[QuaternionKeyframe] | None,
     t_grid: np.ndarray,
+    *,
+    default_q: tuple[float, float, float, float] | None = None,
 ) -> np.ndarray:
     """Sample a quaternion bone track at timestamps `t_grid` via shortest-path SLERP.
 
@@ -192,6 +224,9 @@ def sample_bone_track_slerp(
     """
     num_t = t_grid.shape[0]
     if not keyframes:
+        if default_q is not None:
+            q_def = _normalize_quats(np.asarray(default_q, dtype=np.float64))
+            return np.broadcast_to(q_def, (num_t, 4)).copy()
         out = np.zeros((num_t, 4), dtype=np.float64)
         out[:, 3] = 1.0
         return out
@@ -342,6 +377,7 @@ def clip_to_fk_tensor(
     *,
     num_frames: int = NUM_FRAMES,
     conventions: dict[str, Any] | None = None,
+    use_rest_pose: bool = True,
 ) -> FkFeatureTensor:
     """Convert a VRM 1.0 `SignClip` into a canonical `(T, 49, 6)` float32 FK tensor.
 
@@ -376,7 +412,12 @@ def clip_to_fk_tensor(
         parent_rot = world_rot[parent] if parent is not None else ident_rot
 
         pos = parent_pos + _rotate_vec_batch(parent_rot, offset)
-        q_local = sample_bone_track_slerp(clip.bone_tracks.get(bone_name), t_grid)
+        default_q = REST_POSE_BONES.get(bone_name) if use_rest_pose else None
+        q_local = sample_bone_track_slerp(
+            clip.bone_tracks.get(bone_name),
+            t_grid,
+            default_q=default_q,
+        )
         rot = _normalize_quats(_quat_mul_batch(parent_rot, q_local))
 
         world_pos[bone_name] = pos
