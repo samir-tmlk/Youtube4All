@@ -29,11 +29,16 @@ SIGN_CLIP_SCHEMA = json.loads(
 )
 
 
-def _synthetic_hand_21(curl: float = 0.0) -> list[tuple[float, float, float]]:
-    """Build a synthetic 21-point hand skeleton with controllable finger bend."""
+def _synthetic_hand_21(curl: float = 0.0, *, side: str = "right") -> list[tuple[float, float, float]]:
+    """Build a synthetic anatomically-chiral 21-point hand skeleton with controllable finger bend.
+
+    Fingers point along +Y and curl toward +Z (palmar). For a right hand with palm facing +Z,
+    thumb is at +X and pinky is at -X; for a left hand, thumb is at -X and pinky is at +X.
+    """
+    x_sign = -1.0 if side == "right" else 1.0
     pts: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)]  # 0: wrist
     for finger_idx in range(5):
-        x = (finger_idx - 2) * 0.02
+        x = x_sign * (finger_idx - 2) * 0.02
         pts.append((x, 0.05, 0.0))
         pts.append((x, 0.09, curl * 0.02))
         pts.append((x, 0.12 - curl * 0.02, curl * 0.05))
@@ -227,8 +232,8 @@ def test_x2_mediapipe_tpose_chirality_and_closed_fist_curl_sign() -> None:
             "rightElbow": convert_mediapipe_world_point(-0.42, 0.0, 0.0),
             "rightWrist": convert_mediapipe_world_point(-0.60, 0.0, 0.0),
         },
-        right_hand=_synthetic_hand_21(curl=0.8),
-        left_hand=_synthetic_hand_21(curl=0.8),
+        right_hand=_synthetic_hand_21(curl=0.8, side="right"),
+        left_hand=_synthetic_hand_21(curl=0.8, side="left"),
     )
     seq = PoseSequence(
         sign_id="TPOSE_CHECK",
@@ -864,3 +869,249 @@ def test_x24_starter_manifest_aliases_are_unique_and_semantically_clean() -> Non
     assert "since" not in by_id["AFTER"]
     assert "place" not in by_id["HOME"]
     assert "building" not in by_id["HOME"]
+
+
+def test_retarget_v2_2bone_ik_preserves_shoulder_normalized_wrist_position() -> None:
+    """Verify 2-bone IK eliminates downward wrist drop when human upperArm/sw < VRM upperArm/sw."""
+    from motion_pipeline.recognition.fk_features import clip_to_fk_tensor
+
+    # Human with shoulder width = 0.40 m, shorter upperArm/sw = 0.65 (typical MediaPipe ratio),
+    # signing right wrist at chest level (-0.08 m below shoulders, 0.28 m forward, outside head clearance)
+    frames = [
+        PoseFrame(
+            t_ms=t_ms,
+            pose_joints={
+                "leftShoulder": (0.20, 0.0, 0.0),
+                "rightShoulder": (-0.20, 0.0, 0.0),
+                "rightElbow": (-0.24, -0.24, 0.08),
+                "rightWrist": (-0.08, -0.08, 0.28),
+                "leftElbow": (0.24, -0.24, 0.05),
+                "leftWrist": (0.22, -0.35, 0.08),
+            },
+            right_hand=_synthetic_hand_21(curl=0.2, side="right"),
+        )
+        for t_ms in (0, 100, 200)
+    ]
+    seq = PoseSequence(
+        sign_id="CHEST_SIGN",
+        language="ASL",
+        fps=30,
+        source="mocap_mediapipe",
+        license="CC0-1.0",
+        frames=frames,
+    )
+    clip = retarget_pose_sequence_to_vrm(seq, smooth=False)
+    fk = clip_to_fk_tensor(clip)
+    pos = fk.features[0, :, :3]
+    mid_sh = 0.5 * (pos[1] + pos[4])
+    sw = float(((pos[1] - pos[4]) ** 2).sum() ** 0.5)
+    vrm_rel_wri = (pos[6] - mid_sh) / sw
+    # Target human wrist relative to mid-shoulder normalized by sw=0.40: (-0.20, -0.20, +0.70)
+    assert abs(float(vrm_rel_wri[0]) - (-0.20)) < 0.04
+    assert abs(float(vrm_rel_wri[1]) - (-0.20)) < 0.04
+    assert abs(float(vrm_rel_wri[2]) - 0.70) < 0.04
+
+
+def test_retarget_v2_sagittal_mcp_ignores_lateral_splay() -> None:
+    """Verify splayed straight fingers (V/5 handshape) produce near-zero MCP flexion."""
+    from motion_pipeline.retarget_vrm import _solve_hand_fingers
+
+    # Right hand: palm facing +Z, fingers along +Y, thumb at +X, pinky at -X.
+    # Splay Index (+X) and Little (-X) laterally by ~25 deg while keeping all joints flat (z=0).
+    pts: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)]
+    # Thumb (indices 1..4)
+    pts.extend([(0.04, 0.03, 0.0), (0.06, 0.06, 0.0), (0.07, 0.09, 0.0), (0.08, 0.11, 0.0)])
+    # Index splayed +X (flat z=0)
+    pts.extend([(0.025, 0.08, 0.0), (0.045, 0.12, 0.0), (0.060, 0.15, 0.0), (0.070, 0.17, 0.0)])
+    # Middle straight
+    pts.extend([(0.0, 0.085, 0.0), (0.0, 0.13, 0.0), (0.0, 0.16, 0.0), (0.0, 0.185, 0.0)])
+    # Ring straight
+    pts.extend([(-0.02, 0.08, 0.0), (-0.025, 0.12, 0.0), (-0.03, 0.15, 0.0), (-0.035, 0.17, 0.0)])
+    # Little splayed -X (flat z=0)
+    pts.extend([(-0.04, 0.075, 0.0), (-0.06, 0.11, 0.0), (-0.075, 0.135, 0.0), (-0.085, 0.155, 0.0)])
+
+    quats = _solve_hand_fingers(pts, "right")
+    # For flat splayed fingers, flexion component q.z must be ~0 (not fake +20 deg curl!)
+    for finger in ("Index", "Middle", "Ring", "Little"):
+        assert abs(quats[f"right{finger}Proximal"][2]) < 0.05
+
+
+def test_retarget_v2_asymmetric_head_clearance_minimum_distance() -> None:
+    """Verify exact asymmetric head-clearance leaves exterior points untouched and clears interior
+    points by the minimum Euclidean distance."""
+    import math
+
+    from motion_pipeline.retarget_vrm import (
+        _HEAD_CENTER_CANON,
+        _HEAD_RX_M,
+        _HEAD_RY_UP_M,
+        _HEAD_RZ_FWD_M,
+        _push_out_of_head_clearance,
+    )
+
+    cx, cy, cz = _HEAD_CENTER_CANON
+    # Point 1 cm in front of the exact face surface (rz_fwd = 0.061 + 0.008 = 0.069) must not move
+    p_out = (cx, cy, cz + _HEAD_RZ_FWD_M + 0.010)
+    assert _push_out_of_head_clearance(p_out) == p_out
+
+    # Point 1 cm inside the front face must move forward by ~1 cm (minimum distance), NOT 10 cm
+    p_in_front = (cx, cy, cz + _HEAD_RZ_FWD_M - 0.010)
+    p_fixed_front = _push_out_of_head_clearance(p_in_front)
+    move_front = math.dist(p_in_front, p_fixed_front)
+    assert 0.0095 <= move_front <= 0.0115
+    assert p_fixed_front[2] >= cz + _HEAD_RZ_FWD_M
+
+    # Point 1 cm inside the right side of the head (near the ear) must move sideways by ~1 cm
+    p_in_side = (cx - (_HEAD_RX_M - 0.010), cy, cz)
+    p_fixed_side = _push_out_of_head_clearance(p_in_side)
+    move_side = math.dist(p_in_side, p_fixed_side)
+    assert 0.0095 <= move_side <= 0.0115
+    assert p_fixed_side[0] <= cx - _HEAD_RX_M
+
+    # Point 1 cm inside the crown (+Y) must move upward by ~1 cm
+    p_in_top = (cx, cy + _HEAD_RY_UP_M - 0.010, cz)
+    p_fixed_top = _push_out_of_head_clearance(p_in_top)
+    move_top = math.dist(p_in_top, p_fixed_top)
+    assert 0.0095 <= move_top <= 0.0115
+    assert p_fixed_top[1] >= cy + _HEAD_RY_UP_M
+
+
+def test_evaluate_pack_markdown_pins_x17_after_revision() -> None:
+    """Verify render_pack_report_markdown displays the pinned after_rev instead of HEAD."""
+    from motion_pipeline.recognition.evaluate_pack import render_pack_report_markdown
+
+    pack_report = {
+        "pack_id": "asl-starter",
+        "total_clips": 291,
+        "in_vocab_clips": 249,
+        "out_of_vocab_clips": 42,
+        "overall": {
+            "count": 249,
+            "top1_acc": 0.50,
+            "top5_acc": 0.75,
+            "top1_ci95": [0.44, 0.56],
+            "top5_ci95": [0.69, 0.80],
+            "mean_target_conf": 0.42,
+        },
+        "by_source": {},
+        "lowest_confidence_clips": [],
+        "top_confusion_pairs": [],
+    }
+    x17_ablation = {
+        "baseline_rev": "961d21a",
+        "after_rev": "6b30e84",
+        "paired_clips": 249,
+        "before": {"top1_acc": 0.40, "top5_acc": 0.65, "mean_target_conf": 0.35},
+        "after": {"top1_acc": 0.46, "top5_acc": 0.73, "mean_target_conf": 0.41},
+        "delta": {
+            "top1_pp": 6.0,
+            "top5_pp": 8.0,
+            "mean_target_conf": 0.06,
+            "flipped_wrong_to_right": 20,
+            "flipped_right_to_wrong": 5,
+        },
+        "top_gains": [],
+        "top_drops": [],
+    }
+    md = render_pack_report_markdown(pack_report, x17_ablation=x17_ablation)
+    assert "(`961d21a` vs `6b30e84`)" in md
+    assert "(`961d21a` vs `HEAD`)" not in md
+
+
+def test_starter_pack_clips_have_no_one_frame_wrist_jumps() -> None:
+    """Guard against head-clearance side-flipping jumps (e.g. GIRAFFE 15.4 cm, FOOD 9.9 cm)
+    across all generated mocap clips in packs/asl-starter, and verify FOOD/TOOTH stay at mouth
+    height rather than being lifted onto the eyes."""
+    import math
+
+    from motion_pipeline.retarget_vrm import (
+        _REALISTIC_LOWER_ARM_M,
+        _REALISTIC_UPPER_ARM_M,
+        _VRM_LOWER_ARM_M,
+        _VRM_UPPER_ARM_M,
+        TPOSE_LEFT_ARM,
+        TPOSE_RIGHT_ARM,
+        _quat_rotate_vec,
+        _sample_held_quat,
+        _vrm_hand_world_offsets,
+        quat_mul,
+    )
+
+    clips_dir = Path(__file__).resolve().parents[3] / "packs" / "asl-starter" / "clips"
+    assert clips_dir.is_dir()
+
+    max_allowed_jump_m = 0.080
+    offenders: list[str] = []
+    per_sign_max: dict[str, float] = {}
+    checked = 0
+
+    for clip_path in sorted(clips_dir.glob("*.signclip.json")):
+        clip = SignClip.model_validate_json(clip_path.read_text(encoding="utf-8"))
+        if clip.source != "mocap_mediapipe":
+            continue
+        checked += 1
+        sign_worst = 0.0
+        for side in ("right", "left"):
+            u_tr = clip.bone_tracks.get(f"{side}UpperArm")
+            l_tr = clip.bone_tracks.get(f"{side}LowerArm")
+            if not u_tr or not l_tr:
+                continue
+            rest = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
+            sh_x = -0.16 if side == "right" else 0.16
+            prev_t: int | None = None
+            prev_w: tuple[float, float, float] | None = None
+            for kf in u_tr:
+                q_l = _sample_held_quat(l_tr, kf.t_ms)
+                q_lw = quat_mul(kf.q, q_l)
+                ud = _quat_rotate_vec(kf.q, rest)
+                ld = _quat_rotate_vec(q_lw, rest)
+                w = (
+                    sh_x + _VRM_UPPER_ARM_M * ud[0] + _VRM_LOWER_ARM_M * ld[0],
+                    _VRM_UPPER_ARM_M * ud[1] + _VRM_LOWER_ARM_M * ld[1],
+                    _VRM_UPPER_ARM_M * ud[2] + _VRM_LOWER_ARM_M * ld[2],
+                )
+                if prev_t is not None and prev_w is not None and 0 < (kf.t_ms - prev_t) <= 50:
+                    step = math.dist(prev_w, w)
+                    sign_worst = max(sign_worst, step)
+                    if step > max_allowed_jump_m:
+                        offenders.append(
+                            f"{clip.sign_id} ({side} {prev_t}->{kf.t_ms}ms): {step * 100:.2f} cm"
+                        )
+                prev_t, prev_w = kf.t_ms, w
+        per_sign_max[clip.sign_id] = sign_worst
+
+    assert checked >= 249
+    assert not offenders, "One-frame canonical wrist jumps > 8.0 cm:\n" + "\n".join(offenders)
+    # Specifically verify the two signs that previously flipped sides stay smooth
+    assert per_sign_max["GIRAFFE"] < 0.045, f"GIRAFFE jumped {per_sign_max['GIRAFFE'] * 100:.2f} cm"
+    assert per_sign_max["FOOD"] < 0.030, f"FOOD jumped {per_sign_max['FOOD'] * 100:.2f} cm"
+
+    # Verify FOOD and TOOTH stay at mouth/teeth height (well below eye height 0.188 m)
+    for sid, side in (("FOOD", "left"), ("TOOTH", "right")):
+        clip = SignClip.model_validate_json((clips_dir / f"{sid}.signclip.json").read_text("utf-8"))
+        rest = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
+        sh_x = -0.16 if side == "right" else 0.16
+        u_tr = clip.bone_tracks[f"{side}UpperArm"]
+        l_tr = clip.bone_tracks[f"{side}LowerArm"]
+        h_tr = clip.bone_tracks.get(f"{side}Hand")
+        tip_ys: list[float] = []
+        for kf in u_tr:
+            q_lw = quat_mul(kf.q, _sample_held_quat(l_tr, kf.t_ms))
+            q_hw = quat_mul(q_lw, _sample_held_quat(h_tr, kf.t_ms))
+            fq = {
+                k: _sample_held_quat(v, kf.t_ms)
+                for k, v in clip.bone_tracks.items()
+                if k.startswith(side) and "Arm" not in k and "Hand" not in k
+            }
+            offs = _vrm_hand_world_offsets(side, q_hw, fq)
+            ud = _quat_rotate_vec(kf.q, rest)
+            ld = _quat_rotate_vec(q_lw, rest)
+            wr_y = _REALISTIC_UPPER_ARM_M * ud[1] + _REALISTIC_LOWER_ARM_M * ld[1]
+            tip_ys.append(wr_y + offs[8][1])
+        tip_ys.sort()
+        median_tip_y = tip_ys[len(tip_ys) // 2]
+        assert median_tip_y < 0.165, (
+            f"{sid} median index fingertip height {median_tip_y:.3f} m lifted near eye level (0.188 m)"
+        )
+
+

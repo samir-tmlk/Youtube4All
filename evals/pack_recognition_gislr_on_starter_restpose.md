@@ -21,18 +21,18 @@
 | Total Clips Evaluated | 291 |
 | Overlapping Recognizer Vocab Clips | 249 |
 | Out-of-Vocab Clips | 42 |
-| Pack QC Top-1 Accuracy | **46.18%** (95% Wilson CI: 40.1%–52.4%) |
-| Pack QC Top-5 Accuracy | **73.09%** (95% Wilson CI: 67.3%–78.2%) |
-| Mean Target Confidence | **0.3195** |
+| Pack QC Top-1 Accuracy | **55.82%** (95% Wilson CI: 49.6%–61.9%) |
+| Pack QC Top-5 Accuracy | **83.53%** (95% Wilson CI: 78.4%–87.6%) |
+| Mean Target Confidence | **0.4020** |
 
 ## 3. Breakdown by Clip Source (Mocap vs Procedural)
 
 | Clip Source | In-Vocab Clips | Top-1 Accuracy | Top-5 Accuracy | Mean Target Conf |
 | :--- | :---: | :---: | :---: | :---: |
-| `mocap_mediapipe` | 249 | 46.18% | 73.09% | 0.3195 |
+| `mocap_mediapipe` | 249 | 55.82% | 83.53% | 0.4020 |
 | `procedural` | 0 | 0.00% | 0.00% | 0.0000 |
 
-## 4. `X-17` 3-Bone Thumb-Fix QC Consistency Check (`961d21a` vs `HEAD`)
+## 4. `X-17` 3-Bone Thumb-Fix QC Consistency Check (`961d21a` vs `6b30e84`)
 
 Evaluated on the **exact same 249 overlapping PopSign mocap clips**.
 
@@ -40,7 +40,7 @@ Evaluated on the **exact same 249 overlapping PopSign mocap clips**.
 | :--- | :---: | :---: | :---: |
 | Top-1 Accuracy | 12.85% | **46.18%** | **+33.33 pp** |
 | Top-5 Accuracy | 26.10% | **73.09%** | **+46.99 pp** |
-| Mean Target Confidence | 0.0719 | **0.3195** | **+0.2476** |
+| Mean Target Confidence | 0.0719 | **0.3171** | **+0.2452** |
 | Flipped Wrong -> Right / Right -> Wrong | — | — | **+93 / -10** |
 
 ### Top Confidence Gains After `X-17`
@@ -62,43 +62,43 @@ Evaluated on the **exact same 249 overlapping PopSign mocap clips**.
 
 | Sign ID | Source | Target Conf | Top-1 Pred (Conf) | Top-5 Hit |
 | :--- | :--- | :---: | :--- | :---: |
-| `CAN` | `mocap_mediapipe` | 0.0003 | `NIGHT` (0.834) | No |
-| `DAD` | `mocap_mediapipe` | 0.0003 | `TREE` (0.482) | No |
-| `JEANS` | `mocap_mediapipe` | 0.0003 | `TV` (0.709) | No |
-| `LAMP` | `mocap_mediapipe` | 0.0003 | `TONGUE` (0.541) | No |
-| `GLASSWINDOW` | `mocap_mediapipe` | 0.0004 | `EYE` (0.882) | No |
-| `WET` | `mocap_mediapipe` | 0.0006 | `OUTSIDE` (0.651) | No |
-| `WOLF` | `mocap_mediapipe` | 0.0006 | `OUTSIDE` (0.924) | No |
-| `HEN` | `mocap_mediapipe` | 0.0007 | `FALL` (0.646) | No |
-| `GOOSE` | `mocap_mediapipe` | 0.0010 | `NIGHT` (0.879) | No |
-| `LIPS` | `mocap_mediapipe` | 0.0010 | `EYE` (0.800) | No |
-| `CAT` | `mocap_mediapipe` | 0.0011 | `HAIR` (0.872) | Yes |
-| `PENCIL` | `mocap_mediapipe` | 0.0011 | `TV` (0.408) | No |
-| `SUN` | `mocap_mediapipe` | 0.0014 | `OUTSIDE` (0.859) | No |
-| `OWL` | `mocap_mediapipe` | 0.0015 | `HELICOPTER` (0.754) | No |
-| `SMILE` | `mocap_mediapipe` | 0.0015 | `MOUTH` (0.542) | No |
-| `TIGER` | `mocap_mediapipe` | 0.0015 | `OUTSIDE` (0.161) | No |
-| `MITTEN` | `mocap_mediapipe` | 0.0016 | `CAN` (0.473) | No |
-| `NOT` | `mocap_mediapipe` | 0.0016 | `JACKET` (0.788) | No |
-| `SAD` | `mocap_mediapipe` | 0.0016 | `TREE` (0.220) | No |
-| `SLEEPY` | `mocap_mediapipe` | 0.0016 | `OUTSIDE` (0.422) | No |
+| `CAN` | `mocap_mediapipe` | 0.0006 | `NIGHT` (0.629) | No |
+| `JEANS` | `mocap_mediapipe` | 0.0007 | `TV` (0.613) | No |
+| `CAT` | `mocap_mediapipe` | 0.0009 | `HAIR` (0.850) | No |
+| `FACE` | `mocap_mediapipe` | 0.0010 | `THINK` (0.344) | No |
+| `MITTEN` | `mocap_mediapipe` | 0.0013 | `CAN` (0.742) | No |
+| `WET` | `mocap_mediapipe` | 0.0015 | `WOLF` (0.937) | Yes |
+| `OWL` | `mocap_mediapipe` | 0.0018 | `ELEPHANT` (0.783) | No |
+| `SMILE` | `mocap_mediapipe` | 0.0018 | `MOUTH` (0.223) | No |
+| `LIPS` | `mocap_mediapipe` | 0.0020 | `EYE` (0.736) | No |
+| `MOUTH` | `mocap_mediapipe` | 0.0020 | `NOSE` (0.862) | No |
+| `VACUUM` | `mocap_mediapipe` | 0.0021 | `TOY` (0.781) | No |
+| `HAVETO` | `mocap_mediapipe` | 0.0022 | `POTTY` (0.156) | No |
+| `HESHEIT` | `mocap_mediapipe` | 0.0023 | `RIDE` (0.153) | No |
+| `TIME` | `mocap_mediapipe` | 0.0024 | `TABLE` (0.140) | No |
+| `TIGER` | `mocap_mediapipe` | 0.0026 | `OUTSIDE` (0.243) | No |
+| `BAD` | `mocap_mediapipe` | 0.0028 | `MAN` (0.745) | No |
+| `SAD` | `mocap_mediapipe` | 0.0029 | `MORNING` (0.366) | No |
+| `SLEEPY` | `mocap_mediapipe` | 0.0029 | `SHOWER` (0.557) | No |
+| `CRY` | `mocap_mediapipe` | 0.0033 | `EYE` (0.468) | No |
+| `PENCIL` | `mocap_mediapipe` | 0.0035 | `TV` (0.250) | No |
 
 ## 6. Top Confusion Pairs
 
 | True Sign | Predicted Sign | Count |
 | :--- | :--- | :---: |
 | `CAN` | `NIGHT` | 1 |
-| `DAD` | `TREE` | 1 |
 | `JEANS` | `TV` | 1 |
-| `LAMP` | `TONGUE` | 1 |
-| `GLASSWINDOW` | `EYE` | 1 |
-| `WET` | `OUTSIDE` | 1 |
-| `WOLF` | `OUTSIDE` | 1 |
-| `HEN` | `FALL` | 1 |
-| `GOOSE` | `NIGHT` | 1 |
-| `LIPS` | `EYE` | 1 |
 | `CAT` | `HAIR` | 1 |
-| `PENCIL` | `TV` | 1 |
-| `SUN` | `OUTSIDE` | 1 |
-| `OWL` | `HELICOPTER` | 1 |
+| `FACE` | `THINK` | 1 |
+| `MITTEN` | `CAN` | 1 |
+| `WET` | `WOLF` | 1 |
+| `OWL` | `ELEPHANT` | 1 |
 | `SMILE` | `MOUTH` | 1 |
+| `LIPS` | `EYE` | 1 |
+| `MOUTH` | `NOSE` | 1 |
+| `VACUUM` | `TOY` | 1 |
+| `HAVETO` | `POTTY` | 1 |
+| `HESHEIT` | `RIDE` | 1 |
+| `TIME` | `TABLE` | 1 |
+| `TIGER` | `OUTSIDE` | 1 |

@@ -210,22 +210,34 @@ def run_x17_thumb_ablation(
     repo_root: Path,
     pack_rel_dir: str,
     baseline_rev: str,
+    after_rev: str | None = "6b30e84",
     recognizer: OnnxSignRecognizer,
     only_mocap: bool = True,
 ) -> dict[str, Any]:
-    """Compare recognizer accuracy on exact same clips before (`baseline_rev`) vs after (`HEAD`)."""
+    """Compare recognizer accuracy on exact same clips before (`baseline_rev`) vs after (`after_rev`).
+
+    Pinning `after_rev` (default `6b30e84`, the exact X-17 thumb-fix commit) isolates the
+    3-bone thumb fix cleanly instead of conflating it with later retargeting upgrades in `HEAD`.
+    Pass `after_rev=None` or `after_rev=""` to compare against the current working tree.
+    """
     pack_dir = repo_root / pack_rel_dir
     clips_dir = pack_dir / "clips"
     if not clips_dir.is_dir():
         raise FileNotFoundError(f"Pack clips directory not found: {clips_dir}")
 
+    pinned_after = (after_rev or "").strip() or None
     before_results: list[ClipEvalResult] = []
     after_results: list[ClipEvalResult] = []
     paired_deltas: list[dict[str, Any]] = []
 
     for clip_path in sorted(clips_dir.glob("*.signclip.json")):
         rel_path = f"{pack_rel_dir.rstrip('/')}/clips/{clip_path.name}"
-        after_clip = SignClip.model_validate(json.loads(clip_path.read_text(encoding="utf-8")))
+        if pinned_after is not None:
+            after_clip = _git_show_clip(repo_root, pinned_after, rel_path)
+            if after_clip is None:
+                continue
+        else:
+            after_clip = SignClip.model_validate(json.loads(clip_path.read_text(encoding="utf-8")))
         if only_mocap and after_clip.source != "mocap_mediapipe":
             continue
 
@@ -267,6 +279,7 @@ def run_x17_thumb_ablation(
 
     return {
         "baseline_rev": baseline_rev,
+        "after_rev": pinned_after or "HEAD",
         "pack_rel_dir": pack_rel_dir,
         "paired_clips": len(paired_deltas),
         "before": asdict(before_agg),
@@ -390,10 +403,11 @@ def render_pack_report_markdown(
         b = x17_ablation["before"]
         a = x17_ablation["after"]
         d = x17_ablation["delta"]
+        after_rev_label = x17_ablation.get("after_rev", "HEAD")
         lines.extend(
             [
                 "",
-                f"## 4. `X-17` 3-Bone Thumb-Fix QC Consistency Check (`{x17_ablation['baseline_rev']}` vs `HEAD`)",
+                f"## 4. `X-17` 3-Bone Thumb-Fix QC Consistency Check (`{x17_ablation['baseline_rev']}` vs `{after_rev_label}`)",
                 "",
                 (
                     f"Evaluated on the **exact same {x17_ablation['paired_clips']} overlapping PopSign mocap clips**."
@@ -497,6 +511,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Git revision before X-17 thumb fix for quantitative ablation (empty string to skip).",
     )
     parser.add_argument(
+        "--x17-after-rev",
+        default="6b30e84",
+        help="Pinned git revision right after X-17 thumb fix (default: 6b30e84; empty string uses working tree).",
+    )
+    parser.add_argument(
         "--required-tag",
         default=None,
         help="Optional manifest tag filter (e.g. 'asl-citizen' for strict cross-dataset eval).",
@@ -533,6 +552,7 @@ def main(argv: list[str] | None = None) -> int:
                 repo_root=repo_root,
                 pack_rel_dir=rel_pack_dir,
                 baseline_rev=args.x17_baseline_rev,
+                after_rev=args.x17_after_rev or None,
                 recognizer=recognizer,
             )
 
