@@ -11,6 +11,7 @@
  */
 
 import type { CaptionCue, SignLanguageCode, SignScore, SseErrorPayload } from "@youtube4all/sign-dsl";
+import { isSoundOnly } from "../captions/timedtext";
 import type { MotionScheduler } from "../engine/motionScheduler";
 import type { ClipStore } from "./clipStore";
 import type { TranslationHandle, TranslationTransport } from "./transport";
@@ -110,7 +111,7 @@ export class TranslationQueue {
 
   /** Adds a live (DOM fallback) cue; ignored when a full track is present. */
   addLiveCue(cue: CaptionCue): void {
-    if (this.hasTrack || this.live.has(cue.cue_id)) return;
+    if (this.hasTrack || this.live.has(cue.cue_id) || isSoundOnly(cue.text)) return;
     this.live.add(cue.cue_id);
     this.liveQueue.push(cue);
   }

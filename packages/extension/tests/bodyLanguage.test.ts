@@ -111,6 +111,65 @@ describe("body language", () => {
     expect(b.sample(1700)).toEqual(a.sample(1700));
   });
 
+  it("waits without moving in long silences, only breathing and blinking", () => {
+    const s = play("HELLO", { breathing: true }, "shake");
+    const rest = new MotionScheduler({ clips: { getClip: () => undefined }, breathing: false }).sample(0).bones;
+    for (let t = 4000; t < 60_000; t += 130) {
+      const { bones } = s.sample(t);
+      for (const bone of ["head", "upperChest", "rightHand", "leftHand"]) {
+        const off = angleBetween(worldTransform(bone, bones).rotation, worldTransform(bone, rest).rotation);
+        expect(off, `${bone} at ${t} ms`).toBeLessThan(0.0105);
+      }
+      expect(Math.abs(gazeYaw(bones)), `gaze at ${t} ms`).toBeLessThan(1e-3);
+    }
+  });
+
+  it("holds the last sign in a short pause and goes down to rest in a long one", () => {
+    const clip = load("HELLO");
+    const lowest = (pause: number) => {
+      const s = new MotionScheduler({ clips: { getClip: () => clip }, breathing: false });
+      const sign = (start_ms: number) => ({ kind: "sign", sign_id: "HELLO", start_ms, end_ms: start_ms + 800, locus: "center", dominant_hand: "right" });
+      s.addScore({
+        version: "1.0",
+        language: "ASL",
+        cue_id: "c",
+        cue_start_ms: 1000,
+        cue_end_ms: 8000,
+        source_text: "",
+        clauses: [
+          {
+            non_manual: { sentence_type: "statement", eyebrows: "neutral", head_motion: "neutral", negation: false, intensity: 1 },
+            tokens: [sign(1000), sign(1800 + pause)],
+          },
+        ],
+      } as SignScore);
+      const heights: number[] = [];
+      for (let t = 1800; t <= 1800 + pause; t += 20) heights.push(palmPosition("right", s.sample(t).bones)[1]);
+      return Math.min(...heights) - Math.min(heights[0]!, heights.at(-1)!);
+    };
+    for (const pause of [500, 900, 1200]) expect(lowest(pause), `${pause} ms`).toBeGreaterThan(-0.03);
+    expect(lowest(4000)).toBeLessThan(-0.2);
+  });
+
+  it("keeps the face and head neutral in a clause that is only a pause", () => {
+    const s = play("HELLO");
+    s.addScore({
+      version: "1.0",
+      language: "ASL",
+      cue_id: "quiet",
+      cue_start_ms: 8000,
+      cue_end_ms: 11_000,
+      source_text: "",
+      clauses: [
+        {
+          non_manual: { sentence_type: "polar_question", eyebrows: "raised", head_motion: "nod", negation: false, intensity: 1 },
+          tokens: [{ kind: "pause", start_ms: 8000, end_ms: 11_000, locus: "center" }],
+        },
+      ],
+    } as unknown as SignScore);
+    for (let t = 7800; t < 11_500; t += 100) expect(s.sample(t)).toEqual(s.sample(7000));
+  });
+
   it("calms nods and shakes down after the first one", () => {
     const peak = (motion: "nod" | "shake", from: number) => {
       let max = 0;

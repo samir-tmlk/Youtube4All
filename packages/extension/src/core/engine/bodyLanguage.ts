@@ -166,11 +166,15 @@ function drift(t: number, seed: number): number {
 
 const BREATH_MS = 4200;
 
-/** Breathing and the small sway of a standing person. `atFace` as in `Posture`. */
-export function applyIdleSway(bones: Bones, t: number, atFace: number): void {
+/**
+ * Breathing, and the small sway of a signing person. `atFace` as in `Posture`.
+ * `signing` (0..1) fades the sway out: someone who waits only breathes.
+ */
+export function applyIdleSway(bones: Bones, t: number, atFace: number, signing: number): void {
   const breath = Math.sin((2 * Math.PI * t) / BREATH_MS);
-  leanTorso(bones, -0.01 * breath + 0.008 * drift(t, 1), 0.016 * drift(t, 2), 0.01 * drift(t, 3), 0.6 * (1 - atFace));
-  const free = 1 - atFace;
+  const sway = (seed: number) => signing * drift(t, seed);
+  leanTorso(bones, -0.01 * breath + 0.008 * sway(1), 0.016 * sway(2), 0.01 * sway(3), 0.6 * (1 - atFace));
+  const free = signing * (1 - atFace);
   const nod = fromEuler(0.016 * free * drift(t, 4), 0.024 * free * drift(t, 5), 0.014 * free * drift(t, 6));
   bones.head = multiply(bones.head ?? IDENTITY, nod);
 }
@@ -230,9 +234,10 @@ const soft = (v: number, max: number) => max * Math.tanh(v / max);
 /**
  * Keeps the eyes on their target while the head moves. Before this, the eye
  * bones hold the direction to look in (identity: the viewer); afterwards they
- * hold rotations relative to the head, within what eyes can do.
+ * hold rotations relative to the head, within what eyes can do. `restless`
+ * (0..1) scales the tiny jumps of the eyes.
  */
-export function applyGaze(pose: Pose, t: number, alive: boolean): void {
+export function applyGaze(pose: Pose, t: number, restless: number): void {
   const toHead = conjugate(worldTransform("head", pose.bones).rotation);
   const look = (name: string) => {
     const v = pose.expressions[name] ?? 0;
@@ -248,9 +253,9 @@ export function applyGaze(pose: Pose, t: number, alive: boolean): void {
     const out = look(`eyeLookOut${side}`) - look(`eyeLookIn${side}`);
     yaw += left ? out : -out;
     pitch += look(`eyeLookDown${side}`) - look(`eyeLookUp${side}`);
-    if (alive) {
-      yaw += fixation(t, 0);
-      pitch += 0.6 * fixation(t, 1);
+    if (restless > 0) {
+      yaw += restless * fixation(t, 0);
+      pitch += restless * 0.6 * fixation(t, 1);
     }
     pose.bones[bone] = fromEuler(soft(pitch, MAX_EYE_PITCH), soft(yaw, MAX_EYE_YAW), 0);
   }

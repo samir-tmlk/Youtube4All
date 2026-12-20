@@ -75,10 +75,29 @@ function cleanText(s: string): string {
     .trim();
 }
 
-/** True for captions that only describe sound ("[Music]", "♪♪", "(applause)"). */
+/** Hesitations that carry no meaning; they would be fingerspelled. */
+const FILLER = /(?<![\p{L}\p{N}'])(?:u+m+|u+h+|e+r+m*|h+m+|m+h*m+)(?![\p{L}\p{N}'])/giu;
+
+/** True for captions without words: "[Music]", ">> (applause)", "*laughs*", "♪♪", "um...". */
 export function isSoundOnly(text: string): boolean {
-  const stripped = text.replace(/\[[^\]]*\]|\([^)]*\)|[♪♫\s-]/g, "");
-  return stripped.length === 0;
+  const words = text.replace(/\[[^\]]*\]|【[^】]*】|\([^)]*\)|\*[^*]*\*/g, " ").replace(FILLER, " ");
+  return !/[\p{L}\p{N}]/u.test(words);
+}
+
+/** Generous signing time per word, so that shortening a cue never costs a sign. */
+const MS_PER_WORD = 1300;
+const MS_PER_LETTER = 300;
+const MS_PER_SMALL_WORD = 250;
+const SIGNING_MARGIN_MS = 700;
+const SMALL_WORDS = new Set("a an the of to is are am was were be been do does did and or so that it its it's i'm you're we're they're at on in".split(" "));
+
+/** The longest time it takes to sign `text`. Captions often stay up long after the last word. */
+function signingTime(text: string): number {
+  let ms = SIGNING_MARGIN_MS;
+  for (const word of text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []) {
+    ms += SMALL_WORDS.has(word) ? MS_PER_SMALL_WORD : Math.max(MS_PER_WORD, word.length * MS_PER_LETTER);
+  }
+  return ms;
 }
 
 interface Json3Event {
@@ -151,7 +170,8 @@ function parseVtt(body: string): RawCue[] {
 /**
  * Normalizes raw cues: sorts, drops empty and sound-only captions, merges
  * consecutive duplicates (rolling ASR windows), and clamps each cue so it
- * never overlaps the next one.
+ * never overlaps the next one nor lasts longer than signing its words takes
+ * (the signs would otherwise be stretched over the silence that follows).
  */
 export function finalizeCues(raw: RawCue[], idPrefix = "yt"): CaptionCue[] {
   const sorted = raw
@@ -173,6 +193,7 @@ export function finalizeCues(raw: RawCue[], idPrefix = "yt"): CaptionCue[] {
     const start = Math.max(0, Math.round(c.start));
     let end = Math.round(c.end > c.start ? c.end : c.start + 2000);
     if (next) end = Math.min(end, Math.round(next.start));
+    end = Math.min(end, start + signingTime(c.text));
     if (end <= start) end = start + 1;
     cues.push({ cue_id: `${idPrefix}-${start}-${i}`, start_ms: start, end_ms: end, text: c.text });
   }
