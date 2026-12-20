@@ -236,6 +236,102 @@ def _quat_from_axis_angle(axis: Vec3, angle_rad: float) -> Quat:
     return normalize_quat((axis[0] * s, axis[1] * s, axis[2] * s, math.cos(half)))
 
 
+# Canonical VRM 1.0 arm geometry (meters), matching packages/sign-dsl/conventions/vrm1_canonical.json
+_VRM_SHOULDER_WIDTH_M = 0.32
+_VRM_UPPER_ARM_M = 0.27
+_VRM_LOWER_ARM_M = 0.24
+
+
+def _solve_arm_ik_2bone(
+    *,
+    shoulder: Vec3,
+    elbow: Vec3,
+    wrist: Vec3,
+    human_shoulder_width: float,
+    vrm_shoulder_width: float = _VRM_SHOULDER_WIDTH_M,
+    l_upper: float = _VRM_UPPER_ARM_M,
+    l_lower: float = _VRM_LOWER_ARM_M,
+) -> tuple[Vec3, Vec3]:
+    """Compute `(upper_dir, lower_dir)` via analytic 2-bone IK so the VRM wrist lands at the
+    human's shoulder-width-normalized wrist position while preserving the human elbow bend plane.
+
+    Eliminates downward wrist drop and wide inter-hand bias caused by VRM's longer
+    `upperArm / shoulder_width` ratio (0.844) compared to human MediaPipe pose (~0.688).
+    """
+    scale = vrm_shoulder_width / max(human_shoulder_width, 0.10)
+    w_vec: Vec3 = (
+        (wrist[0] - shoulder[0]) * scale,
+        (wrist[1] - shoulder[1]) * scale,
+        (wrist[2] - shoulder[2]) * scale,
+    )
+    e_vec: Vec3 = (
+        (elbow[0] - shoulder[0]) * scale,
+        (elbow[1] - shoulder[1]) * scale,
+        (elbow[2] - shoulder[2]) * scale,
+    )
+    d = _norm(w_vec)
+    if d < 1e-4:
+        return (
+            _unit(e_vec) or (0.0, -1.0, 0.0),
+            _unit(_sub(w_vec, e_vec)) or (0.0, -1.0, 0.0),
+        )
+
+    # Preserve straight-arm extension (e.g. T-pose or full reach) while keeping exact
+    # shoulder-normalized wrist placement for bent signing poses.
+    h_upper_len = _norm(_sub(elbow, shoulder))
+    h_lower_len = _norm(_sub(wrist, elbow))
+    h_arm_len = h_upper_len + h_lower_len
+    h_dist = _norm(_sub(wrist, shoulder))
+    max_reach = (l_upper + l_lower) * 0.995
+    min_reach = abs(l_upper - l_lower) + 0.02
+    if h_arm_len > 1e-4:
+        ext = min(1.0, h_dist / h_arm_len)
+        if ext > 0.92:
+            t_ext = min(1.0, (ext - 0.92) / 0.07)
+            t_ext = t_ext * t_ext * (3.0 - 2.0 * t_ext)
+            d = d * (1.0 - t_ext) + (l_upper + l_lower) * t_ext
+            if ext >= 0.99:
+                w_dir_ext = _unit(w_vec) or (0.0, -1.0, 0.0)
+                return w_dir_ext, w_dir_ext
+
+    d_clamped = max(min_reach, min(max_reach, d))
+    w_dir: Vec3 = (w_vec[0] / d, w_vec[1] / d, w_vec[2] / d)
+
+    cos_a = (l_upper * l_upper + d_clamped * d_clamped - l_lower * l_lower) / (
+        2.0 * l_upper * d_clamped
+    )
+    cos_a = max(-1.0, min(1.0, cos_a))
+    sin_a = math.sqrt(max(0.0, 1.0 - cos_a * cos_a))
+
+    proj = _dot(e_vec, w_dir)
+    pole: Vec3 = (
+        e_vec[0] - proj * w_dir[0],
+        e_vec[1] - proj * w_dir[1],
+        e_vec[2] - proj * w_dir[2],
+    )
+    pole_u = _unit(pole)
+    if pole_u is None:
+        fallback: Vec3 = (0.0, -1.0, -0.3)
+        pf = _dot(fallback, w_dir)
+        pole_u = _unit(
+            (
+                fallback[0] - pf * w_dir[0],
+                fallback[1] - pf * w_dir[1],
+                fallback[2] - pf * w_dir[2],
+            )
+        ) or (0.0, -1.0, 0.0)
+
+    e_solved: Vec3 = (
+        l_upper * (cos_a * w_dir[0] + sin_a * pole_u[0]),
+        l_upper * (cos_a * w_dir[1] + sin_a * pole_u[1]),
+        l_upper * (cos_a * w_dir[2] + sin_a * pole_u[2]),
+    )
+    w_clamped: Vec3 = (d_clamped * w_dir[0], d_clamped * w_dir[1], d_clamped * w_dir[2])
+    u_dir = _unit(e_solved) or w_dir
+    l_dir = _unit(_sub(w_clamped, e_solved)) or w_dir
+    return u_dir, l_dir
+
+
 def _solve_arm_chain(
     *,
     side: str,
@@ -244,19 +340,29 @@ def _solve_arm_chain(
     wrist: Vec3 | None,
     hand_points: list[Vec3] | None,
     prev_plane_normal: Vec3 | None,
-) -> tuple[Quat, Quat | None, Quat | None, Vec3 | None]:
+    human_shoulder_width: float | None = None,
+) -> tuple[Quat, Quat | None, Quat | None, Vec3 | None, Quat | None]:
     """Solve full orthonormal frames for upperArm, lowerArm, and hand (wrist) in VRM 1.0 space.
 
+    Returns `(q_upper, q_lower_local, q_hand_local, plane_normal, q_hand_world)`.
     In VRM 1.0 T-pose:
     - Right arm points along -X; +Y is dorsal/up, +Z is forward/thumb side.
     - Left arm points along +X; +Y is dorsal/up, +Z is forward/thumb side.
     """
-    upper_dir = _unit(_sub(elbow, shoulder))
-    if upper_dir is None:
-        return (0.0, 0.0, 0.0, 1.0), None, None, prev_plane_normal
-
-    lower_dir = _unit(_sub(wrist, elbow)) if wrist is not None else None
     rest_arm = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
+    if wrist is not None and human_shoulder_width is not None and human_shoulder_width > 0.10:
+        upper_dir, lower_dir = _solve_arm_ik_2bone(
+            shoulder=shoulder,
+            elbow=elbow,
+            wrist=wrist,
+            human_shoulder_width=human_shoulder_width,
+        )
+    else:
+        u_raw = _unit(_sub(elbow, shoulder))
+        if u_raw is None:
+            return (0.0, 0.0, 0.0, 1.0), None, None, prev_plane_normal, None
+        upper_dir = u_raw
+        lower_dir = _unit(_sub(wrist, elbow)) if wrist is not None else None
 
     # Determine elbow hinge normal from (upper_dir x lower_dir) when arm is sufficiently bent
     plane_normal: Vec3 | None = prev_plane_normal
@@ -283,7 +389,7 @@ def _solve_arm_chain(
         q_upper = quat_from_two_vectors(rest_arm, upper_dir)
 
     if lower_dir is None:
-        return q_upper, None, None, plane_normal
+        return q_upper, None, None, plane_normal, None
 
     # Solve lowerArm world frame (hinge around plane_normal when available)
     x_axis_lower = (-lower_dir[0], -lower_dir[1], -lower_dir[2]) if side == "right" else lower_dir
@@ -302,6 +408,7 @@ def _solve_arm_chain(
 
     # Solve hand (wrist) orientation from 21 hand landmarks: 0 (wrist), 5 (index MCP), 9 (middle MCP), 17 (pinky MCP)
     q_hand_local: Quat | None = None
+    q_hand_world: Quat | None = None
     if hand_points is not None and len(hand_points) >= 18:
         hand_dir = _unit(_sub(hand_points[9], hand_points[0]))
         v_index = _sub(hand_points[5], hand_points[0])
@@ -318,7 +425,7 @@ def _solve_arm_chain(
                 q_hand_world = _mat3_to_quat(x_axis_h, y_axis_h, z_axis_h)
                 q_hand_local = quat_mul(quat_conjugate(q_lower_world), q_hand_world)
 
-    return q_upper, q_lower_local, q_hand_local, plane_normal
+    return q_upper, q_lower_local, q_hand_local, plane_normal, q_hand_world
 
 
 def _finger_bend_angle(p0: Vec3, p1: Vec3, p2: Vec3) -> float:
@@ -433,31 +540,39 @@ def _solve_hand_fingers(
                 out[f"{side}ThumbProximal"] = _quat_from_axis_angle(thumb_axis, prox_angle * 0.85)
                 out[f"{side}ThumbDistal"] = _quat_from_axis_angle(thumb_axis, dist_angle * 0.85)
         else:
-            prox_angle = _finger_bend_angle(wrist, p0, p1)
-            mid_angle = _finger_bend_angle(p0, p1, p2)
-            dist_angle = _finger_bend_angle(p1, p2, p3)
+            v_prox = _unit(_sub(p1, p0))
+            if v_prox is not None and hand_dir is not None and y_h is not None:
+                # Measure signed MCP flexion strictly in the (hand_dir, palmar) sagittal plane
+                # so lateral splay (V/W/5) and Index/Little MCP fan-out do not induce fake curl.
+                palmar: Vec3 = (-y_h[0], -y_h[1], -y_h[2])
+                c_fwd = _dot(v_prox, hand_dir)
+                c_palm = _dot(v_prox, palmar)
+                prox_angle = max(-0.15, min(math.radians(105.0), math.atan2(c_palm, c_fwd)))
+            else:
+                prox_angle = _finger_bend_angle(wrist, p0, p1)
+
+            mid_angle = min(math.radians(110.0), _finger_bend_angle(p0, p1, p2))
+            dist_angle = min(math.radians(95.0), _finger_bend_angle(p1, p2, p3))
             q_curl = _quat_from_axis_angle(curl_axis, prox_angle)
 
             # MCP lateral abduction / splay (e.g., distinguishes V vs U, open 5 vs flat B)
-            if hand_dir is not None and radial is not None:
-                v_prox = _unit(_sub(p1, p0))
-                if v_prox is not None:
-                    comp_fwd = _dot(v_prox, hand_dir)
-                    comp_rad = _dot(v_prox, radial)
-                    raw_splay = math.atan2(comp_rad, max(0.18, comp_fwd))
-                    rel_splay = raw_splay - _FINGER_REST_SPLAY_RAD.get(finger, 0.0)
-                    # Anatomically, MCP splay narrows as the finger flexes toward a closed fist
-                    flex_atten = max(0.0, 1.0 - max(0.0, prox_angle - 0.55) / 0.85)
-                    clamped_splay = max(-math.radians(20.0), min(math.radians(20.0), rel_splay)) * flex_atten
-                    q_splay = _quat_from_axis_angle((0.0, 1.0, 0.0), splay_sign * clamped_splay)
-                    out[f"{side}{finger}Proximal"] = quat_mul(q_splay, q_curl)
-                else:
-                    out[f"{side}{finger}Proximal"] = q_curl
+            if v_prox is not None and hand_dir is not None and radial is not None:
+                comp_fwd = _dot(v_prox, hand_dir)
+                comp_rad = _dot(v_prox, radial)
+                raw_splay = math.atan2(comp_rad, max(0.18, comp_fwd))
+                rel_splay = raw_splay - _FINGER_REST_SPLAY_RAD.get(finger, 0.0)
+                # Anatomically, MCP splay narrows as the finger flexes toward a closed fist
+                flex_atten = max(0.0, 1.0 - max(0.0, prox_angle - 0.55) / 0.90)
+                clamped_splay = (
+                    max(-math.radians(22.0), min(math.radians(22.0), rel_splay)) * flex_atten
+                )
+                q_splay = _quat_from_axis_angle((0.0, 1.0, 0.0), splay_sign * clamped_splay)
+                out[f"{side}{finger}Proximal"] = quat_mul(q_splay, q_curl)
             else:
                 out[f"{side}{finger}Proximal"] = q_curl
 
             out[f"{side}{finger}Intermediate"] = _quat_from_axis_angle(curl_axis, mid_angle)
-            out[f"{side}{finger}Distal"] = _quat_from_axis_angle(curl_axis, dist_angle * 0.9)
+            out[f"{side}{finger}Distal"] = _quat_from_axis_angle(curl_axis, dist_angle)
     return out
 
 
@@ -500,7 +615,22 @@ def retarget_pose_sequence_to_vrm(
             series[idx] = pt
         smoothed_joints[name] = series
 
+    # Compute median human inter-shoulder width for scale-accurate 2-bone arm IK
+    shoulder_widths: list[float] = []
+    for i in range(len(frames)):
+        r_s = smoothed_joints.get("rightShoulder", [None] * len(frames))[i]
+        l_s = smoothed_joints.get("leftShoulder", [None] * len(frames))[i]
+        if r_s and l_s:
+            sw = _norm(_sub(l_s, r_s))
+            if sw > 0.10:
+                shoulder_widths.append(sw)
+    shoulder_widths.sort()
+    human_sw: float | None = (
+        shoulder_widths[len(shoulder_widths) // 2] if shoulder_widths else None
+    )
+
     raw_tracks: dict[str, list[tuple[int, Quat]]] = {}
+    world_hand_tracks: dict[str, list[tuple[int, Quat]]] = {}
 
     def _push(bone: str, t_ms: int, q: Quat) -> None:
         raw_tracks.setdefault(bone, []).append((t_ms, q))
@@ -516,18 +646,21 @@ def retarget_pose_sequence_to_vrm(
         r_el = smoothed_joints.get("rightElbow", [None] * len(frames))[i]
         r_wr = smoothed_joints.get("rightWrist", [None] * len(frames))[i]
         if r_sh and r_el:
-            q_ru, q_rl, q_rh, prev_r_normal = _solve_arm_chain(
+            q_ru, q_rl, q_rh, prev_r_normal, q_rh_world = _solve_arm_chain(
                 side="right",
                 shoulder=r_sh,
                 elbow=r_el,
                 wrist=r_wr,
                 hand_points=frame.right_hand,
                 prev_plane_normal=prev_r_normal,
+                human_shoulder_width=human_sw,
             )
             _push("rightUpperArm", t_ms, q_ru)
             if q_rl is not None:
                 _push("rightLowerArm", t_ms, q_rl)
-            if q_rh is not None:
+            if q_rh_world is not None:
+                world_hand_tracks.setdefault("right", []).append((t_ms, q_rh_world))
+            elif q_rh is not None:
                 _push("rightHand", t_ms, q_rh)
 
         # --- Left arm + hand chain ---
@@ -535,18 +668,21 @@ def retarget_pose_sequence_to_vrm(
         l_el = smoothed_joints.get("leftElbow", [None] * len(frames))[i]
         l_wr = smoothed_joints.get("leftWrist", [None] * len(frames))[i]
         if l_sh and l_el:
-            q_lu, q_ll, q_lh, prev_l_normal = _solve_arm_chain(
+            q_lu, q_ll, q_lh, prev_l_normal, q_lh_world = _solve_arm_chain(
                 side="left",
                 shoulder=l_sh,
                 elbow=l_el,
                 wrist=l_wr,
                 hand_points=frame.left_hand,
                 prev_plane_normal=prev_l_normal,
+                human_shoulder_width=human_sw,
             )
             _push("leftUpperArm", t_ms, q_lu)
             if q_ll is not None:
                 _push("leftLowerArm", t_ms, q_ll)
-            if q_lh is not None:
+            if q_lh_world is not None:
+                world_hand_tracks.setdefault("left", []).append((t_ms, q_lh_world))
+            elif q_lh is not None:
                 _push("leftHand", t_ms, q_lh)
 
         # --- Head orientation (full frame from ears + nose when available, else fallback vector) ---
@@ -592,9 +728,11 @@ def retarget_pose_sequence_to_vrm(
         raw_tracks["head"] = _remove_head_neutral_pitch(raw_tracks["head"])
 
     # Apply quaternion hemisphere continuity + smoothing + geodesic angular-velocity clamping.
-    # Wrist tracks (rightHand/leftHand) receive stronger low-pass damping because MediaPipe's
-    # narrow palm-normal baseline is prone to single-frame roll jitter (R-10b).
+    # Arm tracks are smoothed first; world-space hand orientation is smoothed at a matched cutoff
+    # before deriving `q_hand_local = q_lower_world^-1 * q_hand_world` to eliminate causal
+    # wrist-vs-forearm phase-lag twist.
     bone_tracks: dict[str, list[QuaternionKeyframe]] = {}
+    smoothed_arm_map: dict[str, dict[int, Quat]] = {}
     for bone_name, entries in raw_tracks.items():
         dedup: dict[int, Quat] = {}
         for t_ms, q in entries:
@@ -604,8 +742,8 @@ def retarget_pose_sequence_to_vrm(
         if smooth and len(qs) >= 2:
             if bone_name in ("rightHand", "leftHand"):
                 if len(qs) > 2:
-                    qs = smooth_quaternion_track(qs, ts, min_cutoff=0.8, beta=0.02)
-                qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=14.0)
+                    qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.4, beta=beta)
+                qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=16.5)
             elif bone_name in ("rightUpperArm", "leftUpperArm", "rightLowerArm", "leftLowerArm"):
                 if len(qs) > 2:
                     qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.5, beta=beta)
@@ -617,6 +755,34 @@ def retarget_pose_sequence_to_vrm(
         bone_tracks[bone_name] = [
             QuaternionKeyframe(t_ms=t, q=q) for t, q in zip(ts, qs, strict=True)
         ]
+        if bone_name in ("rightUpperArm", "leftUpperArm", "rightLowerArm", "leftLowerArm"):
+            smoothed_arm_map[bone_name] = dict(zip(ts, qs, strict=True))
+
+    for side, entries in world_hand_tracks.items():
+        dedup_h: dict[int, Quat] = {}
+        for t_ms, q in entries:
+            dedup_h[t_ms] = q
+        ts_h = sorted(dedup_h.keys())
+        qs_hw = [dedup_h[t] for t in ts_h]
+        if smooth and len(qs_hw) > 2:
+            qs_hw = smooth_quaternion_track(qs_hw, ts_h, min_cutoff=min_cutoff + 0.4, beta=beta)
+        u_map = smoothed_arm_map.get(f"{side}UpperArm", {})
+        l_map = smoothed_arm_map.get(f"{side}LowerArm", {})
+        local_qs: list[Quat] = []
+        valid_ts: list[int] = []
+        for t_ms, q_hw in zip(ts_h, qs_hw, strict=True):
+            if t_ms in u_map and t_ms in l_map:
+                q_lw = quat_mul(u_map[t_ms], l_map[t_ms])
+                local_qs.append(quat_mul(quat_conjugate(q_lw), q_hw))
+                valid_ts.append(t_ms)
+        if local_qs:
+            if smooth and len(local_qs) >= 2:
+                local_qs = clamp_quaternion_track_velocity(
+                    local_qs, valid_ts, max_rad_per_sec=16.5
+                )
+            bone_tracks[f"{side}Hand"] = [
+                QuaternionKeyframe(t_ms=t, q=q) for t, q in zip(valid_ts, local_qs, strict=True)
+            ]
 
     all_exprs = {k for f in frames for k in f.blendshapes}
     raw_expression_tracks: dict[str, list[ScalarKeyframe]] = {}

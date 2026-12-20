@@ -29,11 +29,16 @@ SIGN_CLIP_SCHEMA = json.loads(
 )
 
 
-def _synthetic_hand_21(curl: float = 0.0) -> list[tuple[float, float, float]]:
-    """Build a synthetic 21-point hand skeleton with controllable finger bend."""
+def _synthetic_hand_21(curl: float = 0.0, *, side: str = "right") -> list[tuple[float, float, float]]:
+    """Build a synthetic anatomically-chiral 21-point hand skeleton with controllable finger bend.
+
+    Fingers point along +Y and curl toward +Z (palmar). For a right hand with palm facing +Z,
+    thumb is at +X and pinky is at -X; for a left hand, thumb is at -X and pinky is at +X.
+    """
+    x_sign = -1.0 if side == "right" else 1.0
     pts: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)]  # 0: wrist
     for finger_idx in range(5):
-        x = (finger_idx - 2) * 0.02
+        x = x_sign * (finger_idx - 2) * 0.02
         pts.append((x, 0.05, 0.0))
         pts.append((x, 0.09, curl * 0.02))
         pts.append((x, 0.12 - curl * 0.02, curl * 0.05))
@@ -227,8 +232,8 @@ def test_x2_mediapipe_tpose_chirality_and_closed_fist_curl_sign() -> None:
             "rightElbow": convert_mediapipe_world_point(-0.42, 0.0, 0.0),
             "rightWrist": convert_mediapipe_world_point(-0.60, 0.0, 0.0),
         },
-        right_hand=_synthetic_hand_21(curl=0.8),
-        left_hand=_synthetic_hand_21(curl=0.8),
+        right_hand=_synthetic_hand_21(curl=0.8, side="right"),
+        left_hand=_synthetic_hand_21(curl=0.8, side="left"),
     )
     seq = PoseSequence(
         sign_id="TPOSE_CHECK",
@@ -864,3 +869,68 @@ def test_x24_starter_manifest_aliases_are_unique_and_semantically_clean() -> Non
     assert "since" not in by_id["AFTER"]
     assert "place" not in by_id["HOME"]
     assert "building" not in by_id["HOME"]
+
+
+def test_retarget_v2_2bone_ik_preserves_shoulder_normalized_wrist_position() -> None:
+    """Verify 2-bone IK eliminates downward wrist drop when human upperArm/sw < VRM upperArm/sw."""
+    from motion_pipeline.recognition.fk_features import clip_to_fk_tensor
+
+    # Human with shoulder width = 0.40 m, shorter upperArm/sw = 0.65 (typical MediaPipe ratio),
+    # signing right wrist right at chest/chin level (+0.05 m above shoulders, 0.25 m forward)
+    frames = [
+        PoseFrame(
+            t_ms=t_ms,
+            pose_joints={
+                "leftShoulder": (0.20, 0.0, 0.0),
+                "rightShoulder": (-0.20, 0.0, 0.0),
+                "rightElbow": (-0.24, -0.24, 0.08),
+                "rightWrist": (-0.08, 0.04, 0.28),
+                "leftElbow": (0.24, -0.24, 0.05),
+                "leftWrist": (0.22, -0.35, 0.08),
+            },
+            right_hand=_synthetic_hand_21(curl=0.2, side="right"),
+        )
+        for t_ms in (0, 100, 200)
+    ]
+    seq = PoseSequence(
+        sign_id="CHIN_SIGN",
+        language="ASL",
+        fps=30,
+        source="mocap_mediapipe",
+        license="CC0-1.0",
+        frames=frames,
+    )
+    clip = retarget_pose_sequence_to_vrm(seq, smooth=False)
+    fk = clip_to_fk_tensor(clip)
+    pos = fk.features[0, :, :3]
+    mid_sh = 0.5 * (pos[1] + pos[4])
+    sw = float(((pos[1] - pos[4]) ** 2).sum() ** 0.5)
+    vrm_rel_wri = (pos[6] - mid_sh) / sw
+    # Target human wrist relative to mid-shoulder normalized by sw=0.40: (-0.08/0.40, +0.04/0.40, +0.28/0.40) = (-0.20, +0.10, +0.70)
+    assert abs(float(vrm_rel_wri[0]) - (-0.20)) < 0.04
+    assert abs(float(vrm_rel_wri[1]) - 0.10) < 0.04
+    assert abs(float(vrm_rel_wri[2]) - 0.70) < 0.04
+
+
+def test_retarget_v2_sagittal_mcp_ignores_lateral_splay() -> None:
+    """Verify splayed straight fingers (V/5 handshape) produce near-zero MCP flexion."""
+    from motion_pipeline.retarget_vrm import _solve_hand_fingers
+
+    # Right hand: palm facing +Z, fingers along +Y, thumb at +X, pinky at -X.
+    # Splay Index (+X) and Little (-X) laterally by ~25 deg while keeping all joints flat (z=0).
+    pts: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)]
+    # Thumb (indices 1..4)
+    pts.extend([(0.04, 0.03, 0.0), (0.06, 0.06, 0.0), (0.07, 0.09, 0.0), (0.08, 0.11, 0.0)])
+    # Index splayed +X (flat z=0)
+    pts.extend([(0.025, 0.08, 0.0), (0.045, 0.12, 0.0), (0.060, 0.15, 0.0), (0.070, 0.17, 0.0)])
+    # Middle straight
+    pts.extend([(0.0, 0.085, 0.0), (0.0, 0.13, 0.0), (0.0, 0.16, 0.0), (0.0, 0.185, 0.0)])
+    # Ring straight
+    pts.extend([(-0.02, 0.08, 0.0), (-0.025, 0.12, 0.0), (-0.03, 0.15, 0.0), (-0.035, 0.17, 0.0)])
+    # Little splayed -X (flat z=0)
+    pts.extend([(-0.04, 0.075, 0.0), (-0.06, 0.11, 0.0), (-0.075, 0.135, 0.0), (-0.085, 0.155, 0.0)])
+
+    quats = _solve_hand_fingers(pts, "right")
+    # For flat splayed fingers, flexion component q.z must be ~0 (not fake +20 deg curl!)
+    for finger in ("Index", "Middle", "Ring", "Little"):
+        assert abs(quats[f"right{finger}Proximal"][2]) < 0.05
