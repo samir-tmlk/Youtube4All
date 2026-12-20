@@ -13,12 +13,13 @@ describe("canonical kinematics (VRM 1.0 normalized space, facing +Z)", () => {
     expect(palmPosition("left", {})[0]).toBeGreaterThan(0.6);
   });
 
-  it("rest pose holds both hands together in front of the waist, clear of the torso", () => {
+  it("rest pose hangs both arms beside (not inside) the torso", () => {
     for (const side of ["left", "right"] as const) {
       const p = palmPosition(side, REST_POSE.bones);
-      expect(p[1]).toBeGreaterThan(1.0);
-      expect(p[1]).toBeLessThan(1.15);
-      expect(Math.abs(p[0])).toBeLessThan(0.1);
+      expect(p[1]).toBeLessThan(0.9);
+      expect(Math.abs(p[0])).toBeGreaterThan(CANONICAL_TORSO.halfWidth);
+      const settled = { ...REST_POSE.bones } as Record<string, Quat>;
+      expect(resolveTorsoContact(settled), "stays where it hangs").toBe(false);
       expect(torsoPenetration(p)).toBe(0);
     }
   });

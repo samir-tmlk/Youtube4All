@@ -48,18 +48,22 @@ const FACE_ABOVE_HEAD_JOINT_M = 0.08;
 const FACE_NEAR_M = 0.3;
 const FACE_FAR_M = 0.46;
 
-/** Reads the posture from where the palms are, compared with the idle pose. */
+/** Below the waist and close to the body, a hand asks nothing of the torso. */
+const RAISED_ABOVE_Y_M = 0.96;
+const REACHING_BEYOND_Z_M = 0.31;
+
+/** Reads the posture from where the palms are. `rest` is the idle pose. */
 export function postureOf(bones: Bones, rest: Bones): Posture {
   const head = worldTransform("head", bones).position;
   head[1] += FACE_ABOVE_HEAD_JOINT_M;
   const side = (s: Side) => {
     const palm = palmPosition(s, bones);
-    const [dx, dy, dz] = vSub(palm, palmPosition(s, rest));
-    return { dx, dy: Math.max(0, dy), dz: Math.max(0, dz), face: vLength(vSub(palm, head)) };
+    const dx = palm[0] - palmPosition(s, rest)[0];
+    return { dx, dy: Math.max(0, palm[1] - RAISED_ABOVE_Y_M), dz: Math.max(0, palm[2] - REACHING_BEYOND_Z_M), face: vLength(vSub(palm, head)) };
   };
   const r = side("right");
   const l = side("left");
-  const raise = (dy: number) => 0.15 * smoothstep((dy - 0.05) / 0.65);
+  const raise = (dy: number) => 0.15 * smoothstep((dy - 0.15) / 0.65);
   // Reaching across the body pulls the shoulder forward as well.
   const reach = (dz: number, across: number) => clamp(0.2 * dz + 0.16 * Math.max(0, across), 0, 0.16);
   return {

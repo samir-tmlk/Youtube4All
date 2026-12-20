@@ -4,7 +4,7 @@
  * normalized space plus expression weights (ARKit 52 or VRM 1.0 preset names).
  */
 
-import { type Quat, IDENTITY, alignHemisphere, cloneQuat, lerp, mirrorX, normalize, slerp } from "../math/quat";
+import { type Quat, IDENTITY, alignHemisphere, cloneQuat, fromEuler, lerp, mirrorX, slerp } from "../math/quat";
 import { mirrorBoneName } from "./bones";
 
 export interface Pose {
@@ -23,19 +23,20 @@ export function clonePose(p: Pose): Pose {
 }
 
 /**
- * Waiting pose: hands together in front of the waist, fingertips meeting, as
- * interpreters hold them between sentences. Close to the signing space, so going
- * there and back is a small movement. The left hand stays a
- * little in front, so the fingers do not hit each other on the way.
+ * Waiting pose: arms along the body, hands relaxed at the thighs. The arm that a
+ * one-handed sign does not use hangs like this too, where it cannot be mistaken
+ * for a part of the sign.
+ * In VRM 1.0 normalized space the right arm points to -X, so lowering it is a
+ * positive rotation about Z (and negative for the left arm).
  */
 export const REST_POSE: Readonly<Pose> = Object.freeze({
   bones: {
-    rightUpperArm: normalize([0.0971, 0.1915, 0.5764, 0.7885]),
-    rightLowerArm: normalize([0.0505, 0.5663, -0.0348, 0.8219]),
-    rightHand: normalize([0.0361, 0.181, 0.4345, 0.8816]),
-    leftUpperArm: normalize([-0.0046, -0.2937, -0.563, 0.7725]),
-    leftLowerArm: normalize([0.0713, -0.4108, 0.0322, 0.9084]),
-    leftHand: normalize([0.0434, -0.2511, -0.4943, 0.8311]),
+    rightUpperArm: fromEuler(0.05, -0.05, 1.35),
+    rightLowerArm: fromEuler(0.5, 0.35, 0),
+    rightHand: fromEuler(0.05, 0, 0.1),
+    leftUpperArm: fromEuler(0.05, 0.05, -1.35),
+    leftLowerArm: fromEuler(0.5, -0.35, 0),
+    leftHand: fromEuler(0.05, 0, -0.1),
   },
   expressions: {},
 });

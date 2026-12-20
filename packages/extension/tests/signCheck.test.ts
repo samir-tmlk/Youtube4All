@@ -17,7 +17,7 @@ import { AvatarBody, type Overlap } from "./helpers/avatarBody";
 
 const PACK = resolve(__dirname, "../../../packs/asl-starter");
 const STEP_MS = 30;
-/** Also covers the way from and to the waiting pose, where the hands come together. */
+/** Also covers the way from and to the waiting pose, at the sides of the body. */
 const AROUND_MS = 900;
 /** Skin gives way a little on contact; deeper than this looks like a collision. */
 const VISIBLE_M = 0.01;
