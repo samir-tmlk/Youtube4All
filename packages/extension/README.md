@@ -131,9 +131,13 @@ page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0
   non-dominant side above the shoulder; palms enter it in < 0.05% of stroke frames) keeps
   eyebrows and mouth morphemes legible. The mannequin has bold brows with ~2 cm of travel, an
   open-mouth cavity ("cha"), pressed lips ("mm") and a round pucker ("oo").
-- **Fingerspelling:** with the token duration known, each letter morphs in over 120 ms and
-  then holds still. Wrist re-orientations take at least 200 ms, and traced motions (J, Z) are
-  damped when letters get shorter than ~220 ms, so tight cues do not jitter.
+- **Fingerspelling:** letters are described by what must touch what (`scripts/alphabet/letters.ts`);
+  `npm run solve:alphabet` finds the joint angles on the avatar's measured hand, the arm pose for
+  each way of holding it, and a route between every two letters on which no finger passes through
+  another, and writes them to `src/core/engine/alphabet.ts`. At run time a letter starts forming
+  before its turn, fingers that open lead those that close, J and Z get twice the time of other
+  letters, and the last letter stays longer. Big motions are damped when letters get shorter
+  than ~220 ms, so tight cues do not jitter.
 
 ### Clip delivery (live mode)
 - The service worker fetches the pack manifest (for the version and sign list, with a 10 min
@@ -201,8 +205,10 @@ Unit tests cover:
   space and under 5 m/s, joints stay under the 18 rad/s QC limit at `center`, and the
   rendered mannequin, fingertips included, stays in frame at aspect ratios 0.6–1.78, even for
   a stiff T-pose clip. The torso push is continuous across the box edges.
-- **Fingerspelling:** letter dwell, damping at tight tempo, and wrist/arm speed under
-  18 rad/s at 80 ms per letter.
+- **Fingerspelling:** the hand model against the avatar file, the contacts and palm direction of
+  each letter, finger overlap in all 1,296 letter changes (under 7 mm), the paths of J and Z, how
+  long letters stay clear, damping at tight tempo, and wrist/arm speed under 18 rad/s at 80 ms
+  per letter.
 - **Avatar:** the expression mapper, the skin registry, the expressive face rig and the face
   close-up inset (placement, aim, hands rarely behind it).
 - **Network & cache:** SSE framing (arbitrary chunk splits, CRLF), the translator client, and

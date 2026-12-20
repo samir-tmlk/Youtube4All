@@ -1,20 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { fingerspellFrame, normalizeFingerspellText } from "@/core/engine/fingerspeller";
-import { HANDSHAPES, handshapeToBones } from "@/core/engine/handshapes";
+import { fingerspellFrame, letterBones, normalizeFingerspellText } from "@/core/engine/fingerspeller";
+import { HAND } from "@/core/engine/handModel";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
-import { palmPosition, torsoPenetration } from "@/core/engine/kinematics";
-import { angleBetween } from "@/core/math/quat";
+import { palmPosition, torsoPenetration, worldTransform } from "@/core/engine/kinematics";
+import { angleBetween, rotateVec } from "@/core/math/quat";
 
 const ALPHANUM = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"];
 
 describe("ASL fingerspeller", () => {
-  it("defines a handshape for every letter A–Z and digit 0–9", () => {
-    for (const ch of ALPHANUM) expect(HANDSHAPES[ch], ch).toBeDefined();
-  });
-
   it("produces 15 finger joints with unit quaternions for every handshape", () => {
     for (const ch of ALPHANUM) {
-      const bones = handshapeToBones(HANDSHAPES[ch]!);
+      const bones = letterBones(ch);
       expect(Object.keys(bones)).toHaveLength(15);
       for (const q of Object.values(bones)) expect(Math.hypot(...q)).toBeCloseTo(1, 9);
     }
@@ -22,8 +18,8 @@ describe("ASL fingerspeller", () => {
 
   it("gives visually distinct handshapes to minimal pairs", () => {
     const diff = (a: string, b: string) => {
-      const A = handshapeToBones(HANDSHAPES[a]!);
-      const B = handshapeToBones(HANDSHAPES[b]!);
+      const A = letterBones(a);
+      const B = letterBones(b);
       return Math.max(...Object.keys(A).map((k) => angleBetween(A[k]!, B[k]!)));
     };
     for (const [a, b] of [["A", "S"], ["U", "V"], ["V", "W"], ["M", "N"], ["D", "1"], ["I", "Y"], ["B", "4"], ["R", "U"]]) {
@@ -41,11 +37,59 @@ describe("ASL fingerspeller", () => {
     expect(letters).toEqual(["A", "B", "C", "D"]);
   });
 
-  it("moves for J and Z while holding the handshape", () => {
-    for (const ch of ["J", "Z"]) {
-      const a = fingerspellFrame(ch, 0.45).pose.bones.rightUpperArm!;
-      const b = fingerspellFrame(ch, 0.95).pose.bones.rightUpperArm!;
-      expect(angleBetween(a, b), ch).toBeGreaterThan(0.05);
+  /** Where a fingertip is (m); +X is the signer's left. */
+  const tipAt = (text: string, p: number, finger: "Index" | "Little") => {
+    const { bones } = fingerspellFrame(text, p).pose;
+    const hand = worldTransform("rightHand", bones);
+    const reach = HAND[finger].base[0] - HAND[finger].lengths.reduce((a, b) => a + b, 0);
+    const [x, y, z] = rotateVec(hand.rotation, [reach, HAND[finger].base[1], HAND[finger].base[2]]);
+    return { x: hand.position[0] + x, y: hand.position[1] + y, z: hand.position[2] + z };
+  };
+
+  it("draws Z as the signer writes it: right, down to the left, right", () => {
+    const at = (p: number) => tipAt("Z", p, "Index");
+    const path = Array.from({ length: 101 }, (_, i) => at(i / 100));
+    const turns = path.filter((q, i) => i > 0 && i < 100 && (q.x - path[i - 1]!.x) * (path[i + 1]!.x - q.x) < 0);
+    expect(turns).toHaveLength(2);
+    const [start, end] = [path[0]!, path[100]!];
+    expect(start.x - turns[0]!.x).toBeGreaterThan(0.08);
+    expect(turns[1]!.x - turns[0]!.x).toBeGreaterThan(0.08);
+    expect(turns[0]!.y - turns[1]!.y).toBeGreaterThan(0.04);
+    expect(turns[1]!.x - end.x).toBeGreaterThan(0.08);
+  });
+
+  it("draws J with the little finger: down, then a hook to the signer's left and up", () => {
+    const path = Array.from({ length: 101 }, (_, i) => tipAt("J", i / 100, "Little"));
+    const low = path.reduce((a, b) => (b.y < a.y ? b : a));
+    expect(path[0]!.y - low.y).toBeGreaterThan(0.05);
+    expect(path[100]!.x - path[0]!.x).toBeGreaterThan(0.05);
+    expect(path[100]!.y - low.y).toBeGreaterThan(0.02);
+  });
+
+  it("holds each letter the way signers do", () => {
+    const facing = (ch: string) => {
+      const { rotation } = worldTransform("rightHand", fingerspellFrame(ch, 0.5).pose.bones);
+      return { fingers: rotateVec(rotation, [-1, 0, 0]), palm: rotateVec(rotation, [0, -1, 0]) };
+    };
+    for (const ch of "ABDEFIKLMNRSTUVWXY6789") {
+      expect(facing(ch).palm[2], `${ch}: palm to the viewer`).toBeGreaterThan(0.85);
+      expect(facing(ch).fingers[1], `${ch}: fingers up`).toBeGreaterThan(0.85);
+    }
+    for (const ch of "GH") {
+      expect(facing(ch).fingers[0], `${ch}: fingers to the side`).toBeGreaterThan(0.7);
+      expect(facing(ch).palm[2], `${ch}: palm in`).toBeLessThan(-0.6);
+    }
+    expect(facing("P").palm[1], "P: palm down").toBeLessThan(-0.85);
+    expect(facing("Q").fingers[1], "Q: fingers down").toBeLessThan(-0.6);
+    for (const ch of "12345") expect(facing(ch).palm[2], `${ch}: palm to the signer`).toBeLessThan(-0.7);
+  });
+
+  it("does not strain the wrist", () => {
+    for (const ch of ALPHANUM) {
+      for (const p of [0, 0.3, 0.6, 1]) {
+        const along = rotateVec(fingerspellFrame(ch, p).pose.bones.rightHand!, [-1, 0, 0]);
+        expect((Math.acos(-along[0]) * 180) / Math.PI, `${ch}@${p}`).toBeLessThan(72);
+      }
     }
   });
 
@@ -76,18 +120,27 @@ describe("ASL fingerspeller", () => {
     expect(Object.keys(f.pose.bones)).toHaveLength(0);
   });
 
-  it("holds each letter still for most of its slot when the duration is known (readable dwell)", () => {
-    // 300 ms per letter (Track B's readable cadence): morph 120 ms, then a still hold.
-    const word = "CAB";
-    const durationMs = 900;
-    const at = (ms: number) => fingerspellFrame(word, ms / durationMs, "right", { durationMs }).pose.bones;
-    const settled = at(300 + 130);
-    for (const ms of [300 + 180, 300 + 240, 300 + 295]) {
-      for (const k of Object.keys(settled)) {
-        if (!k.includes("Index") && !k.includes("Thumb") && !k.includes("Middle")) continue;
-        expect(angleBetween(settled[k]!, at(ms)[k]!), `${k}@${ms}`).toBeLessThan(1e-6);
+  it("shows each letter clearly for a moment, yet keeps moving in between", () => {
+    const word = "YOUTUBE";
+    const durationMs = word.length * 300;
+    const away = (ms: number, ch: string) => {
+      const bones = fingerspellFrame(word, ms / durationMs, "right", { durationMs }).pose.bones;
+      return Math.max(...Object.entries(letterBones(ch)).map(([k, q]) => angleBetween(q, bones[k]!)));
+    };
+    for (const [i, ch] of [...word].entries()) {
+      let clear = 0;
+      for (let ms = 0; ms < durationMs; ms += 5) {
+        if (fingerspellFrame(word, ms / durationMs, "right", { durationMs }).letterIndex === i && away(ms, ch) < 0.12) clear += 5;
       }
+      expect(clear, ch).toBeGreaterThanOrEqual(80);
+      if (i > 0 && i < word.length - 1) expect(clear, ch).toBeLessThanOrEqual(200);
     }
+  });
+
+  it("starts forming a letter before its turn", () => {
+    const at = (ms: number) => fingerspellFrame("AB", ms / 600, "right", { durationMs: 600 });
+    const turn = Array.from({ length: 600 }, (_, ms) => ms).find((ms) => at(ms).letter === "B")!;
+    expect(angleBetween(at(turn - 1).pose.bones.rightIndexProximal!, letterBones("A").rightIndexProximal!)).toBeGreaterThan(0.1);
   });
 
   it("damps traced-letter motion when a cue forces very short letters (no jitter)", () => {
