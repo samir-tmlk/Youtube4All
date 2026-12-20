@@ -79,7 +79,8 @@ describe("every starter-pack clip stays inside the signing space and the camera 
     expect(clips.length).toBeGreaterThanOrEqual(64);
     for (const clip of clips) {
       for (const locus of LOCI) {
-        const s = new MotionScheduler({ clips: { getClip: () => clip }, breathing: false });
+        // The limits hold before the torso turns with the arms; the tests below include that.
+        const s = new MotionScheduler({ clips: { getClip: () => clip }, breathing: false, bodyLanguage: false });
         s.addScore(score(clip, locus));
         let prev = s.sample(500).bones;
         for (let t = 510; t < 1500 + clip.duration_ms; t += 10) {

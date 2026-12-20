@@ -1,0 +1,268 @@
+/**
+ * Everything a signer's body does besides the arms: the torso and shoulders
+ * follow the hands, the eyes hold contact with the viewer while the head moves,
+ * and small idle movements (breathing, sway, blinks) never stop.
+ *
+ * All of it is a function of the pose and the video time, so any moment can be
+ * drawn on its own. The torso carries the arms and the head along, and raised
+ * shoulders are compensated in the arm: where hands touch each other, the body
+ * or the face does not change.
+ */
+
+import { type Quat, IDENTITY, clamp, clamp01, conjugate, fromEuler, multiply, rotateVec, slerp, smoothstep, vLength, vSub } from "../math/quat";
+import { type Side, armBones } from "./bones";
+import { solveArmIk } from "./ik";
+import { palmPosition, worldTransform } from "./kinematics";
+import type { Pose } from "./pose";
+
+type Bones = Pose["bones"];
+
+const SIDES = ["right", "left"] as const;
+/** How a turn of the torso is shared along the spine. */
+const SPINE_SHARE = { spine: 0.3, chest: 0.35, upperChest: 0.35 } as const;
+export const EYE_BONES = ["leftEye", "rightEye"] as const;
+
+// --- torso and shoulders follow the hands -----------------------------------
+
+/** What the arms ask of the body. Angles in radians. */
+export interface Posture {
+  /** Forward lean. */
+  pitch: number;
+  /** Turn towards the signer's left. */
+  yaw: number;
+  /** Bend towards the signer's left. */
+  roll: number;
+  raiseRight: number;
+  raiseLeft: number;
+  reachRight: number;
+  reachLeft: number;
+  /** 1 when a hand is at the face: the head then stays with the torso. */
+  atFace: number;
+}
+
+export const POSTURE_KEYS = ["pitch", "yaw", "roll", "raiseRight", "raiseLeft", "reachRight", "reachLeft", "atFace"] as const satisfies readonly (keyof Posture)[];
+
+/** Center of the face above the head joint (m). */
+const FACE_ABOVE_HEAD_JOINT_M = 0.08;
+/** Palm-to-face distances between which the head gets tied to the torso. */
+const FACE_NEAR_M = 0.3;
+const FACE_FAR_M = 0.46;
+
+/** Reads the posture from where the palms are, compared with the idle pose. */
+export function postureOf(bones: Bones, rest: Bones): Posture {
+  const head = worldTransform("head", bones).position;
+  head[1] += FACE_ABOVE_HEAD_JOINT_M;
+  const side = (s: Side) => {
+    const palm = palmPosition(s, bones);
+    const [dx, dy, dz] = vSub(palm, palmPosition(s, rest));
+    return { dx, dy: Math.max(0, dy), dz: Math.max(0, dz), face: vLength(vSub(palm, head)) };
+  };
+  const r = side("right");
+  const l = side("left");
+  const raise = (dy: number) => 0.15 * smoothstep((dy - 0.15) / 0.65);
+  // Reaching across the body pulls the shoulder forward as well.
+  const reach = (dz: number, across: number) => clamp(0.2 * dz + 0.16 * Math.max(0, across), 0, 0.16);
+  return {
+    pitch: clamp(0.09 * (r.dz + l.dz) - 0.03 * (r.dy + l.dy), -0.04, 0.06),
+    yaw: clamp(0.2 * (r.dz - l.dz) + 0.1 * (r.dx + l.dx), -0.11, 0.11),
+    roll: clamp(-0.075 * (r.dy - l.dy), -0.06, 0.06),
+    raiseRight: raise(r.dy),
+    raiseLeft: raise(l.dy),
+    reachRight: reach(r.dz, r.dx),
+    reachLeft: reach(l.dz, -l.dx),
+    atFace: smoothstep((FACE_FAR_M - Math.min(r.face, l.face)) / (FACE_FAR_M - FACE_NEAR_M)),
+  };
+}
+
+/** Distance between posture samples (ms). Larger is calmer. */
+const POSTURE_STEP_MS = 130;
+const POSTURE_CACHE = 48;
+
+/**
+ * Smooths the posture over about half a second, so the heavy torso glides where
+ * the hands snap: a cubic B-spline through samples on a fixed time grid.
+ */
+export class PostureTrack {
+  private readonly samples = new Map<number, Posture>();
+
+  constructor(private readonly read: (t: number) => Posture) {}
+
+  /** Forget everything, after the timeline has changed. */
+  reset(): void {
+    this.samples.clear();
+  }
+
+  at(t: number): Posture {
+    const x = t / POSTURE_STEP_MS;
+    const i = Math.floor(x);
+    const f = x - i;
+    const weights = [(1 - f) ** 3 / 6, (3 * f ** 3 - 6 * f ** 2 + 4) / 6, (-3 * f ** 3 + 3 * f ** 2 + 3 * f + 1) / 6, f ** 3 / 6];
+    const out = Object.fromEntries(POSTURE_KEYS.map((k) => [k, 0])) as unknown as Posture;
+    weights.forEach((w, n) => {
+      const p = this.sample(i - 1 + n);
+      for (const k of POSTURE_KEYS) out[k] += w * p[k];
+    });
+    return out;
+  }
+
+  private sample(i: number): Posture {
+    let p = this.samples.get(i);
+    if (!p) {
+      p = this.read(i * POSTURE_STEP_MS);
+      if (this.samples.size >= POSTURE_CACHE) this.samples.delete(this.samples.keys().next().value!);
+      this.samples.set(i, p);
+    }
+    return p;
+  }
+}
+
+/** Leans and turns the torso; the head turns back so that the face stays on the viewer. */
+export function applyPosture(bones: Bones, p: Posture): void {
+  for (const side of SIDES) {
+    const raise = side === "right" ? p.raiseRight : p.raiseLeft;
+    const reach = side === "right" ? p.reachRight : p.reachLeft;
+    if (raise > 1e-4 || reach > 1e-4) moveShoulder(bones, side, raise, reach);
+  }
+  leanTorso(bones, p.pitch, p.yaw, p.roll, 0.75 * (1 - p.atFace));
+}
+
+/** Turns the spine; `steady` (0..1) is how much of the turn the head takes back. */
+function leanTorso(bones: Bones, pitch: number, yaw: number, roll: number, steady: number): void {
+  let turn: Quat = [...IDENTITY];
+  for (const [bone, share] of Object.entries(SPINE_SHARE)) {
+    const q = fromEuler(pitch * share, yaw * share, roll * share);
+    bones[bone] = multiply(bones[bone] ?? IDENTITY, q);
+    turn = multiply(turn, q);
+  }
+  const back = slerp(IDENTITY, conjugate(turn), steady * 0.5);
+  for (const bone of ["neck", "head"]) bones[bone] = multiply(back, bones[bone] ?? IDENTITY);
+}
+
+/** Moves a shoulder up and forward while the hand stays exactly where it is. */
+function moveShoulder(bones: Bones, side: Side, up: number, forward: number): void {
+  const b = armBones(side);
+  const sign = side === "right" ? 1 : -1;
+  const wrist = worldTransform(b.hand, bones).position;
+  const before = bones[b.shoulder] ?? IDENTITY;
+  const after = multiply(fromEuler(0, sign * forward, -sign * up), before);
+  bones[b.upperArm] = multiply(multiply(conjugate(after), before), bones[b.upperArm] ?? IDENTITY);
+  bones[b.shoulder] = after;
+  Object.assign(bones, solveArmIk(side, bones, wrist).bones);
+}
+
+// --- idle life --------------------------------------------------------------
+
+/** Pseudo-random number in 0..1 for an integer. */
+function hash(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** Slow drift in about -1..1 that never visibly repeats. */
+function drift(t: number, seed: number): number {
+  const s = t / 1000;
+  return 0.5 * Math.sin(s * 0.71 + seed) + 0.3 * Math.sin(s * 1.13 + 2.3 * seed) + 0.2 * Math.sin(s * 1.93 + 4.1 * seed);
+}
+
+const BREATH_MS = 4200;
+
+/** Breathing and the small sway of a standing person. `atFace` as in `Posture`. */
+export function applyIdleSway(bones: Bones, t: number, atFace: number): void {
+  const breath = Math.sin((2 * Math.PI * t) / BREATH_MS);
+  leanTorso(bones, -0.01 * breath + 0.008 * drift(t, 1), 0.016 * drift(t, 2), 0.01 * drift(t, 3), 0.6 * (1 - atFace));
+  const free = 1 - atFace;
+  const nod = fromEuler(0.016 * free * drift(t, 4), 0.024 * free * drift(t, 5), 0.014 * free * drift(t, 6));
+  bones.head = multiply(bones.head ?? IDENTITY, nod);
+}
+
+const BLINK_CLOSE_MS = 75;
+const BLINK_SHUT_MS = 45;
+const BLINK_OPEN_MS = 170;
+const BLINK_MS = BLINK_CLOSE_MS + BLINK_SHUT_MS + BLINK_OPEN_MS;
+/** On average one spontaneous blink per this time. */
+const BLINK_EVERY_MS = 3800;
+/** No spontaneous blink this close to one at the end of a clause. */
+const BLINK_APART_MS = 1100;
+
+function lid(sinceStart: number): number {
+  if (sinceStart <= 0 || sinceStart >= BLINK_MS) return 0;
+  if (sinceStart < BLINK_CLOSE_MS) return smoothstep(sinceStart / BLINK_CLOSE_MS);
+  return 1 - smoothstep((sinceStart - BLINK_CLOSE_MS - BLINK_SHUT_MS) / BLINK_OPEN_MS);
+}
+
+/**
+ * How closed the eyes are (0..1). Signers blink where a clause ends, so those
+ * blinks come first; the others fill the time in between irregularly.
+ */
+export function blinkAt(t: number, clauseEnds: readonly number[]): number {
+  let closed = 0;
+  for (const end of clauseEnds) closed = Math.max(closed, lid(t - end));
+  const cell = Math.floor(t / BLINK_EVERY_MS);
+  for (const c of [cell - 1, cell]) {
+    const start = (c + 0.1 + 0.75 * hash(c)) * BLINK_EVERY_MS;
+    if (clauseEnds.every((end) => Math.abs(end - start) > BLINK_APART_MS)) closed = Math.max(closed, lid(t - start));
+  }
+  return closed;
+}
+
+// --- eyes -------------------------------------------------------------------
+
+const MAX_EYE_YAW = 0.42;
+const MAX_EYE_PITCH = 0.3;
+/** Full weight of an ARKit `eyeLook*` shape, as an eye rotation. */
+const LOOK_SHAPE_RAD = 0.45;
+const FIXATION_MS = 1300;
+const SACCADE_MS = 45;
+
+/** Tiny jumps of the eyes between points on the viewer's face. */
+function fixation(t: number, seed: number): number {
+  const i = Math.floor(t / FIXATION_MS);
+  const point = (n: number) => 0.022 * (2 * hash(n * 2 + seed) - 1);
+  const jump = (i + 0.6 * hash(i + 50)) * FIXATION_MS;
+  return point(i - 1) + (point(i) - point(i - 1)) * smoothstep((t - jump) / SACCADE_MS);
+}
+
+const soft = (v: number, max: number) => max * Math.tanh(v / max);
+
+/**
+ * Keeps the eyes on their target while the head moves. Before this, the eye
+ * bones hold the direction to look in (identity: the viewer); afterwards they
+ * hold rotations relative to the head, within what eyes can do.
+ */
+export function applyGaze(pose: Pose, t: number, alive: boolean): void {
+  const toHead = conjugate(worldTransform("head", pose.bones).rotation);
+  const look = (name: string) => {
+    const v = pose.expressions[name] ?? 0;
+    delete pose.expressions[name];
+    return LOOK_SHAPE_RAD * v;
+  };
+  for (const bone of EYE_BONES) {
+    const left = bone === "leftEye";
+    const side = left ? "Left" : "Right";
+    const d = rotateVec(multiply(toHead, pose.bones[bone] ?? IDENTITY), [0, 0, 1]);
+    let yaw = Math.atan2(d[0], d[2]);
+    let pitch = -Math.atan2(d[1], Math.hypot(d[0], d[2]));
+    const out = look(`eyeLookOut${side}`) - look(`eyeLookIn${side}`);
+    yaw += left ? out : -out;
+    pitch += look(`eyeLookDown${side}`) - look(`eyeLookUp${side}`);
+    if (alive) {
+      yaw += fixation(t, 0);
+      pitch += 0.6 * fixation(t, 1);
+    }
+    pose.bones[bone] = fromEuler(soft(pitch, MAX_EYE_PITCH), soft(yaw, MAX_EYE_YAW), 0);
+  }
+}
+
+/** Closes the lids by `closed` (0..1) on top of the sign's own expression. */
+export function applyBlink(expressions: Record<string, number>, closed: number): void {
+  if (closed <= 0) return;
+  for (const side of ["Left", "Right"]) {
+    expressions[`eyeBlink${side}`] = clamp01(Math.max(expressions[`eyeBlink${side}`] ?? 0, closed));
+    for (const open of [`eyeWide${side}`, `eyeSquint${side}`]) if (expressions[open]) expressions[open]! *= 1 - closed;
+  }
+}
+
+/** Leans the torso with a clause (questions lean in). */
+export function applyClauseLean(bones: Bones, pitch: number, atFace: number): void {
+  if (Math.abs(pitch) > 1e-4) leanTorso(bones, pitch, 0, 0, 0.5 * (1 - atFace));
+}

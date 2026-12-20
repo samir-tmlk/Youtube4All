@@ -16,6 +16,8 @@ import type { SkinLoader } from "./skinRegistry";
 /** Right thumb direction in the engine's rest pose (mirrored for the left hand). */
 const THUMB_DIR = new Vector3(-0.6, -0.15, 0.78).normalize();
 const EYES_ABOVE_HEAD_JOINT_M = 0.07;
+/** Weight of the lid shapes per radian the eyes look up or down: lids ride on the eyeballs. */
+const LID_FOLLOW_PER_RAD = 1.7;
 
 interface JointLink {
   proxy: Object3D;
@@ -55,6 +57,8 @@ export class MhrAvatar implements AvatarRig {
   private readonly wrists: JointLink[] = [];
   private readonly twists: TwistChain[] = [];
   private readonly morphs = new Map<string, { mesh: Mesh; index: number }[]>();
+  /** Expression weights as set from outside, before the lids follow the eyes. */
+  private readonly weights = new Map<string, number>();
   private readonly qa = new Quaternion();
   private readonly qb = new Quaternion();
   private readonly qRoot = new Quaternion();
@@ -90,6 +94,11 @@ export class MhrAvatar implements AvatarRig {
   }
 
   setExpression(name: string, weight: number): void {
+    this.weights.set(name, weight);
+    this.morph(name, weight);
+  }
+
+  private morph(name: string, weight: number): void {
     for (const { mesh, index } of this.morphs.get(name) ?? []) mesh.morphTargetInfluences![index] = weight;
   }
 
@@ -109,6 +118,13 @@ export class MhrAvatar implements AvatarRig {
       this.drive(link);
     }
     this.root.updateMatrixWorld(true);
+    for (const side of ["Left", "Right"] as const) {
+      const eye = this.proxies.get(`${side.toLowerCase()}Eye`)!.quaternion;
+      const down = LID_FOLLOW_PER_RAD * 2 * Math.atan2(eye.x, eye.w);
+      for (const [name, follow] of [[`eyeLookDown${side}`, down], [`eyeLookUp${side}`, -down]] as const) {
+        this.morph(name, Math.min(1, Math.max(0, follow) + (this.weights.get(name) ?? 0)));
+      }
+    }
   }
 
   dispose(): void {
@@ -147,6 +163,8 @@ export class MhrAvatar implements AvatarRig {
       ["upperChest", "c_spine3", "chest"],
       ["neck", "c_neck", "upperChest"],
       ["head", "c_head", "neck"],
+      ["leftEye", "l_eye", "head"],
+      ["rightEye", "r_eye", "head"],
     ];
     for (const side of ["right", "left"] as const) {
       const s = `${side[0]}_`;

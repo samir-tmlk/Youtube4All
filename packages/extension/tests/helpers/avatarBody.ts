@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { Object3D, Vector3 } from "three";
+import { Matrix4, Object3D, Vector3 } from "three";
 import { segmentDistance } from "@/core/engine/armContact";
 import { MhrAvatar } from "@/core/engine/mhrAvatar";
 import type { Pose } from "@/core/engine/pose";
@@ -74,6 +74,7 @@ export class AvatarBody {
   private readonly head = new Map<string, number>();
   private readonly headCenter = new Vector3();
   private readonly headRest = new Vector3();
+  private readonly chestRest = new Matrix4();
 
   constructor(path = resolve(__dirname, "../../../../packs/asl-starter/avatars/woman-a.glb")) {
     const { gltf, read } = readGlb(path);
@@ -106,6 +107,7 @@ export class AvatarBody {
     this.buildOutlines([...skin, ...vertices(["outfit"]).filter((v) => TORSO_JOINTS.test(v.joint))]);
     this.rig = new MhrAvatar("woman-a", this.model);
     this.rig.update();
+    this.chestRest.copy(this.rig.getBone("upperChest")!.matrixWorld);
   }
 
   pose({ bones }: Pose): void {
@@ -135,10 +137,14 @@ export class AvatarBody {
   bodyOverlap(): Overlap {
     let worst: Overlap = { depth: 0, parts: "" };
     const toHead = this.joint("c_head").matrixWorld.clone().invert();
+    const chest = this.rig.getBone("upperChest")!;
+    const untilt = chest.matrixWorld.clone().invert().premultiply(this.chestRest);
     for (const side of ["right", "left"] as const) {
       for (const { finger, line } of this.segments(side)) {
         const p = new Vector3(...line[1]);
-        const inTorso = (this.torso.get(torsoKey(p)) ?? 0) - Math.hypot(p.x, p.z);
+        // The outline was measured on an upright torso.
+        const upright = p.clone().applyMatrix4(untilt);
+        const inTorso = (this.torso.get(torsoKey(upright)) ?? 0) - Math.hypot(upright.x, upright.z);
         if (inTorso > worst.depth) worst = { depth: inTorso, parts: `${side} ${finger} / torso` };
         const local = p.applyMatrix4(toHead).sub(this.headCenter);
         const inHead = (this.head.get(directionKey(local)) ?? 0) - local.length();

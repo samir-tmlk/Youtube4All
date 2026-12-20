@@ -23,18 +23,19 @@ export function clonePose(p: Pose): Pose {
 }
 
 /**
- * Relaxed idle pose: arms lowered along the body with a slight elbow bend.
+ * Relaxed idle pose: upper arms beside the body, elbows a little bent and the hands
+ * in front of the thighs, as people stand when they are at ease.
  * In VRM 1.0 normalized space the right arm points to -X, so lowering it is a
  * positive rotation about Z (and negative for the left arm).
  */
 export const REST_POSE: Readonly<Pose> = Object.freeze({
   bones: {
-    rightUpperArm: fromEuler(0, 0.12, 1.22),
-    rightLowerArm: fromEuler(0, 0.35, 0),
-    rightHand: fromEuler(0, 0, 0.05),
-    leftUpperArm: fromEuler(0, -0.12, -1.22),
-    leftLowerArm: fromEuler(0, -0.35, 0),
-    leftHand: fromEuler(0, 0, -0.05),
+    rightUpperArm: fromEuler(-0.2, 0.2, 1.4),
+    rightLowerArm: fromEuler(0, 0.7, 0),
+    rightHand: fromEuler(0.1, 0, 0.05),
+    leftUpperArm: fromEuler(-0.2, -0.2, -1.4),
+    leftLowerArm: fromEuler(0, -0.7, 0),
+    leftHand: fromEuler(0.1, 0, -0.05),
   },
   expressions: {},
 });

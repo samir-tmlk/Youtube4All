@@ -67,10 +67,19 @@ describe("MhrAvatar", () => {
   });
 
   it("ships the face shapes that carry ASL grammar", () => {
-    const names: string[] = gltf.meshes[0].extras.targetNames;
+    const names: string[] = gltf.meshes.find((m: { name: string }) => m.name === "face").extras.targetNames;
     for (const n of ["browInnerUp", "browDownLeft", "browOuterUpRight", "eyeBlinkLeft", "eyeSquintRight", "jawOpen", "mouthPucker", "cheekPuff"]) {
       expect(names).toContain(n);
     }
+  });
+
+  it("turns real eyeballs, which the lids follow", () => {
+    const meshes = (gltf.meshes as { name: string }[]).map((m) => m.name);
+    expect(meshes).toContain("eyes");
+    const before = turn("l_eye");
+    avatar.getBone("leftEye")!.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), 0.3);
+    avatar.update();
+    expect(before.angleTo(turn("l_eye"))).toBeCloseTo(0.3, 3);
   });
 
   it("rejects a file without the MHR skeleton", () => {
