@@ -8,7 +8,7 @@
   "source": "mocap_mediapipe",
   "anchor_hand": "left",
   "stroke": {
-    "start_ms": 0,
+    "start_ms": 33,
     "end_ms": 700
   },
   "bone_tracks": {

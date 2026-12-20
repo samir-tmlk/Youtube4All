@@ -8,8 +8,8 @@
   "source": "mocap_mediapipe",
   "anchor_hand": "right",
   "stroke": {
-    "start_ms": 0,
-    "end_ms": 433
+    "start_ms": 33,
+    "end_ms": 967
   },
   "bone_tracks": {
     "rightThumbMetacarpal": [
