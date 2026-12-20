@@ -20,57 +20,57 @@
 | Total Clips Evaluated | 171 |
 | Overlapping Recognizer Vocab Clips | 171 |
 | Out-of-Vocab Clips | 0 |
-| Pack QC Top-1 Accuracy | **49.12%** (95% Wilson CI: 41.7%–56.5%) |
-| Pack QC Top-5 Accuracy | **77.19%** (95% Wilson CI: 70.3%–82.8%) |
-| Mean Target Confidence | **0.3004** |
+| Pack QC Top-1 Accuracy | **43.27%** (95% Wilson CI: 36.1%–50.8%) |
+| Pack QC Top-5 Accuracy | **77.78%** (95% Wilson CI: 71.0%–83.4%) |
+| Mean Target Confidence | **0.2746** |
 
 ## 3. Breakdown by Clip Source (Mocap vs Procedural)
 
 | Clip Source | In-Vocab Clips | Top-1 Accuracy | Top-5 Accuracy | Mean Target Conf |
 | :--- | :---: | :---: | :---: | :---: |
-| `mocap_mediapipe` | 171 | 49.12% | 77.19% | 0.3004 |
+| `mocap_mediapipe` | 171 | 43.27% | 77.78% | 0.2746 |
 
 ## 5. Lowest-Confidence & Misclassified Clips (Take Re-Selection Queue)
 
 | Sign ID | Source | Target Conf | Top-1 Pred (Conf) | Top-5 Hit |
 | :--- | :--- | :---: | :--- | :---: |
-| `UP` | `mocap_mediapipe` | 0.0001 | `PENNY` (0.750) | No |
-| `AFTER` | `mocap_mediapipe` | 0.0002 | `WOOD` (0.424) | No |
-| `THIRSTY` | `mocap_mediapipe` | 0.0002 | `SUCK` (0.251) | No |
-| `BEFORE` | `mocap_mediapipe` | 0.0008 | `DOESNTMATTER` (0.215) | No |
-| `BECAUSE` | `mocap_mediapipe` | 0.0013 | `SCARMEMORY` (0.036) | No |
-| `PENCIL` | `mocap_mediapipe` | 0.0022 | `PRIEST` (0.080) | No |
-| `HATE` | `mocap_mediapipe` | 0.0023 | `WRESTLE` (0.065) | No |
-| `QUIET` | `mocap_mediapipe` | 0.0024 | `DIVIDE` (0.431) | No |
-| `SAD` | `mocap_mediapipe` | 0.0026 | `HARMONICA` (0.428) | No |
-| `HORSE` | `mocap_mediapipe` | 0.0029 | `BASKETBALL` (0.577) | No |
-| `ELEPHANT` | `mocap_mediapipe` | 0.0030 | `BOTTOM` (0.104) | No |
-| `FACE` | `mocap_mediapipe` | 0.0033 | `FAULT` (0.635) | No |
-| `STAIRS` | `mocap_mediapipe` | 0.0041 | `TWINS` (0.194) | No |
-| `CHAIR` | `mocap_mediapipe` | 0.0042 | `SALT` (0.537) | No |
-| `CLOSE` | `mocap_mediapipe` | 0.0044 | `CHEAP` (0.072) | No |
-| `BUG` | `mocap_mediapipe` | 0.0049 | `GUM` (0.340) | No |
-| `ALL` | `mocap_mediapipe` | 0.0053 | `ARRIVE` (0.075) | No |
-| `MAKE` | `mocap_mediapipe` | 0.0059 | `CREATE` (0.253) | No |
-| `ANIMAL` | `mocap_mediapipe` | 0.0061 | `NAILCLIPPER` (0.099) | No |
-| `REFRIGERATOR` | `mocap_mediapipe` | 0.0061 | `MICROWAVE` (0.114) | No |
+| `AFTER` | `mocap_mediapipe` | 0.0002 | `WOOD` (0.539) | No |
+| `UP` | `mocap_mediapipe` | 0.0004 | `PENNY` (0.548) | No |
+| `ANIMAL` | `mocap_mediapipe` | 0.0010 | `NAILCLIPPER` (0.145) | No |
+| `FACE` | `mocap_mediapipe` | 0.0012 | `HAIRDRYER` (0.343) | No |
+| `ELEPHANT` | `mocap_mediapipe` | 0.0015 | `PIG` (0.105) | No |
+| `THIRSTY` | `mocap_mediapipe` | 0.0016 | `SUCK` (0.291) | No |
+| `HATE` | `mocap_mediapipe` | 0.0017 | `AMERICA` (0.111) | No |
+| `SHOWER` | `mocap_mediapipe` | 0.0018 | `SUNBATHE` (0.782) | No |
+| `BEFORE` | `mocap_mediapipe` | 0.0021 | `DOESNTMATTER` (0.294) | No |
+| `STAIRS` | `mocap_mediapipe` | 0.0021 | `LIE` (0.124) | No |
+| `BECAUSE` | `mocap_mediapipe` | 0.0025 | `BLACK` (0.123) | No |
+| `BOOK` | `mocap_mediapipe` | 0.0033 | `OPENWALLET` (0.067) | No |
+| `WILL` | `mocap_mediapipe` | 0.0036 | `COOL` (0.387) | No |
+| `FINISH` | `mocap_mediapipe` | 0.0040 | `BALANCE` (0.355) | No |
+| `JUMP` | `mocap_mediapipe` | 0.0040 | `FORK` (0.811) | No |
+| `QUIET` | `mocap_mediapipe` | 0.0040 | `DIVIDE` (0.193) | No |
+| `REFRIGERATOR` | `mocap_mediapipe` | 0.0045 | `MICROWAVE` (0.161) | No |
+| `CLOSE` | `mocap_mediapipe` | 0.0048 | `PLAN` (0.051) | No |
+| `CHAIR` | `mocap_mediapipe` | 0.0052 | `SALT` (0.667) | Yes |
+| `HORSE` | `mocap_mediapipe` | 0.0053 | `BASKETBALL` (0.173) | No |
 
 ## 6. Top Confusion Pairs
 
 | True Sign | Predicted Sign | Count |
 | :--- | :--- | :---: |
-| `UP` | `PENNY` | 1 |
 | `AFTER` | `WOOD` | 1 |
+| `UP` | `PENNY` | 1 |
+| `ANIMAL` | `NAILCLIPPER` | 1 |
+| `FACE` | `HAIRDRYER` | 1 |
+| `ELEPHANT` | `PIG` | 1 |
 | `THIRSTY` | `SUCK` | 1 |
+| `HATE` | `AMERICA` | 1 |
+| `SHOWER` | `SUNBATHE` | 1 |
 | `BEFORE` | `DOESNTMATTER` | 1 |
-| `BECAUSE` | `SCARMEMORY` | 1 |
-| `PENCIL` | `PRIEST` | 1 |
-| `HATE` | `WRESTLE` | 1 |
-| `QUIET` | `DIVIDE` | 1 |
-| `SAD` | `HARMONICA` | 1 |
-| `HORSE` | `BASKETBALL` | 1 |
-| `ELEPHANT` | `BOTTOM` | 1 |
-| `FACE` | `FAULT` | 1 |
-| `STAIRS` | `TWINS` | 1 |
-| `CHAIR` | `SALT` | 1 |
-| `CLOSE` | `CHEAP` | 1 |
+| `STAIRS` | `LIE` | 1 |
+| `BECAUSE` | `BLACK` | 1 |
+| `BOOK` | `OPENWALLET` | 1 |
+| `WILL` | `COOL` | 1 |
+| `FINISH` | `BALANCE` | 1 |
+| `JUMP` | `FORK` | 1 |

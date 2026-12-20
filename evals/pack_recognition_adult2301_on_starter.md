@@ -20,58 +20,58 @@
 | Total Clips Evaluated | 291 |
 | Overlapping Recognizer Vocab Clips | 242 |
 | Out-of-Vocab Clips | 49 |
-| Pack QC Top-1 Accuracy | **7.85%** (95% Wilson CI: 5.1%–11.9%) |
-| Pack QC Top-5 Accuracy | **26.03%** (95% Wilson CI: 20.9%–31.9%) |
-| Mean Target Confidence | **0.0463** |
+| Pack QC Top-1 Accuracy | **8.26%** (95% Wilson CI: 5.4%–12.4%) |
+| Pack QC Top-5 Accuracy | **24.79%** (95% Wilson CI: 19.8%–30.6%) |
+| Mean Target Confidence | **0.0509** |
 
 ## 3. Breakdown by Clip Source (Mocap vs Procedural)
 
 | Clip Source | In-Vocab Clips | Top-1 Accuracy | Top-5 Accuracy | Mean Target Conf |
 | :--- | :---: | :---: | :---: | :---: |
-| `mocap_mediapipe` | 207 | 9.18% | 28.99% | 0.0526 |
+| `mocap_mediapipe` | 207 | 9.66% | 27.54% | 0.0579 |
 | `procedural` | 35 | 0.00% | 8.57% | 0.0093 |
 
 ## 5. Lowest-Confidence & Misclassified Clips (Take Re-Selection Queue)
 
 | Sign ID | Source | Target Conf | Top-1 Pred (Conf) | Top-5 Hit |
 | :--- | :--- | :---: | :--- | :---: |
-| `ARM` | `mocap_mediapipe` | 0.0000 | `HEARING` (0.787) | No |
-| `BED` | `mocap_mediapipe` | 0.0000 | `FRUSTRATE` (0.947) | No |
-| `CAN` | `mocap_mediapipe` | 0.0000 | `BALANCE` (0.328) | No |
+| `ARM` | `mocap_mediapipe` | 0.0000 | `HEARING` (0.886) | No |
+| `BATH` | `mocap_mediapipe` | 0.0000 | `CANADA` (0.624) | No |
+| `BED` | `mocap_mediapipe` | 0.0000 | `FRUSTRATE` (0.676) | No |
+| `CAN` | `mocap_mediapipe` | 0.0000 | `BALANCE` (0.123) | No |
 | `COMPUTER` | `procedural` | 0.0000 | `PANTS` (0.141) | No |
-| `FAST` | `mocap_mediapipe` | 0.0000 | `SATURDAY` (0.571) | No |
-| `HIDE` | `mocap_mediapipe` | 0.0000 | `DELEGATE` (0.331) | No |
-| `LAMP` | `mocap_mediapipe` | 0.0000 | `NOSE` (0.239) | No |
-| `MAKE` | `mocap_mediapipe` | 0.0000 | `MILK` (0.323) | No |
-| `NAPKIN` | `mocap_mediapipe` | 0.0000 | `CANDY` (0.075) | No |
-| `WET` | `mocap_mediapipe` | 0.0000 | `SUNBATHE` (0.429) | No |
+| `DROP` | `mocap_mediapipe` | 0.0000 | `STAPLER` (0.060) | No |
+| `FAST` | `mocap_mediapipe` | 0.0000 | `SATURDAY` (0.546) | No |
+| `HAIR` | `mocap_mediapipe` | 0.0000 | `HATBRIM` (0.479) | No |
+| `HIDE` | `mocap_mediapipe` | 0.0000 | `SELF` (0.151) | No |
+| `LAMP` | `mocap_mediapipe` | 0.0000 | `NOSE` (0.328) | No |
+| `MAKE` | `mocap_mediapipe` | 0.0000 | `MILK` (0.377) | No |
+| `NAPKIN` | `mocap_mediapipe` | 0.0000 | `CANDY` (0.111) | No |
 | `WORK` | `procedural` | 0.0000 | `KANGAROO` (0.429) | No |
-| `BAD` | `mocap_mediapipe` | 0.0001 | `SLIDE` (0.236) | No |
-| `BATH` | `mocap_mediapipe` | 0.0001 | `CANADA` (0.468) | No |
-| `BEDROOM` | `mocap_mediapipe` | 0.0001 | `INVITE` (0.392) | No |
-| `CARROT` | `mocap_mediapipe` | 0.0001 | `CANDY` (0.494) | No |
-| `CHEEK` | `mocap_mediapipe` | 0.0001 | `PENNY` (0.048) | No |
-| `CLEAN` | `mocap_mediapipe` | 0.0001 | `BLOUSE` (0.218) | No |
-| `CLOSET` | `mocap_mediapipe` | 0.0001 | `GREECE` (0.082) | No |
-| `DRAWER` | `mocap_mediapipe` | 0.0001 | `MILK` (0.111) | No |
-| `DROP` | `mocap_mediapipe` | 0.0001 | `NOTYET` (0.125) | No |
+| `CAR` | `mocap_mediapipe` | 0.0001 | `DONKEY` (0.192) | No |
+| `CARROT` | `mocap_mediapipe` | 0.0001 | `CORN` (0.680) | No |
+| `CHEEK` | `mocap_mediapipe` | 0.0001 | `HEADACHE` (0.121) | No |
+| `DRAWER` | `mocap_mediapipe` | 0.0001 | `FLIPSWITCH` (0.168) | No |
+| `FRIEND` | `procedural` | 0.0001 | `SOCIAL` (0.181) | No |
+| `GIFT` | `mocap_mediapipe` | 0.0001 | `GARLIC` (0.099) | No |
+| `HEAR` | `mocap_mediapipe` | 0.0001 | `BALANCE` (0.070) | No |
 
 ## 6. Top Confusion Pairs
 
 | True Sign | Predicted Sign | Count |
 | :--- | :--- | :---: |
 | `ARM` | `HEARING` | 1 |
+| `BATH` | `CANADA` | 1 |
 | `BED` | `FRUSTRATE` | 1 |
 | `CAN` | `BALANCE` | 1 |
 | `COMPUTER` | `PANTS` | 1 |
+| `DROP` | `STAPLER` | 1 |
 | `FAST` | `SATURDAY` | 1 |
-| `HIDE` | `DELEGATE` | 1 |
+| `HAIR` | `HATBRIM` | 1 |
+| `HIDE` | `SELF` | 1 |
 | `LAMP` | `NOSE` | 1 |
 | `MAKE` | `MILK` | 1 |
 | `NAPKIN` | `CANDY` | 1 |
-| `WET` | `SUNBATHE` | 1 |
 | `WORK` | `KANGAROO` | 1 |
-| `BAD` | `SLIDE` | 1 |
-| `BATH` | `CANADA` | 1 |
-| `BEDROOM` | `INVITE` | 1 |
-| `CARROT` | `CANDY` | 1 |
+| `CAR` | `DONKEY` | 1 |
+| `CARROT` | `CORN` | 1 |

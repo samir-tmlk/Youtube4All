@@ -934,3 +934,86 @@ def test_retarget_v2_sagittal_mcp_ignores_lateral_splay() -> None:
     # For flat splayed fingers, flexion component q.z must be ~0 (not fake +20 deg curl!)
     for finger in ("Index", "Middle", "Ring", "Little"):
         assert abs(quats[f"right{finger}Proximal"][2]) < 0.05
+
+
+def test_retarget_v2_asymmetric_head_clearance_minimum_distance() -> None:
+    """Verify exact asymmetric head-clearance leaves exterior points untouched and clears interior
+    points by the minimum Euclidean distance."""
+    import math
+
+    from motion_pipeline.retarget_vrm import (
+        _HEAD_CENTER_CANON,
+        _HEAD_RX_M,
+        _HEAD_RY_UP_M,
+        _HEAD_RZ_FWD_M,
+        _push_out_of_head_clearance,
+    )
+
+    cx, cy, cz = _HEAD_CENTER_CANON
+    # Point 1 cm in front of the exact face surface (rz_fwd = 0.061 + 0.008 = 0.069) must not move
+    p_out = (cx, cy, cz + _HEAD_RZ_FWD_M + 0.010)
+    assert _push_out_of_head_clearance(p_out) == p_out
+
+    # Point 1 cm inside the front face must move forward by ~1 cm (minimum distance), NOT 10 cm
+    p_in_front = (cx, cy, cz + _HEAD_RZ_FWD_M - 0.010)
+    p_fixed_front = _push_out_of_head_clearance(p_in_front)
+    move_front = math.dist(p_in_front, p_fixed_front)
+    assert 0.0095 <= move_front <= 0.0115
+    assert p_fixed_front[2] >= cz + _HEAD_RZ_FWD_M
+
+    # Point 1 cm inside the right side of the head (near the ear) must move sideways by ~1 cm
+    p_in_side = (cx - (_HEAD_RX_M - 0.010), cy, cz)
+    p_fixed_side = _push_out_of_head_clearance(p_in_side)
+    move_side = math.dist(p_in_side, p_fixed_side)
+    assert 0.0095 <= move_side <= 0.0115
+    assert p_fixed_side[0] <= cx - _HEAD_RX_M
+
+    # Point 1 cm inside the crown (+Y) must move upward by ~1 cm
+    p_in_top = (cx, cy + _HEAD_RY_UP_M - 0.010, cz)
+    p_fixed_top = _push_out_of_head_clearance(p_in_top)
+    move_top = math.dist(p_in_top, p_fixed_top)
+    assert 0.0095 <= move_top <= 0.0115
+    assert p_fixed_top[1] >= cy + _HEAD_RY_UP_M
+
+
+def test_evaluate_pack_markdown_pins_x17_after_revision() -> None:
+    """Verify render_pack_report_markdown displays the pinned after_rev instead of HEAD."""
+    from motion_pipeline.recognition.evaluate_pack import render_pack_report_markdown
+
+    pack_report = {
+        "pack_id": "asl-starter",
+        "total_clips": 291,
+        "in_vocab_clips": 249,
+        "out_of_vocab_clips": 42,
+        "overall": {
+            "count": 249,
+            "top1_acc": 0.50,
+            "top5_acc": 0.75,
+            "top1_ci95": [0.44, 0.56],
+            "top5_ci95": [0.69, 0.80],
+            "mean_target_conf": 0.42,
+        },
+        "by_source": {},
+        "lowest_confidence_clips": [],
+        "top_confusion_pairs": [],
+    }
+    x17_ablation = {
+        "baseline_rev": "961d21a",
+        "after_rev": "6b30e84",
+        "paired_clips": 249,
+        "before": {"top1_acc": 0.40, "top5_acc": 0.65, "mean_target_conf": 0.35},
+        "after": {"top1_acc": 0.46, "top5_acc": 0.73, "mean_target_conf": 0.41},
+        "delta": {
+            "top1_pp": 6.0,
+            "top5_pp": 8.0,
+            "mean_target_conf": 0.06,
+            "flipped_wrong_to_right": 20,
+            "flipped_right_to_wrong": 5,
+        },
+        "top_gains": [],
+        "top_drops": [],
+    }
+    md = render_pack_report_markdown(pack_report, x17_ablation=x17_ablation)
+    assert "(`961d21a` vs `6b30e84`)" in md
+    assert "(`961d21a` vs `HEAD`)" not in md
+

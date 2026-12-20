@@ -236,10 +236,289 @@ def _quat_from_axis_angle(axis: Vec3, angle_rad: float) -> Quat:
     return normalize_quat((axis[0] * s, axis[1] * s, axis[2] * s, math.cos(half)))
 
 
-# Canonical VRM 1.0 arm geometry (meters), matching packages/sign-dsl/conventions/vrm1_canonical.json
+# Canonical VRM 1.0 arm geometry (meters), matching packages/sign-dsl/conventions/vrm1_canonical.json,
+# plus realistic avatar (woman-a.glb) arm lengths in canonical shoulder-width (0.32 m) units so
+# head-clearance checks account for the shorter realistic upper arm without bloating the head volume.
 _VRM_SHOULDER_WIDTH_M = 0.32
 _VRM_UPPER_ARM_M = 0.27
 _VRM_LOWER_ARM_M = 0.24
+_REALISTIC_UPPER_ARM_M = 0.2336
+_REALISTIC_LOWER_ARM_M = 0.2456
+
+# Canonical VRM 1.0 right-hand finger layout relative to wrist (left mirrors X), matching handGeometry.ts.
+_VRM_RIGHT_FINGER_LAYOUT: tuple[tuple[str, Vec3, Vec3, tuple[float, float, float]], ...] = (
+    ("Thumb", (-0.020, -0.006, 0.026), (-0.6, -0.15, 0.78), (0.040, 0.032, 0.028)),
+    ("Index", (-0.088, 0.0, 0.026), (-1.0, 0.0, 0.0), (0.044, 0.027, 0.022)),
+    ("Middle", (-0.092, 0.0, 0.008), (-1.0, 0.0, 0.0), (0.048, 0.030, 0.023)),
+    ("Ring", (-0.088, 0.0, -0.010), (-1.0, 0.0, 0.0), (0.045, 0.028, 0.022)),
+    ("Little", (-0.080, 0.0, -0.027), (-1.0, 0.0, 0.0), (0.036, 0.022, 0.019)),
+)
+_VRM_PALM_LEN_M = 0.078
+_VRM_FINGER_STAGE_SUFFIXES: dict[str, tuple[str, str, str]] = {
+    "Thumb": ("ThumbMetacarpal", "ThumbProximal", "ThumbDistal"),
+    "Index": ("IndexProximal", "IndexIntermediate", "IndexDistal"),
+    "Middle": ("MiddleProximal", "MiddleIntermediate", "MiddleDistal"),
+    "Ring": ("RingProximal", "RingIntermediate", "RingDistal"),
+    "Little": ("LittleProximal", "LittleIntermediate", "LittleDistal"),
+}
+
+
+def _vrm_hand_world_offsets(
+    side: str,
+    q_hand_world: Quat,
+    finger_quats: dict[str, Quat] | None = None,
+) -> list[Vec3]:
+    """Compute canonical VRM hand joint offsets (wrist, MCPs, PIPs, DIPs, fingertips) in world space
+    relative to the wrist joint."""
+    offsets: list[Vec3] = [(0.0, 0.0, 0.0)]
+    sx = 1.0 if side == "right" else -1.0
+    fq = finger_quats or {}
+    identity: Quat = (0.0, 0.0, 0.0, 1.0)
+    for finger, base_r, dir_r, lengths in _VRM_RIGHT_FINGER_LAYOUT:
+        base: Vec3 = (base_r[0] * sx, base_r[1], base_r[2])
+        along = _unit((dir_r[0] * sx, dir_r[1], dir_r[2])) or (-sx, 0.0, 0.0)
+        pos = _quat_rotate_vec(q_hand_world, base)
+        offsets.append(pos)
+        rot = q_hand_world
+        for suffix, seg_len in zip(_VRM_FINGER_STAGE_SUFFIXES[finger], lengths, strict=True):
+            q_seg = fq.get(f"{side}{suffix}", identity)
+            rot = quat_mul(rot, q_seg)
+            step = _quat_rotate_vec(rot, (along[0] * seg_len, along[1] * seg_len, along[2] * seg_len))
+            pos = (pos[0] + step[0], pos[1] + step[1], pos[2] + step[2])
+            offsets.append(pos)
+    return offsets
+
+
+# Exact realistic avatar head geometry in canonical VRM 1.0 mid-shoulder coordinates
+# (shoulder_width = 0.32 m, origin = mid-shoulder), measured from woman-a.glb:
+#   center: (0.0, 0.160, 0.108)
+#   extents: sideways 0.081, up 0.107, down 0.079, forward 0.061, back 0.114
+# Inflated by typical finger capsule radius (~0.008 m) so face-contact signs stay within <1-2 cm.
+_HEAD_CENTER_CANON: Vec3 = (0.0, 0.160, 0.108)
+_HEAD_JOINT_CANON: Vec3 = (0.0, 0.107, 0.062)
+_HEAD_CENTER_LOCAL: Vec3 = (
+    _HEAD_CENTER_CANON[0] - _HEAD_JOINT_CANON[0],
+    _HEAD_CENTER_CANON[1] - _HEAD_JOINT_CANON[1],
+    _HEAD_CENTER_CANON[2] - _HEAD_JOINT_CANON[2],
+)
+_HEAD_FINGER_RADIUS_M = 0.008
+_HEAD_RX_M = 0.081 + _HEAD_FINGER_RADIUS_M
+_HEAD_RY_UP_M = 0.107 + _HEAD_FINGER_RADIUS_M
+_HEAD_RY_DOWN_M = 0.079 + _HEAD_FINGER_RADIUS_M
+_HEAD_RZ_FWD_M = 0.061 + _HEAD_FINGER_RADIUS_M
+_HEAD_RZ_BACK_M = 0.114 + _HEAD_FINGER_RADIUS_M
+
+
+def _closest_point_on_ellipsoid_interior(p: Vec3, axes: Vec3) -> Vec3:
+    """Return the exact minimum-Euclidean-distance point on `(x/a)^2+(y/b)^2+(z/c)^2 = 1`
+    for an interior point `p` (Eberly's safeguarded root-finding algorithm)."""
+    signs = (1.0 if p[0] >= 0.0 else -1.0, 1.0 if p[1] >= 0.0 else -1.0, 1.0 if p[2] >= 0.0 else -1.0)
+    abs_p = (abs(p[0]), abs(p[1]), abs(p[2]))
+
+    # Sort coordinates so e0 >= e1 >= e2 > 0
+    order = sorted((0, 1, 2), key=lambda idx: axes[idx], reverse=True)
+    e0, e1, e2 = axes[order[0]], axes[order[1]], axes[order[2]]
+    y0, y1, y2 = abs_p[order[0]], abs_p[order[1]], abs_p[order[2]]
+
+    if y2 > 1e-12:
+        t_lo = -e2 * e2 + e2 * y2
+        t_hi = 0.0
+        for _ in range(32):
+            t_mid = 0.5 * (t_lo + t_hi)
+            r0 = e0 * y0 / (t_mid + e0 * e0)
+            r1 = e1 * y1 / (t_mid + e1 * e1)
+            r2 = e2 * y2 / (t_mid + e2 * e2)
+            if r0 * r0 + r1 * r1 + r2 * r2 - 1.0 > 0.0:
+                t_lo = t_mid
+            else:
+                t_hi = t_mid
+        t = 0.5 * (t_lo + t_hi)
+        x0 = e0 * e0 * y0 / (t + e0 * e0)
+        x1 = e1 * e1 * y1 / (t + e1 * e1)
+        x2 = e2 * e2 * y2 / (t + e2 * e2)
+    else:
+        # Point lies on the y2 == 0 symmetry plane; check 3D interior evolute
+        de0 = e0 * e0 - e2 * e2
+        de1 = e1 * e1 - e2 * e2
+        in_evolute = False
+        if de0 > 1e-12 and de1 > 1e-12:
+            r0 = e0 * y0 / de0
+            r1 = e1 * y1 / de1
+            if r0 * r0 + r1 * r1 < 1.0:
+                x0 = e0 * r0
+                x1 = e1 * r1
+                x2 = e2 * math.sqrt(max(0.0, 1.0 - r0 * r0 - r1 * r1))
+                in_evolute = True
+        if not in_evolute:
+            x2 = 0.0
+            if y1 > 1e-12:
+                t_lo = -e1 * e1 + e1 * y1
+                t_hi = 0.0
+                for _ in range(32):
+                    t_mid = 0.5 * (t_lo + t_hi)
+                    r0 = e0 * y0 / (t_mid + e0 * e0)
+                    r1 = e1 * y1 / (t_mid + e1 * e1)
+                    if r0 * r0 + r1 * r1 - 1.0 > 0.0:
+                        t_lo = t_mid
+                    else:
+                        t_hi = t_mid
+                t = 0.5 * (t_lo + t_hi)
+                x0 = e0 * e0 * y0 / (t + e0 * e0)
+                x1 = e1 * e1 * y1 / (t + e1 * e1)
+            else:
+                d01 = e0 * e0 - e1 * e1
+                if d01 > 1e-12 and e0 * y0 < d01:
+                    x0 = e0 * e0 * y0 / d01
+                    x1 = e1 * math.sqrt(max(0.0, 1.0 - (x0 / e0) ** 2))
+                else:
+                    x0 = e0
+                    x1 = 0.0
+
+    out = [0.0, 0.0, 0.0]
+    out[order[0]] = signs[order[0]] * x0
+    out[order[1]] = signs[order[1]] * x1
+    out[order[2]] = signs[order[2]] * x2
+    return (out[0], out[1], out[2])
+
+
+def _closest_point_on_ellipse_2d(dx: float, dy: float, rx: float, ry: float) -> tuple[float, float]:
+    """Exact minimum-Euclidean-distance point on the 2D ellipse `(x/rx)^2 + (y/ry)^2 = 1`
+    for an interior point `(dx, dy)`."""
+    sx = 1.0 if dx >= 0.0 else -1.0
+    sy = 1.0 if dy >= 0.0 else -1.0
+    ax, ay = abs(dx), abs(dy)
+    swapped = ry > rx
+    if swapped:
+        e0, e1 = ry, rx
+        y0, y1 = ay, ax
+    else:
+        e0, e1 = rx, ry
+        y0, y1 = ax, ay
+
+    if y1 > 1e-12:
+        t_lo = -e1 * e1 + e1 * y1
+        t_hi = 0.0
+        for _ in range(32):
+            t_mid = 0.5 * (t_lo + t_hi)
+            r0 = e0 * y0 / (t_mid + e0 * e0)
+            r1 = e1 * y1 / (t_mid + e1 * e1)
+            if r0 * r0 + r1 * r1 - 1.0 > 0.0:
+                t_lo = t_mid
+            else:
+                t_hi = t_mid
+        t = 0.5 * (t_lo + t_hi)
+        x0 = e0 * e0 * y0 / (t + e0 * e0)
+        x1 = e1 * e1 * y1 / (t + e1 * e1)
+    else:
+        d01 = e0 * e0 - e1 * e1
+        if d01 > 1e-12 and e0 * y0 < d01:
+            x0 = e0 * e0 * y0 / d01
+            x1 = e1 * math.sqrt(max(0.0, 1.0 - (x0 / e0) ** 2))
+        else:
+            x0 = e0
+            x1 = 0.0
+
+    if swapped:
+        return (sx * x1, sy * x0)
+    return (sx * x0, sy * x1)
+
+
+def _min_escape_from_head_ellipsoid(
+    points_rel_mid_shoulder: list[Vec3],
+    *,
+    head_center: Vec3 = _HEAD_CENTER_CANON,
+    head_rot: Quat | None = None,
+    rx: float = _HEAD_RX_M,
+    ry_up: float = _HEAD_RY_UP_M,
+    ry_down: float = _HEAD_RY_DOWN_M,
+    rz_fwd: float = _HEAD_RZ_FWD_M,
+    rz_back: float = _HEAD_RZ_BACK_M,
+    avoid_back_shadow: bool = False,
+) -> Vec3 | None:
+    """Return the minimum-Euclidean-distance translation that pushes the deepest penetrating point
+    in `points_rel_mid_shoulder` onto the exterior of the asymmetric head ellipsoid, or `None` if
+    every point is already outside.
+
+    When `head_rot` is provided, points are transformed into the rotated head frame around
+    `_HEAD_JOINT_CANON` so head turns/tilts in the clip are accounted for accurately.
+    When `avoid_back_shadow` is True, points in the `-Z` shadow directly behind the skull
+    (`dz < 0` with `(dx/rx)^2 + (dy/ay)^2 < 1`) are cleared radially sideways/up/forward rather
+    than tucked behind the ear where downstream torso-contact `+Z` pushes would drive them into
+    the head.
+    """
+    best_dist2 = 0.0
+    best_delta: Vec3 | None = None
+    inv_head = quat_conjugate(head_rot) if head_rot is not None else None
+
+    for px, py, pz in points_rel_mid_shoulder:
+        if inv_head is not None:
+            rel_j = (
+                px - _HEAD_JOINT_CANON[0],
+                py - _HEAD_JOINT_CANON[1],
+                pz - _HEAD_JOINT_CANON[2],
+            )
+            loc = _quat_rotate_vec(inv_head, rel_j)
+            dx = loc[0] - _HEAD_CENTER_LOCAL[0]
+            dy = loc[1] - _HEAD_CENTER_LOCAL[1]
+            dz = loc[2] - _HEAD_CENTER_LOCAL[2]
+        else:
+            dx = px - head_center[0]
+            dy = py - head_center[1]
+            dz = pz - head_center[2]
+        ay = ry_up if dy >= 0.0 else ry_down
+        az = rz_fwd if dz >= 0.0 else rz_back
+        xy_norm2 = (dx / rx) ** 2 + (dy / ay) ** 2
+        in_ellipsoid = xy_norm2 + (dz / az) ** 2 < 1.0
+        in_back_shadow = avoid_back_shadow and dz < 0.0 and dz > -rz_back and xy_norm2 < 1.0
+        if not in_ellipsoid and not in_back_shadow:
+            continue
+
+        candidates: list[Vec3] = []
+        if dz >= 0.0 or not avoid_back_shadow:
+            candidates.append(_closest_point_on_ellipsoid_interior((dx, dy, dz), (rx, ay, az)))
+        else:
+            # Clear laterally/vertically out of the (rx, ay) head silhouette at current dz, OR
+            # forward onto the front face (+Z), whichever is shortest.
+            if xy_norm2 < 1.0:
+                qx_2d, qy_2d = _closest_point_on_ellipse_2d(dx, dy, rx, ay)
+                candidates.append((qx_2d, qy_2d, dz))
+                candidates.append((dx, dy, rz_fwd * math.sqrt(1.0 - xy_norm2)))
+
+        # Also check front face (+Z) when dz < 0 (since rz_fwd < rz_back)
+        if dz < 0.0:
+            if xy_norm2 < 1.0:
+                candidates.append((dx, dy, rz_fwd * math.sqrt(1.0 - xy_norm2)))
+            candidates.append((0.0, 0.0, rz_fwd))
+            if xy_norm2 + (dz / rz_fwd) ** 2 < 1.0:
+                q_fwd = _closest_point_on_ellipsoid_interior((dx, dy, 0.0), (rx, ay, rz_fwd))
+                candidates.append((q_fwd[0], q_fwd[1], abs(q_fwd[2])))
+
+        min_cand_d2 = float("inf")
+        min_cand_delta: Vec3 = (0.0, 0.0, 0.0)
+        for qx, qy, qz in candidates:
+            ddx, ddy, ddz = qx - dx, qy - dy, qz - dz
+            d2 = ddx * ddx + ddy * ddy + ddz * ddz
+            if d2 < min_cand_d2:
+                min_cand_d2 = d2
+                min_cand_delta = (ddx, ddy, ddz)
+
+        if min_cand_d2 > best_dist2:
+            best_dist2 = min_cand_d2
+            best_delta = (
+                _quat_rotate_vec(head_rot, min_cand_delta)
+                if head_rot is not None
+                else min_cand_delta
+            )
+
+    if best_delta is None or best_dist2 <= 1e-10:
+        return None
+    dist = math.sqrt(best_dist2)
+    eps_scale = (dist + 2e-4) / dist
+    return (
+        best_delta[0] * eps_scale,
+        best_delta[1] * eps_scale,
+        best_delta[2] * eps_scale,
+    )
 
 
 def _push_out_of_head_clearance(
@@ -247,108 +526,67 @@ def _push_out_of_head_clearance(
     hand_points: list[Vec3] | None = None,
     *,
     hand_scale: float = 1.0,
-    head_center: Vec3 = (0.0, 0.165, 0.025),
-    radii: Vec3 = (0.215, 0.220, 0.260),
+    hand_offsets: list[Vec3] | None = None,
+    head_center: Vec3 = _HEAD_CENTER_CANON,
+    rx: float = _HEAD_RX_M,
+    ry_up: float = _HEAD_RY_UP_M,
+    ry_down: float = _HEAD_RY_DOWN_M,
+    rz_fwd: float = _HEAD_RZ_FWD_M,
+    rz_back: float = _HEAD_RZ_BACK_M,
 ) -> Vec3:
-    """Keep the IK wrist and its hand/fingertips outside the realistic head/face volume.
+    """Keep the IK wrist and hand joints outside the realistic asymmetric head ellipsoid
+    by translating the wrist by the minimum Euclidean distance needed to clear the surface.
 
-    Prevents face-contact signs (FOOD, LISTEN, CHEEK, BROTHER, GIRAFFE) from clipping
-    fingers into the skull when monocular MediaPipe Z-depth underestimates forward offset,
-    while leaving non-face signs completely untouched.
+    Leaves any hand outside the exact head shape + finger radius completely untouched so
+    face-contact signs (LIPS, TOOTH, CHIN, LISTEN, MOUTH, APPLE) keep natural <1-2 cm contact.
     """
-    sample_offsets: list[Vec3] = [(0.0, 0.0, 0.0), (0.0, 0.08, 0.0)]
-    if hand_points is not None and len(hand_points) >= 21:
-        w0 = hand_points[0]
-        s = hand_scale * 1.15
-        for idx in (4, 5, 8, 9, 12, 13, 16, 17, 20):
-            p = hand_points[idx]
-            sample_offsets.append(((p[0] - w0[0]) * s, (p[1] - w0[1]) * s, (p[2] - w0[2]) * s))
+    if hand_offsets is not None:
+        sample_offsets = list(hand_offsets)
+    else:
+        sample_offsets = [(0.0, 0.0, 0.0)]
+        if hand_points is not None and len(hand_points) >= 21:
+            w0 = hand_points[0]
+            for idx in (4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20):
+                p = hand_points[idx]
+                sample_offsets.append(
+                    (
+                        (p[0] - w0[0]) * hand_scale,
+                        (p[1] - w0[1]) * hand_scale,
+                        (p[2] - w0[2]) * hand_scale,
+                    )
+                )
 
-    # Iterative projection (max 3 passes) so pushing one fingertip out cannot push another in
     wx, wy, wz = wrist_rel_mid_shoulder
-    for _ in range(3):
-        worst_r = 1.0
-        worst_dx = worst_dy = worst_dz = 0.0
-        for ox, oy, oz in sample_offsets:
-            dx = (wx + ox) - head_center[0]
-            dy = (wy + oy) - head_center[1]
-            dz = (wz + oz) - head_center[2]
-            nx = dx / radii[0]
-            ny = dy / radii[1]
-            nz = dz / radii[2]
-            r2 = nx * nx + ny * ny + nz * nz
-            if r2 < worst_r * worst_r:
-                worst_r = math.sqrt(r2)
-                worst_dx, worst_dy, worst_dz = dx, dy, dz
-        if worst_r >= 1.0:
+    for _ in range(4):
+        pts = [(wx + ox, wy + oy, wz + oz) for ox, oy, oz in sample_offsets]
+        delta = _min_escape_from_head_ellipsoid(
+            pts,
+            head_center=head_center,
+            rx=rx,
+            ry_up=ry_up,
+            ry_down=ry_down,
+            rz_fwd=rz_fwd,
+            rz_back=rz_back,
+        )
+        if delta is None:
             break
-        if worst_r < 1e-4:
-            wz += radii[2]
-            continue
-        # Push radially outward onto the ellipsoid surface (preferring +Z forward when behind face center)
-        inv_r = 1.0 / worst_r
-        push_x = worst_dx * (inv_r - 1.0)
-        push_y = worst_dy * (inv_r - 1.0) * 0.35
-        push_z = worst_dz * (inv_r - 1.0)
-        if worst_dz < 0.0:
-            # Never push a face sign *behind* the head; push forward onto the front of the face
-            ny_new = max(-0.95, min(0.95, (worst_dy + push_y) / radii[1]))
-            nx_new = max(-0.95, min(0.95, (worst_dx + push_x) / radii[0]))
-            rem = max(0.0, 1.0 - nx_new * nx_new - ny_new * ny_new)
-            push_z = radii[2] * math.sqrt(rem) - worst_dz
-        else:
-            # Ensure full clearance after damping vertical push
-            ny_new = max(-0.98, min(0.98, (worst_dy + push_y) / radii[1]))
-            rem_h = max(0.0, 1.0 - ny_new * ny_new)
-            cur_h = math.hypot((worst_dx + push_x) / radii[0], (worst_dz + push_z) / radii[2])
-            if cur_h < math.sqrt(rem_h):
-                target_h = math.sqrt(rem_h)
-                if cur_h < 1e-4:
-                    push_z = radii[2] * target_h - worst_dz
-                else:
-                    hm = target_h / cur_h
-                    push_x = (worst_dx + push_x) * hm - worst_dx
-                    push_z = (worst_dz + push_z) * hm - worst_dz
-        wx += push_x
-        wy += push_y
-        wz += push_z
+        wx += delta[0]
+        wy += delta[1]
+        wz += delta[2]
+
     return (wx, wy, wz)
 
 
-def _solve_arm_ik_2bone(
+def _solve_2bone_directions(
+    w_vec: Vec3,
+    e_vec: Vec3,
     *,
-    side: str,
-    shoulder: Vec3,
-    elbow: Vec3,
-    wrist: Vec3,
-    human_shoulder_width: float,
-    hand_points: list[Vec3] | None = None,
-    vrm_shoulder_width: float = _VRM_SHOULDER_WIDTH_M,
-    l_upper: float = _VRM_UPPER_ARM_M,
-    l_lower: float = _VRM_LOWER_ARM_M,
+    h_arm_len: float,
+    h_dist: float,
+    l_upper: float,
+    l_lower: float,
 ) -> tuple[Vec3, Vec3]:
-    """Compute `(upper_dir, lower_dir)` via analytic 2-bone IK so the VRM wrist lands at the
-    human's shoulder-width-normalized wrist position while preserving the human elbow bend plane.
-
-    Eliminates downward wrist drop and wide inter-hand bias caused by VRM's longer
-    `upperArm / shoulder_width` ratio (0.844) compared to human MediaPipe pose (~0.688).
-    """
-    scale = vrm_shoulder_width / max(human_shoulder_width, 0.10)
-    sh_x_vrm = -0.5 * vrm_shoulder_width if side == "right" else 0.5 * vrm_shoulder_width
-    w_raw: Vec3 = (
-        (wrist[0] - shoulder[0]) * scale,
-        (wrist[1] - shoulder[1]) * scale,
-        (wrist[2] - shoulder[2]) * scale,
-    )
-    # Apply fingertip-aware head-clearance guard in mid-shoulder VRM coordinates
-    w_mid: Vec3 = (w_raw[0] + sh_x_vrm, w_raw[1], w_raw[2])
-    w_mid_safe = _push_out_of_head_clearance(w_mid, hand_points=hand_points, hand_scale=scale)
-    w_vec: Vec3 = (w_mid_safe[0] - sh_x_vrm, w_mid_safe[1], w_mid_safe[2])
-    e_vec: Vec3 = (
-        (elbow[0] - shoulder[0]) * scale,
-        (elbow[1] - shoulder[1]) * scale,
-        (elbow[2] - shoulder[2]) * scale,
-    )
+    """Analytic 2-bone IK returning `(upper_dir, lower_dir)` for target wrist vector `w_vec`."""
     d = _norm(w_vec)
     if d < 1e-4:
         return (
@@ -356,12 +594,6 @@ def _solve_arm_ik_2bone(
             _unit(_sub(w_vec, e_vec)) or (0.0, -1.0, 0.0),
         )
 
-    # Preserve straight-arm extension (e.g. T-pose or full reach) while keeping exact
-    # shoulder-normalized wrist placement for bent signing poses.
-    h_upper_len = _norm(_sub(elbow, shoulder))
-    h_lower_len = _norm(_sub(wrist, elbow))
-    h_arm_len = h_upper_len + h_lower_len
-    h_dist = _norm(_sub(wrist, shoulder))
     max_reach = (l_upper + l_lower) * 0.995
     min_reach = abs(l_upper - l_lower) + 0.02
     if h_arm_len > 1e-4:
@@ -412,6 +644,127 @@ def _solve_arm_ik_2bone(
     return u_dir, l_dir
 
 
+def _solve_arm_ik_2bone(
+    *,
+    side: str,
+    shoulder: Vec3,
+    elbow: Vec3,
+    wrist: Vec3,
+    human_shoulder_width: float,
+    hand_points: list[Vec3] | None = None,
+    hand_offsets: list[Vec3] | None = None,
+    vrm_shoulder_width: float = _VRM_SHOULDER_WIDTH_M,
+    l_upper: float = _VRM_UPPER_ARM_M,
+    l_lower: float = _VRM_LOWER_ARM_M,
+) -> tuple[Vec3, Vec3]:
+    """Compute `(upper_dir, lower_dir)` via analytic 2-bone IK so the VRM wrist lands at the
+    human's shoulder-width-normalized wrist position while preserving the human elbow bend plane.
+
+    Compensates for selfie-camera perspective enlargement of the hand relative to shoulders
+    so face-contact fingertips reach their target, then applies exact minimum-distance clearance
+    against the realistic asymmetric head ellipsoid across both canonical and realistic arm lengths.
+    """
+    scale = vrm_shoulder_width / max(human_shoulder_width, 0.10)
+    sh_x_vrm = -0.5 * vrm_shoulder_width if side == "right" else 0.5 * vrm_shoulder_width
+    w_raw: Vec3 = (
+        (wrist[0] - shoulder[0]) * scale,
+        (wrist[1] - shoulder[1]) * scale,
+        (wrist[2] - shoulder[2]) * scale,
+    )
+    e_vec: Vec3 = (
+        (elbow[0] - shoulder[0]) * scale,
+        (elbow[1] - shoulder[1]) * scale,
+        (elbow[2] - shoulder[2]) * scale,
+    )
+    h_arm_len = _norm(_sub(elbow, shoulder)) + _norm(_sub(wrist, elbow))
+    h_dist = _norm(_sub(wrist, shoulder))
+
+    w_mid: Vec3 = (w_raw[0] + sh_x_vrm, w_raw[1], w_raw[2])
+
+    # Perspective hand-length compensation: in close-up selfie videos, a hand held in front of
+    # the face looks 25-45% larger than the shoulders in 2D/normalized space, leaving the
+    # avatar's fixed-length hand ~5-7 cm short of face targets if only the wrist is matched.
+    if hand_points is not None and len(hand_points) >= 18:
+        mp_palm = _sub(hand_points[9], hand_points[0])
+        mp_palm_len = _norm(mp_palm) * scale
+        if mp_palm_len > _VRM_PALM_LEN_M * 1.05:
+            palm_dir = _unit(mp_palm)
+            if palm_dir is not None:
+                # Taper above crown height (y > 0.25 m) so overhead signs like SHOWER
+                # stay inside the natural signing-space ceiling.
+                y_taper = max(0.0, min(1.0, (0.35 - w_mid[1]) / 0.10))
+                excess = min(0.070, (mp_palm_len / _VRM_PALM_LEN_M - 1.0) * 0.145) * y_taper
+                w_mid = (
+                    w_mid[0] + palm_dir[0] * excess,
+                    w_mid[1] + palm_dir[1] * excess,
+                    w_mid[2] + palm_dir[2] * excess,
+                )
+
+    # First pass clearance on target wrist + hand offsets
+    u_dir, l_dir = _solve_2bone_directions(
+        (w_mid[0] - sh_x_vrm, w_mid[1], w_mid[2]),
+        e_vec,
+        h_arm_len=h_arm_len,
+        h_dist=h_dist,
+        l_upper=l_upper,
+        l_lower=l_lower,
+    )
+
+    # Build hand sample offsets (exact VRM FK hand joints when available, else relaxed forearm proxy)
+    if hand_offsets is not None:
+        offsets = hand_offsets
+    elif hand_points is not None and len(hand_points) >= 21:
+        w0 = hand_points[0]
+        offsets = [(0.0, 0.0, 0.0)] + [
+            (
+                (hand_points[idx][0] - w0[0]) * scale,
+                (hand_points[idx][1] - w0[1]) * scale,
+                (hand_points[idx][2] - w0[2]) * scale,
+            )
+            for idx in (4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20)
+        ]
+    else:
+        offsets = [
+            (0.0, 0.0, 0.0),
+            (l_dir[0] * 0.07, l_dir[1] * 0.07, l_dir[2] * 0.07),
+            (l_dir[0] * 0.14, l_dir[1] * 0.14, l_dir[2] * 0.14),
+        ]
+
+    # Exact minimum-distance clearance checked on BOTH canonical (0.27/0.24) and realistic
+    # (0.2336/0.2456) arm proportions so the shorter realistic upper arm never pulls a hand
+    # back inside the head mesh.
+    for _ in range(4):
+        w_canon = (
+            sh_x_vrm + l_upper * u_dir[0] + l_lower * l_dir[0],
+            l_upper * u_dir[1] + l_lower * l_dir[1],
+            l_upper * u_dir[2] + l_lower * l_dir[2],
+        )
+        w_real = (
+            sh_x_vrm + _REALISTIC_UPPER_ARM_M * u_dir[0] + _REALISTIC_LOWER_ARM_M * l_dir[0],
+            _REALISTIC_UPPER_ARM_M * u_dir[1] + _REALISTIC_LOWER_ARM_M * l_dir[1],
+            _REALISTIC_UPPER_ARM_M * u_dir[2] + _REALISTIC_LOWER_ARM_M * l_dir[2],
+        )
+        check_pts: list[Vec3] = []
+        for ox, oy, oz in offsets:
+            check_pts.append((w_canon[0] + ox, w_canon[1] + oy, w_canon[2] + oz))
+            check_pts.append((w_real[0] + ox, w_real[1] + oy, w_real[2] + oz))
+
+        delta = _min_escape_from_head_ellipsoid(check_pts, avoid_back_shadow=True)
+        if delta is None:
+            break
+        w_mid = (w_mid[0] + delta[0], w_mid[1] + delta[1], w_mid[2] + delta[2])
+        u_dir, l_dir = _solve_2bone_directions(
+            (w_mid[0] - sh_x_vrm, w_mid[1], w_mid[2]),
+            e_vec,
+            h_arm_len=h_arm_len,
+            h_dist=h_dist,
+            l_upper=l_upper,
+            l_lower=l_lower,
+        )
+
+    return u_dir, l_dir
+
+
 def _solve_arm_chain(
     *,
     side: str,
@@ -421,14 +774,34 @@ def _solve_arm_chain(
     hand_points: list[Vec3] | None,
     prev_plane_normal: Vec3 | None,
     human_shoulder_width: float | None = None,
-) -> tuple[Quat, Quat | None, Quat | None, Vec3 | None, Quat | None]:
+    finger_quats: dict[str, Quat] | None = None,
+    prev_hand_offsets: list[Vec3] | None = None,
+) -> tuple[Quat, Quat | None, Quat | None, Vec3 | None, Quat | None, list[Vec3] | None]:
     """Solve full orthonormal frames for upperArm, lowerArm, and hand (wrist) in VRM 1.0 space.
 
-    Returns `(q_upper, q_lower_local, q_hand_local, plane_normal, q_hand_world)`.
+    Returns `(q_upper, q_lower_local, q_hand_local, plane_normal, q_hand_world, hand_offsets)`.
     In VRM 1.0 T-pose:
     - Right arm points along -X; +Y is dorsal/up, +Z is forward/thumb side.
     - Left arm points along +X; +Y is dorsal/up, +Z is forward/thumb side.
     """
+    # Solve world-space hand orientation FIRST so 2-bone IK head clearance can evaluate the
+    # exact canonical VRM finger positions (including holding the last orientation across dropouts).
+    q_hand_world: Quat | None = None
+    cur_hand_offsets: list[Vec3] | None = prev_hand_offsets
+    if hand_points is not None and len(hand_points) >= 18:
+        hand_dir = _unit(_sub(hand_points[9], hand_points[0]))
+        v_index = _sub(hand_points[5], hand_points[0])
+        v_pinky = _sub(hand_points[17], hand_points[0])
+        raw_dorsal = _cross(v_pinky, v_index) if side == "right" else _cross(v_index, v_pinky)
+        dorsal = _unit(raw_dorsal)
+        if hand_dir is not None and dorsal is not None:
+            x_axis_h = (-hand_dir[0], -hand_dir[1], -hand_dir[2]) if side == "right" else hand_dir
+            z_axis_h = _unit(_cross(x_axis_h, dorsal))
+            if z_axis_h is not None:
+                y_axis_h = _cross(z_axis_h, x_axis_h)
+                q_hand_world = _mat3_to_quat(x_axis_h, y_axis_h, z_axis_h)
+                cur_hand_offsets = _vrm_hand_world_offsets(side, q_hand_world, finger_quats)
+
     rest_arm = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
     if wrist is not None and human_shoulder_width is not None and human_shoulder_width > 0.10:
         upper_dir, lower_dir = _solve_arm_ik_2bone(
@@ -438,11 +811,12 @@ def _solve_arm_chain(
             wrist=wrist,
             human_shoulder_width=human_shoulder_width,
             hand_points=hand_points,
+            hand_offsets=cur_hand_offsets,
         )
     else:
         u_raw = _unit(_sub(elbow, shoulder))
         if u_raw is None:
-            return (0.0, 0.0, 0.0, 1.0), None, None, prev_plane_normal, None
+            return (0.0, 0.0, 0.0, 1.0), None, None, prev_plane_normal, None, cur_hand_offsets
         upper_dir = u_raw
         lower_dir = _unit(_sub(wrist, elbow)) if wrist is not None else None
 
@@ -451,8 +825,6 @@ def _solve_arm_chain(
     if lower_dir is not None:
         raw_n = _cross(upper_dir, lower_dir)
         if _norm(raw_n) > 0.15:
-            # For right arm bending forward (+Z) from -X, (-X) x (+Z) = +Y (aligned with +Y)
-            # For left arm bending forward (+Z) from +X, (+X) x (+Z) = -Y -> negate to align with +Y
             unit_n = _unit(raw_n)
             if unit_n is not None:
                 plane_normal = unit_n if side == "right" else (-unit_n[0], -unit_n[1], -unit_n[2])
@@ -471,7 +843,7 @@ def _solve_arm_chain(
         q_upper = quat_from_two_vectors(rest_arm, upper_dir)
 
     if lower_dir is None:
-        return q_upper, None, None, plane_normal, None
+        return q_upper, None, None, plane_normal, None, cur_hand_offsets
 
     # Solve lowerArm world frame (hinge around plane_normal when available)
     x_axis_lower = (-lower_dir[0], -lower_dir[1], -lower_dir[2]) if side == "right" else lower_dir
@@ -487,27 +859,11 @@ def _solve_arm_chain(
         q_lower_world = quat_from_two_vectors(rest_arm, lower_dir)
 
     q_lower_local = quat_mul(quat_conjugate(q_upper), q_lower_world)
+    q_hand_local: Quat | None = (
+        quat_mul(quat_conjugate(q_lower_world), q_hand_world) if q_hand_world is not None else None
+    )
 
-    # Solve hand (wrist) orientation from 21 hand landmarks: 0 (wrist), 5 (index MCP), 9 (middle MCP), 17 (pinky MCP)
-    q_hand_local: Quat | None = None
-    q_hand_world: Quat | None = None
-    if hand_points is not None and len(hand_points) >= 18:
-        hand_dir = _unit(_sub(hand_points[9], hand_points[0]))
-        v_index = _sub(hand_points[5], hand_points[0])
-        v_pinky = _sub(hand_points[17], hand_points[0])
-        # Dorsal normal (+Y in T-pose): for right hand (fingers -X, thumb +Z, pinky -Z),
-        # v_pinky x v_index points +Y (dorsal); for left hand (fingers +X, thumb +Z), v_index x v_pinky points +Y.
-        raw_dorsal = _cross(v_pinky, v_index) if side == "right" else _cross(v_index, v_pinky)
-        dorsal = _unit(raw_dorsal)
-        if hand_dir is not None and dorsal is not None:
-            x_axis_h = (-hand_dir[0], -hand_dir[1], -hand_dir[2]) if side == "right" else hand_dir
-            z_axis_h = _unit(_cross(x_axis_h, dorsal))
-            if z_axis_h is not None:
-                y_axis_h = _cross(z_axis_h, x_axis_h)
-                q_hand_world = _mat3_to_quat(x_axis_h, y_axis_h, z_axis_h)
-                q_hand_local = quat_mul(quat_conjugate(q_lower_world), q_hand_world)
-
-    return q_upper, q_lower_local, q_hand_local, plane_normal, q_hand_world
+    return q_upper, q_lower_local, q_hand_local, plane_normal, q_hand_world, cur_hand_offsets
 
 
 def _finger_bend_angle(p0: Vec3, p1: Vec3, p2: Vec3) -> float:
@@ -658,6 +1014,211 @@ def _solve_hand_fingers(
     return out
 
 
+def _sample_held_quat(
+    track: list[QuaternionKeyframe] | None,
+    t_ms: int,
+    default: Quat = (0.0, 0.0, 0.0, 1.0),
+) -> Quat:
+    """Return the keyframe quaternion at or immediately preceding `t_ms` (matches clipSampler hold)."""
+    if not track:
+        return default
+    lo, hi = 0, len(track) - 1
+    if t_ms <= track[0].t_ms:
+        return track[0].q
+    if t_ms >= track[hi].t_ms:
+        return track[hi].q
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if track[mid].t_ms == t_ms:
+            return track[mid].q
+        if track[mid].t_ms < t_ms:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return track[max(0, hi)].q
+
+
+def _enforce_post_smoothing_head_clearance(
+    bone_tracks: dict[str, list[QuaternionKeyframe]],
+) -> None:
+    """Final minimum-distance head-clearance pass on smoothed bone tracks.
+
+    Smoothing upperArm/lowerArm/worldHand/finger tracks can slightly swing a thumb or fingertip
+    across the curved head surface (or hold a local wrist rotation across hand-tracking dropouts).
+    Re-solving only the 2-bone arm IK on penetrating frames while keeping `q_hand_world` invariant
+    eliminates residual skull intersections with zero impact on hand smoothness or non-contact frames.
+    """
+    for side in ("right", "left"):
+        u_name = f"{side}UpperArm"
+        l_name = f"{side}LowerArm"
+        h_name = f"{side}Hand"
+        u_track = bone_tracks.get(u_name)
+        l_track = bone_tracks.get(l_name)
+        if not u_track or not l_track:
+            continue
+
+        rest_arm = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
+        sh_x = -0.5 * _VRM_SHOULDER_WIDTH_M if side == "right" else 0.5 * _VRM_SHOULDER_WIDTH_M
+        h_track = bone_tracks.get(h_name)
+        head_track = bone_tracks.get("head")
+        h_map: dict[int, Quat] = {kf.t_ms: kf.q for kf in h_track} if h_track else {}
+        l_index = {kf.t_ms: idx for idx, kf in enumerate(l_track)}
+
+        new_u_qs = [kf.q for kf in u_track]
+        new_l_qs = [kf.q for kf in l_track]
+        changed = False
+        prev_plane: Vec3 | None = None
+
+        finger_keys = [
+            f"{side}{suf}"
+            for suffixes in _VRM_FINGER_STAGE_SUFFIXES.values()
+            for suf in suffixes
+            if f"{side}{suf}" in bone_tracks
+        ]
+
+        for i, u_kf in enumerate(u_track):
+            t_ms = u_kf.t_ms
+            if t_ms not in l_index:
+                continue
+            li = l_index[t_ms]
+            q_u = new_u_qs[i]
+            q_l_loc = new_l_qs[li]
+            q_lw = quat_mul(q_u, q_l_loc)
+            q_h_loc = _sample_held_quat(h_track, t_ms)
+            q_hw = quat_mul(q_lw, q_h_loc)
+            q_head_t = _sample_held_quat(head_track, t_ms) if head_track else None
+
+            u_dir = _unit(_quat_rotate_vec(q_u, rest_arm)) or rest_arm
+            l_dir = _unit(_quat_rotate_vec(q_lw, rest_arm)) or rest_arm
+            raw_n = _cross(u_dir, l_dir)
+            if _norm(raw_n) > 0.15:
+                unit_n = _unit(raw_n)
+                if unit_n is not None:
+                    prev_plane = (
+                        unit_n if side == "right" else (-unit_n[0], -unit_n[1], -unit_n[2])
+                    )
+
+            fq_t = {k: _sample_held_quat(bone_tracks.get(k), t_ms) for k in finger_keys}
+            hand_offsets = _vrm_hand_world_offsets(side, q_hw, fq_t)
+
+            w_canon: Vec3 = (
+                sh_x + _VRM_UPPER_ARM_M * u_dir[0] + _VRM_LOWER_ARM_M * l_dir[0],
+                _VRM_UPPER_ARM_M * u_dir[1] + _VRM_LOWER_ARM_M * l_dir[1],
+                _VRM_UPPER_ARM_M * u_dir[2] + _VRM_LOWER_ARM_M * l_dir[2],
+            )
+            w_real: Vec3 = (
+                sh_x + _REALISTIC_UPPER_ARM_M * u_dir[0] + _REALISTIC_LOWER_ARM_M * l_dir[0],
+                _REALISTIC_UPPER_ARM_M * u_dir[1] + _REALISTIC_LOWER_ARM_M * l_dir[1],
+                _REALISTIC_UPPER_ARM_M * u_dir[2] + _REALISTIC_LOWER_ARM_M * l_dir[2],
+            )
+            check_pts = [
+                pt
+                for ox, oy, oz in hand_offsets
+                for pt in (
+                    (w_canon[0] + ox, w_canon[1] + oy, w_canon[2] + oz),
+                    (w_real[0] + ox, w_real[1] + oy, w_real[2] + oz),
+                )
+            ]
+            # Check both rotated head AND neutral head (plus back-shadow guard)
+            delta = _min_escape_from_head_ellipsoid(
+                check_pts, head_rot=q_head_t, avoid_back_shadow=True
+            )
+            if delta is None and q_head_t is not None:
+                delta = _min_escape_from_head_ellipsoid(check_pts, avoid_back_shadow=True)
+            if delta is None:
+                continue
+
+            changed = True
+            e_vec: Vec3 = (
+                _VRM_UPPER_ARM_M * u_dir[0],
+                _VRM_UPPER_ARM_M * u_dir[1],
+                _VRM_UPPER_ARM_M * u_dir[2],
+            )
+            w_target = (w_canon[0] + delta[0], w_canon[1] + delta[1], w_canon[2] + delta[2])
+            for _ in range(5):
+                u_dir, l_dir = _solve_2bone_directions(
+                    (w_target[0] - sh_x, w_target[1], w_target[2]),
+                    e_vec,
+                    h_arm_len=_VRM_UPPER_ARM_M + _VRM_LOWER_ARM_M,
+                    h_dist=_norm((w_target[0] - sh_x, w_target[1], w_target[2])),
+                    l_upper=_VRM_UPPER_ARM_M,
+                    l_lower=_VRM_LOWER_ARM_M,
+                )
+                w_canon = (
+                    sh_x + _VRM_UPPER_ARM_M * u_dir[0] + _VRM_LOWER_ARM_M * l_dir[0],
+                    _VRM_UPPER_ARM_M * u_dir[1] + _VRM_LOWER_ARM_M * l_dir[1],
+                    _VRM_UPPER_ARM_M * u_dir[2] + _VRM_LOWER_ARM_M * l_dir[2],
+                )
+                w_real = (
+                    sh_x + _REALISTIC_UPPER_ARM_M * u_dir[0] + _REALISTIC_LOWER_ARM_M * l_dir[0],
+                    _REALISTIC_UPPER_ARM_M * u_dir[1] + _REALISTIC_LOWER_ARM_M * l_dir[1],
+                    _REALISTIC_UPPER_ARM_M * u_dir[2] + _REALISTIC_LOWER_ARM_M * l_dir[2],
+                )
+                check_pts = [
+                    pt
+                    for ox, oy, oz in hand_offsets
+                    for pt in (
+                        (w_canon[0] + ox, w_canon[1] + oy, w_canon[2] + oz),
+                        (w_real[0] + ox, w_real[1] + oy, w_real[2] + oz),
+                    )
+                ]
+                delta = _min_escape_from_head_ellipsoid(
+                    check_pts, head_rot=q_head_t, avoid_back_shadow=True
+                )
+                if delta is None and q_head_t is not None:
+                    delta = _min_escape_from_head_ellipsoid(check_pts, avoid_back_shadow=True)
+                if delta is None:
+                    break
+                w_target = (w_target[0] + delta[0], w_target[1] + delta[1], w_target[2] + delta[2])
+
+            plane = prev_plane
+            raw_n2 = _cross(u_dir, l_dir)
+            if _norm(raw_n2) > 0.15:
+                unit_n2 = _unit(raw_n2)
+                if unit_n2 is not None:
+                    plane = unit_n2 if side == "right" else (-unit_n2[0], -unit_n2[1], -unit_n2[2])
+
+            x_u = (-u_dir[0], -u_dir[1], -u_dir[2]) if side == "right" else u_dir
+            z_u = _unit(_cross(x_u, plane)) if plane is not None else None
+            q_u_new = (
+                _mat3_to_quat(x_u, _cross(z_u, x_u), z_u)
+                if z_u is not None
+                else quat_from_two_vectors(rest_arm, u_dir)
+            )
+            x_l = (-l_dir[0], -l_dir[1], -l_dir[2]) if side == "right" else l_dir
+            z_l = _unit(_cross(x_l, plane)) if plane is not None else None
+            q_lw_new = (
+                _mat3_to_quat(x_l, _cross(z_l, x_l), z_l)
+                if z_l is not None
+                else quat_from_two_vectors(rest_arm, l_dir)
+            )
+            new_u_qs[i] = q_u_new
+            new_l_qs[li] = quat_mul(quat_conjugate(q_u_new), q_lw_new)
+            if h_track is not None:
+                h_map[t_ms] = quat_mul(quat_conjugate(q_lw_new), q_hw)
+
+        if changed:
+            from motion_pipeline.smoothing import enforce_quaternion_continuity
+
+            new_u_qs = enforce_quaternion_continuity(new_u_qs)
+            new_l_qs = enforce_quaternion_continuity(new_l_qs)
+            bone_tracks[u_name] = [
+                QuaternionKeyframe(t_ms=kf.t_ms, q=q)
+                for kf, q in zip(u_track, new_u_qs, strict=True)
+            ]
+            bone_tracks[l_name] = [
+                QuaternionKeyframe(t_ms=kf.t_ms, q=q)
+                for kf, q in zip(l_track, new_l_qs, strict=True)
+            ]
+            if h_track is not None and h_map:
+                sorted_hts = sorted(h_map.keys())
+                sorted_hqs = enforce_quaternion_continuity([h_map[t] for t in sorted_hts])
+                bone_tracks[h_name] = [
+                    QuaternionKeyframe(t_ms=t, q=q)
+                    for t, q in zip(sorted_hts, sorted_hqs, strict=True)
+                ]
+
+
 def retarget_pose_sequence_to_vrm(
     sequence: PoseSequence,
     *,
@@ -719,16 +1280,26 @@ def retarget_pose_sequence_to_vrm(
 
     prev_r_normal: Vec3 | None = None
     prev_l_normal: Vec3 | None = None
+    prev_r_hand_offsets: list[Vec3] | None = None
+    prev_l_hand_offsets: list[Vec3] | None = None
 
     for i, frame in enumerate(frames):
         t_ms = min(duration_ms, rel_times[i])
+
+        # --- Hand finger articulation (solved first so exact finger positions feed head clearance) ---
+        r_finger_quats = _solve_hand_fingers(frame.right_hand, "right") if frame.right_hand else {}
+        l_finger_quats = _solve_hand_fingers(frame.left_hand, "left") if frame.left_hand else {}
+        for bone_name, q_finger in r_finger_quats.items():
+            _push(bone_name, t_ms, q_finger)
+        for bone_name, q_finger in l_finger_quats.items():
+            _push(bone_name, t_ms, q_finger)
 
         # --- Right arm + hand chain ---
         r_sh = smoothed_joints.get("rightShoulder", [None] * len(frames))[i]
         r_el = smoothed_joints.get("rightElbow", [None] * len(frames))[i]
         r_wr = smoothed_joints.get("rightWrist", [None] * len(frames))[i]
         if r_sh and r_el:
-            q_ru, q_rl, q_rh, prev_r_normal, q_rh_world = _solve_arm_chain(
+            q_ru, q_rl, q_rh, prev_r_normal, q_rh_world, prev_r_hand_offsets = _solve_arm_chain(
                 side="right",
                 shoulder=r_sh,
                 elbow=r_el,
@@ -736,6 +1307,8 @@ def retarget_pose_sequence_to_vrm(
                 hand_points=frame.right_hand,
                 prev_plane_normal=prev_r_normal,
                 human_shoulder_width=human_sw,
+                finger_quats=r_finger_quats,
+                prev_hand_offsets=prev_r_hand_offsets,
             )
             _push("rightUpperArm", t_ms, q_ru)
             if q_rl is not None:
@@ -750,7 +1323,7 @@ def retarget_pose_sequence_to_vrm(
         l_el = smoothed_joints.get("leftElbow", [None] * len(frames))[i]
         l_wr = smoothed_joints.get("leftWrist", [None] * len(frames))[i]
         if l_sh and l_el:
-            q_lu, q_ll, q_lh, prev_l_normal, q_lh_world = _solve_arm_chain(
+            q_lu, q_ll, q_lh, prev_l_normal, q_lh_world, prev_l_hand_offsets = _solve_arm_chain(
                 side="left",
                 shoulder=l_sh,
                 elbow=l_el,
@@ -758,6 +1331,8 @@ def retarget_pose_sequence_to_vrm(
                 hand_points=frame.left_hand,
                 prev_plane_normal=prev_l_normal,
                 human_shoulder_width=human_sw,
+                finger_quats=l_finger_quats,
+                prev_hand_offsets=prev_l_hand_offsets,
             )
             _push("leftUpperArm", t_ms, q_lu)
             if q_ll is not None:
@@ -793,14 +1368,6 @@ def retarget_pose_sequence_to_vrm(
             head_vec = _sub(nose, mid_sh)
             q_head = quat_from_two_vectors((0.0, 0.85, 0.52), head_vec)
             _push("head", t_ms, q_head)
-
-        # --- Hand finger articulation ---
-        if frame.right_hand:
-            for bone_name, q_finger in _solve_hand_fingers(frame.right_hand, "right").items():
-                _push(bone_name, t_ms, q_finger)
-        if frame.left_hand:
-            for bone_name, q_finger in _solve_hand_fingers(frame.left_hand, "left").items():
-                _push(bone_name, t_ms, q_finger)
 
     if not raw_tracks:
         raise ValueError("No valid upper-body or hand landmarks found to retarget")
@@ -846,8 +1413,19 @@ def retarget_pose_sequence_to_vrm(
             dedup_h[t_ms] = q
         ts_h = sorted(dedup_h.keys())
         qs_hw = [dedup_h[t] for t in ts_h]
-        if smooth and len(qs_hw) > 2:
-            qs_hw = smooth_quaternion_track(qs_hw, ts_h, min_cutoff=min_cutoff + 0.4, beta=beta)
+        if smooth and len(qs_hw) >= 2:
+            qs_hw = clamp_quaternion_track_velocity(qs_hw, ts_h, max_rad_per_sec=14.0)
+            if len(qs_hw) > 2:
+                # World-space hand orientation comes directly from raw 21-point hand landmarks
+                # (unlike pose joints which are pre-smoothed), so use a slightly lower cutoff
+                # to suppress high-frequency wrist shake while preserving palm-orientation turns.
+                hand_cutoff = max(0.6, min_cutoff * 0.55)
+                qs_hw = smooth_quaternion_track(
+                    qs_hw,
+                    ts_h,
+                    min_cutoff=hand_cutoff,
+                    beta=beta * 0.5,
+                )
         u_map = smoothed_arm_map.get(f"{side}UpperArm", {})
         l_map = smoothed_arm_map.get(f"{side}LowerArm", {})
         local_qs: list[Quat] = []
@@ -865,6 +1443,8 @@ def retarget_pose_sequence_to_vrm(
             bone_tracks[f"{side}Hand"] = [
                 QuaternionKeyframe(t_ms=t, q=q) for t, q in zip(valid_ts, local_qs, strict=True)
             ]
+
+    _enforce_post_smoothing_head_clearance(bone_tracks)
 
     all_exprs = {k for f in frames for k in f.blendshapes}
     raw_expression_tracks: dict[str, list[ScalarKeyframe]] = {}
