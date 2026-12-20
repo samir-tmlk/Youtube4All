@@ -59,7 +59,7 @@ export function postureOf(bones: Bones, rest: Bones): Posture {
   };
   const r = side("right");
   const l = side("left");
-  const raise = (dy: number) => 0.15 * smoothstep((dy - 0.15) / 0.65);
+  const raise = (dy: number) => 0.15 * smoothstep((dy - 0.05) / 0.65);
   // Reaching across the body pulls the shoulder forward as well.
   const reach = (dz: number, across: number) => clamp(0.2 * dz + 0.16 * Math.max(0, across), 0, 0.16);
   return {

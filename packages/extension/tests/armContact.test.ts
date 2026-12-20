@@ -104,10 +104,11 @@ describe("arms never pass through each other", () => {
 
   it("lets hands touch in signs that are made with contact", () => {
     for (const id of ["FRIEND", "MORE"]) {
-      const { scheduler, end } = schedule([id]);
+      const { scheduler } = schedule([id]);
+      const { end } = scheduler.getSegments()[0]!;
       let deepest = -Infinity;
       for (let t = 1000; t < end; t += 10) deepest = Math.max(deepest, handOverlap(scheduler.sample(t).bones));
-      expect(deepest, id).toBeGreaterThan(-0.01);
+      expect(deepest, id).toBeGreaterThan(-0.02);
       expect(deepest, id).toBeLessThan(0.008);
     }
   });

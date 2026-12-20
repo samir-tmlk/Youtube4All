@@ -1,6 +1,6 @@
 /**
- * Automatic sign check: plays every sign of the pack on the realistic avatar and
- * looks for hands that pass through each other or through the body.
+ * Automatic sign check: plays every sign of the pack on the realistic avatar, with
+ * the way there and back, and looks for hands that pass through each other or through the body.
  *
  * The limits are a ratchet, not a target: they hold the pack at its current
  * quality and should go down as signs and contact handling improve.
@@ -17,6 +17,8 @@ import { AvatarBody, type Overlap } from "./helpers/avatarBody";
 
 const PACK = resolve(__dirname, "../../../packs/asl-starter");
 const STEP_MS = 30;
+/** Also covers the way from and to the waiting pose, where the hands come together. */
+const AROUND_MS = 900;
 /** Skin gives way a little on contact; deeper than this looks like a collision. */
 const VISIBLE_M = 0.01;
 /** Signs with a visible collision in the 291-sign pack of 2026-12-18. */
@@ -52,7 +54,7 @@ function check(): { hands: Finding[]; body: Finding[] } {
       ],
     });
     const worst = { hands: { id, ms: 0, depth: 0, parts: "" }, body: { id, ms: 0, depth: 0, parts: "" } };
-    for (let t = 1000; t <= end; t += STEP_MS) {
+    for (let t = 1000 - AROUND_MS; t <= end + AROUND_MS; t += STEP_MS) {
       body.pose(scheduler.sample(t));
       for (const [kind, overlap] of [["hands", body.handsOverlap()], ["body", body.bodyOverlap()]] as const) {
         if (overlap.depth > VISIBLE_M) worst[kind].ms += STEP_MS;

@@ -12,6 +12,7 @@
 
 import type { CaptionCue, SignLanguageCode, SignScore, SseErrorPayload } from "@youtube4all/sign-dsl";
 import { isSoundOnly } from "../captions/timedtext";
+import { naturalPace } from "../engine/pacing";
 import type { MotionScheduler } from "../engine/motionScheduler";
 import type { ClipStore } from "./clipStore";
 import type { TranslationHandle, TranslationTransport } from "./transport";
@@ -166,7 +167,7 @@ export class TranslationQueue {
         const nowVideo = this.opts.videoNow?.() ?? videoMsAtRequest;
         shift = Math.max(0, nowVideo - score.cue_start_ms);
       }
-      this.opts.scheduler.addScore(score, shift);
+      this.opts.scheduler.addScore(naturalPace(score, (id) => this.opts.clips.getClip(id)), shift);
       this.translated++;
     };
 

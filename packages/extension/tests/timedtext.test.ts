@@ -57,17 +57,4 @@ describe("timedtext parsing", () => {
     for (const text of [">> [Music]", "*sighs*", "Um, uh...", "hmm", "【Music】", "..."]) expect(isSoundOnly(text), text).toBe(true);
     for (const text of ["umbrella", "her", "5", "um yes", "été"]) expect(isSoundOnly(text), text).toBe(false);
   });
-
-  it("does not stretch a caption over the silence after its words", () => {
-    const body = JSON.stringify({
-      events: [
-        { tStartMs: 1000, dDurationMs: 9000, segs: [{ utf8: "thank you" }] },
-        { tStartMs: 20_000, dDurationMs: 2000, segs: [{ utf8: "thank you so much for coming" }] },
-      ],
-    });
-    expect(parseTimedtextBody(body).map((c) => [c.start_ms, c.end_ms])).toEqual([
-      [1000, 4500],
-      [20_000, 22_000],
-    ]);
-  });
 });

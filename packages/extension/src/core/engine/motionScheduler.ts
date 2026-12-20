@@ -183,7 +183,7 @@ const SEPARATION_SAMPLES = 12;
 const PREPARE_AHEAD_MS = 4000;
 
 /** Hands only go down between two signs when they can stay there at least this long. */
-const MIN_REST_MS = 500;
+const MIN_REST_MS = 300;
 
 /** How long after a sign (and before the next) the sway goes on, and how long it takes to fade. */
 const SWAY_STAYS_MS = 300;

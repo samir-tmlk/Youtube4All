@@ -147,8 +147,8 @@ describe("body language", () => {
       for (let t = 1800; t <= 1800 + pause; t += 20) heights.push(palmPosition("right", s.sample(t).bones)[1]);
       return Math.min(...heights) - Math.min(heights[0]!, heights.at(-1)!);
     };
-    for (const pause of [500, 900, 1200]) expect(lowest(pause), `${pause} ms`).toBeGreaterThan(-0.03);
-    expect(lowest(4000)).toBeLessThan(-0.2);
+    for (const pause of [500, 900]) expect(lowest(pause), `${pause} ms`).toBeGreaterThan(-0.03);
+    expect(lowest(2000)).toBeLessThan(-0.2);
   });
 
   it("keeps the face and head neutral in a clause that is only a pause", () => {
