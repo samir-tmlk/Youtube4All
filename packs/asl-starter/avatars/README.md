@@ -29,9 +29,11 @@ with zero binary assets.
   v1.2.2 (LOD 0, simplified), Apache-2.0, see `MHR-LICENSE.txt`. Modified: fitted to a fictional face and build, slimmer
   arms, face shapes renamed to ARKit names, and clothes, shoes and hair derived from the body mesh.
 - **Textures:** painted for this model with Meta's Muse Image 2.0. The character is fictional.
-- **Budget:** 50,149 triangles in 5 draw calls, 4.4 MB. The head has 17,000 and each hand 7,600, because that is
+- **Budget:** 51,685 triangles in 6 draw calls, 4.6 MB. The head has 17,000 and each hand 7,600, because that is
   where signs are read; arms, trousers and shoes are kept light. Only the part of the face that expressions move carries
-  the 44 face shapes. Skin and outfit use one 2048 px texture each.
+  the 46 face shapes. Skin and outfit use one 2048 px texture each.
+- **Eyes:** real eyeballs (mesh `eyes`, procedural texture) that turn with the `l_eye` / `r_eye` joints; the engine drives
+  them as the VRM bones `leftEye` / `rightEye`, and the lids follow.
 - Attributes are stored as small integers (`KHR_mesh_quantization`), which `GLTFLoader` reads without a decoder.
 - `MhrAvatar` (`packages/extension/src/core/engine/mhrAvatar.ts`) drives any GLB that keeps the MHR joint names.
 

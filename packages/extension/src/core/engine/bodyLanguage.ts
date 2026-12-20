@@ -183,6 +183,8 @@ const BLINK_MS = BLINK_CLOSE_MS + BLINK_SHUT_MS + BLINK_OPEN_MS;
 const BLINK_EVERY_MS = 3800;
 /** No spontaneous blink this close to one at the end of a clause. */
 const BLINK_APART_MS = 1100;
+/** Of clauses that follow each other faster than this, only the last gets a blink. */
+const SHORT_CLAUSE_MS = 1500;
 
 function lid(sinceStart: number): number {
   if (sinceStart <= 0 || sinceStart >= BLINK_MS) return 0;
@@ -195,12 +197,13 @@ function lid(sinceStart: number): number {
  * blinks come first; the others fill the time in between irregularly.
  */
 export function blinkAt(t: number, clauseEnds: readonly number[]): number {
+  const ends = clauseEnds.filter((end) => !clauseEnds.some((later) => later > end && later - end < SHORT_CLAUSE_MS));
   let closed = 0;
-  for (const end of clauseEnds) closed = Math.max(closed, lid(t - end));
+  for (const end of ends) closed = Math.max(closed, lid(t - end));
   const cell = Math.floor(t / BLINK_EVERY_MS);
   for (const c of [cell - 1, cell]) {
     const start = (c + 0.1 + 0.75 * hash(c)) * BLINK_EVERY_MS;
-    if (clauseEnds.every((end) => Math.abs(end - start) > BLINK_APART_MS)) closed = Math.max(closed, lid(t - start));
+    if (ends.every((end) => Math.abs(end - start) > BLINK_APART_MS)) closed = Math.max(closed, lid(t - start));
   }
   return closed;
 }

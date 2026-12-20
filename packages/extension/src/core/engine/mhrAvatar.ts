@@ -7,7 +7,7 @@
  * through a fixed rest offset per joint.
  */
 
-import { type Material, Matrix4, Mesh, Object3D, Quaternion, type Texture, Vector3 } from "three";
+import { type Material, Matrix4, Mesh, Object3D, Quaternion, ShaderChunk, type Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { AvatarRig } from "./avatarRig";
 import { FINGER_NAMES, armBones, fingerBone } from "./bones";
@@ -236,13 +236,39 @@ export class MhrAvatar implements AvatarRig {
   }
 }
 
+/**
+ * Light that enters skin comes out again a little further on, red the furthest:
+ * the edge of a shadow is soft and warm. Done by letting direct light reach
+ * slightly past the point where the surface turns away from it.
+ */
+const SKIN_WRAP = "vec3(0.32, 0.12, 0.06)";
+
+function softenSkin(material: Material): void {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <lights_physical_pars_fragment>",
+      ShaderChunk.lights_physical_pars_fragment.replace(
+        /reflectedLight\.directDiffuse \+= irradiance \*/,
+        `reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + ${SKIN_WRAP}) / (1.0 + ${SKIN_WRAP})) * directLight.color *`,
+      ),
+    );
+  };
+  material.customProgramCacheKey = () => "skin";
+}
+
 export const mhrSkinLoader: SkinLoader = async (entry, ctx) => {
   const url = entry.url ?? (entry.file ? ctx.resolveFile(entry.file) : null);
   if (!url) throw new Error("mhr skin has no file or url");
   const gltf = await new GLTFLoader().loadAsync(url);
   gltf.scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const material = o.material as Material;
     // Hair strands are too fine to need their back and front sides in separate passes.
-    if (o instanceof Mesh) for (const m of [o.material].flat() as Material[]) m.forceSinglePass = true;
+    material.forceSinglePass = true;
+    // Hands that throw a shadow on the chest or the face show how close they are.
+    o.castShadow = !material.transparent && material.name !== "eyes";
+    o.receiveShadow = !material.transparent;
+    if (material.name === "skin") softenSkin(material);
   });
   return new MhrAvatar(entry.skin_id, gltf.scene);
 };

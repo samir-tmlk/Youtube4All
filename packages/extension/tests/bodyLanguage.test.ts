@@ -88,6 +88,8 @@ describe("body language", () => {
   it("blinks at the end of a clause and at irregular times in between", () => {
     expect(blinkAt(10_100, [10_000])).toBe(1);
     expect(blinkAt(10_900, [10_000])).toBe(0);
+    expect(blinkAt(10_100, [10_000, 11_000])).toBe(0);
+    expect(blinkAt(11_100, [10_000, 11_000])).toBe(1);
     const starts: number[] = [];
     let shut = 0;
     for (let t = 10; t < 60_000; t += 10) {

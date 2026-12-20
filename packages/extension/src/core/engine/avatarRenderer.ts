@@ -10,6 +10,7 @@ import {
   Mesh,
   NeutralToneMapping,
   NoToneMapping,
+  PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
@@ -29,6 +30,10 @@ function nextTask(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+const SHADOW_MAP_PX = 1024;
+/** Share of the plain lights kept next to image-based light: mostly the main light, so that shadows read. */
+const STUDIO_LIGHT = { HemisphereLight: 0.22, DirectionalLight: 0.92 } as const;
+
 export interface RendererOptions {
   /** Upper bound on devicePixelRatio to keep the overlay cheap. */
   maxPixelRatio?: number;
@@ -46,6 +51,7 @@ export class AvatarRenderer {
   private eyeHeight = CANONICAL_EYE_HEIGHT;
   private readonly renderer: WebGLRenderer;
   private readonly lights: { light: Light; flat: number }[];
+  private readonly key: DirectionalLight;
   private studioEnvironment: WebGLRenderTarget | null = null;
   private rig: AvatarRig | null = null;
   private mapper = new ExpressionMapper([]);
@@ -72,6 +78,8 @@ export class AvatarRenderer {
     const rim = new DirectionalLight(0x99bbff, 0.8);
     rim.position.set(-1.5, 1.8, -1.5);
     this.scene.add(hemi, key, rim);
+    this.key = key;
+    this.setUpShadow(key);
     this.lights = [hemi, key, rim].map((light) => ({ light, flat: light.intensity }));
     this.frame();
   }
@@ -117,6 +125,21 @@ export class AvatarRenderer {
     this.frame();
   }
 
+  /** One shadow from the main light, over the space where hands and body meet. */
+  private setUpShadow(key: DirectionalLight): void {
+    key.target.position.set(0, 1.25, 0);
+    key.position.add(key.target.position);
+    this.scene.add(key.target);
+    key.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);
+    Object.assign(key.shadow.camera, { left: -0.62, right: 0.62, top: 0.75, bottom: -0.55, near: 1.6, far: 4.4 });
+    key.shadow.radius = 4;
+    key.shadow.normalBias = 0.012;
+    key.shadow.intensity = 0.85;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    // The face close-up reuses the shadow of the main view.
+    this.renderer.shadowMap.autoUpdate = false;
+  }
+
   /** Photographic avatars get soft image-based light; flat-coloured ones keep the plain lights. */
   private applyLook(studio: boolean): void {
     if (studio && !this.studioEnvironment) {
@@ -126,11 +149,13 @@ export class AvatarRenderer {
       room.dispose();
       pmrem.dispose();
     }
+    this.renderer.shadowMap.enabled = studio;
+    this.key.castShadow = studio;
     this.scene.environment = studio ? this.studioEnvironment!.texture : null;
-    this.scene.environmentIntensity = 0.5;
+    this.scene.environmentIntensity = 0.36;
     this.renderer.toneMapping = studio ? NeutralToneMapping : NoToneMapping;
     this.renderer.toneMappingExposure = studio ? 0.95 : 1;
-    for (const { light, flat } of this.lights) light.intensity = !studio ? flat : light instanceof HemisphereLight ? 0.65 : flat * 0.6;
+    for (const { light, flat } of this.lights) light.intensity = studio ? flat * STUDIO_LIGHT[light.type as keyof typeof STUDIO_LIGHT] : flat;
   }
 
   /**
@@ -182,6 +207,7 @@ export class AvatarRenderer {
     const { w, h } = this.cssSize;
     r.setScissorTest(false);
     r.setViewport(0, 0, w, h);
+    r.shadowMap.needsUpdate = true;
     r.render(this.scene, this.camera);
     const inset = this.faceInset && this.rig ? faceInsetRect(w, h) : null;
     const head = this.rig?.getBone("head");
