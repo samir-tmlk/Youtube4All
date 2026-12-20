@@ -13,6 +13,7 @@
     "studio:build": "vite build --config vite.studio.config.ts",
     "studio:preview": "vite preview --config vite.studio.config.ts",
     "capture": "node scripts/capture-avatar.mjs",
+    "solve:alphabet": "node scripts/solve-alphabet.mjs",
     "postinstall": "wxt prepare",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
