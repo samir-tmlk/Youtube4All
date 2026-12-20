@@ -24,6 +24,8 @@ class FkSampleRecord:
     participant_id: str
     sequence_id: str
     tensor_path: str
+    packed_idx: int | None = None
+    split: str | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,8 @@ def load_fk_index(cache_dir: Path) -> tuple[list[str], list[FkSampleRecord]]:
             participant_id=str(item["participant_id"]),
             sequence_id=str(item["sequence_id"]),
             tensor_path=str(item["tensor_path"]),
+            packed_idx=int(item["packed_idx"]) if item.get("packed_idx") is not None else None,
+            split=str(item["split"]) if item.get("split") is not None else None,
         )
         for item in payload["samples"]
     ]
@@ -294,9 +298,30 @@ class SignFkDataset:
         self._seed = seed
         self._rng = np.random.default_rng(seed)
 
-        self._mem_features: list[np.ndarray] | None = None
-        self._mem_masks: list[np.ndarray] | None = None
-        if preload_in_memory and self.samples:
+        self._mem_features: np.ndarray | list[np.ndarray] | None = None
+        self._mem_masks: np.ndarray | list[np.ndarray] | None = None
+        self._packed_mmap_features: np.ndarray | None = None
+        self._packed_mmap_masks: np.ndarray | None = None
+
+        packed_feat_path = self.cache_dir / "packed_features.npy"
+        packed_mask_path = self.cache_dir / "packed_masks.npy"
+        use_packed = (
+            bool(self.samples)
+            and self.samples[0].packed_idx is not None
+            and packed_feat_path.is_file()
+            and packed_mask_path.is_file()
+        )
+        if use_packed:
+            mmap_f = np.load(packed_feat_path, mmap_mode="r")
+            mmap_m = np.load(packed_mask_path, mmap_mode="r")
+            if preload_in_memory:
+                indices = np.asarray([int(rec.packed_idx or 0) for rec in self.samples], dtype=np.int64)
+                self._mem_features = np.asarray(mmap_f[indices], dtype=np.float16)
+                self._mem_masks = np.asarray(mmap_m[indices], dtype=np.uint8)
+            else:
+                self._packed_mmap_features = mmap_f
+                self._packed_mmap_masks = mmap_m
+        elif preload_in_memory and self.samples:
             self._mem_features = []
             self._mem_masks = []
             for rec in self.samples:
@@ -312,6 +337,13 @@ class SignFkDataset:
         if self._mem_features is not None and self._mem_masks is not None:
             feats = self._mem_features[index].astype(np.float32)
             mask = self._mem_masks[index].astype(np.float32)
+        elif (
+            self._packed_mmap_features is not None
+            and self._packed_mmap_masks is not None
+            and rec.packed_idx is not None
+        ):
+            feats = np.asarray(self._packed_mmap_features[rec.packed_idx], dtype=np.float32)
+            mask = np.asarray(self._packed_mmap_masks[rec.packed_idx], dtype=np.float32)
         else:
             with np.load(self.cache_dir / rec.tensor_path) as data:
                 feats = np.asarray(data["features"], dtype=np.float32)

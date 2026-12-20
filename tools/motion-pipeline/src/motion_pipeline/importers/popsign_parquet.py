@@ -135,9 +135,10 @@ def _is_finite_xyz(x: float, y: float, z: float) -> bool:
     return math.isfinite(x) and math.isfinite(y) and math.isfinite(z)
 
 
-def read_popsign_parquet_rows(parquet_path: Path) -> list[PopSignRow]:
-    """Read a GISLR/PopSign `.parquet` file into PopSignRow objects (requires pyarrow)."""
+def read_popsign_parquet_rows(parquet_path: Path | bytes) -> list[PopSignRow]:
+    """Read a GISLR/PopSign `.parquet` file or in-memory bytes into PopSignRow objects."""
     try:
+        import pyarrow as pa  # type: ignore[import-not-found]
         import pyarrow.parquet as pq  # type: ignore[import-not-found]
     except ImportError as exc:
         raise RuntimeError(
@@ -145,9 +146,11 @@ def read_popsign_parquet_rows(parquet_path: Path) -> list[PopSignRow]:
             "Install with: uv sync --extra popsign"
         ) from exc
 
+    source = pa.BufferReader(parquet_path) if isinstance(parquet_path, (bytes, bytearray)) else parquet_path
     table = pq.read_table(
-        parquet_path,
+        source,
         columns=["frame", "type", "landmark_index", "x", "y", "z"],
+        filters=[("type", "in", ["pose", "left_hand", "right_hand"])],
     )
     cols = table.to_pydict()
     rows: list[PopSignRow] = []

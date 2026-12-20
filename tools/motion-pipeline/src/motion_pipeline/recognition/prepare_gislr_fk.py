@@ -19,6 +19,7 @@ import json
 import os
 import sys
 import time
+import zipfile
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -37,8 +38,18 @@ from motion_pipeline.recognition.fk_features import (
     NUM_FRAMES,
     NUM_JOINTS,
     clip_to_fk_tensor,
+    pose_sequence_to_canonical_tensor,
 )
 from motion_pipeline.retarget_vrm import retarget_pose_sequence_to_vrm
+
+_WORKER_ZIP: zipfile.ZipFile | None = None
+
+
+def _init_zip_worker(zip_path_str: str | None) -> None:
+    """Open a per-worker read-only ZipFile handle once to stream parquet bytes directly."""
+    global _WORKER_ZIP
+    if zip_path_str:
+        _WORKER_ZIP = zipfile.ZipFile(zip_path_str, "r")
 
 
 def normalize_gislr_sign_id(raw_sign: str) -> str:
@@ -62,8 +73,14 @@ def select_gislr_rows(
     *,
     dataset_root: Path,
     max_per_sign: int | None = None,
+    zip_path: Path | None = None,
 ) -> list[RawGislrRow]:
     """Load `train.csv` rows, optionally capped per sign via participant-stratified round-robin."""
+    zip_entries: set[str] | None = None
+    if zip_path is not None and zip_path.is_file():
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zip_entries = set(zf.namelist())
+
     by_sign_and_participant: dict[str, dict[str, list[RawGislrRow]]] = defaultdict(
         lambda: defaultdict(list)
     )
@@ -76,7 +93,8 @@ def select_gislr_rows(
             raw_sign = (row.get("sign") or "").strip()
             if not (rel_path and pid and seq_id and raw_sign):
                 continue
-            if not (dataset_root / rel_path).is_file():
+            in_zip = zip_entries is not None and rel_path in zip_entries
+            if not in_zip and not (dataset_root / rel_path).is_file():
                 continue
             sign_id = normalize_gislr_sign_id(raw_sign)
             by_sign_and_participant[sign_id][pid].append(
@@ -117,12 +135,20 @@ def select_gislr_rows(
     return selected
 
 
+def _load_parquet_source(parquet_str: str, rel_parquet_path: str) -> Path | bytes:
+    """Read parquet bytes from the worker's open ZipFile if present, otherwise return disk Path."""
+    if _WORKER_ZIP is not None:
+        return _WORKER_ZIP.read(rel_parquet_path)
+    return Path(parquet_str)
+
+
 def _process_single_sequence(
-    task: tuple[str, str, str, str, str, str, int, int, bool],
+    task: tuple[str, str, str, str, str, str, str, int, int, bool],
 ) -> tuple[dict[str, Any] | None, str | None]:
     """Worker entry point: parquet -> PoseSequence -> VRM SignClip -> FK `.npz`."""
     (
         parquet_str,
+        rel_parquet_path,
         output_dir_str,
         sign_id,
         participant_id,
@@ -145,7 +171,7 @@ def _process_single_sequence(
                 None,
             )
 
-        rows = read_popsign_parquet_rows(Path(parquet_str))
+        rows = read_popsign_parquet_rows(_load_parquet_source(parquet_str, rel_parquet_path))
         seq, _qscore = rows_to_pose_sequence(rows, sign_id=sign_id, fps=fps)
         clip = retarget_pose_sequence_to_vrm(seq)
         fk = clip_to_fk_tensor(clip, num_frames=num_frames)
@@ -172,6 +198,55 @@ def _process_single_sequence(
         return None, f"{sequence_id}: {exc}"
 
 
+def _process_packed_chunk(
+    chunk: list[tuple[str, str, str, str, str, str, int, int, bool]],
+) -> tuple[list[dict[str, Any]], np.ndarray | None, np.ndarray | None, int]:
+    """Worker entry point for packed mode: converts a chunk of sequences in RAM."""
+    records: list[dict[str, Any]] = []
+    feats_list: list[np.ndarray] = []
+    masks_list: list[np.ndarray] = []
+    errors = 0
+
+    for (
+        parquet_str,
+        rel_parquet_path,
+        sign_id,
+        participant_id,
+        sequence_id,
+        rel_tensor_path,
+        fps,
+        num_frames,
+        raw_human,
+    ) in chunk:
+        try:
+            rows = read_popsign_parquet_rows(_load_parquet_source(parquet_str, rel_parquet_path))
+            seq, _qscore = rows_to_pose_sequence(rows, sign_id=sign_id, fps=fps)
+            if raw_human:
+                fk = pose_sequence_to_canonical_tensor(seq, num_frames=num_frames)
+            else:
+                clip = retarget_pose_sequence_to_vrm(seq)
+                fk = clip_to_fk_tensor(clip, num_frames=num_frames)
+            if not np.isfinite(fk.features).all():
+                errors += 1
+                continue
+            feats_list.append(fk.features.astype(np.float16))
+            masks_list.append(fk.hand_mask.astype(np.uint8))
+            records.append(
+                {
+                    "sign_id": sign_id,
+                    "participant_id": participant_id,
+                    "sequence_id": sequence_id,
+                    "tensor_path": rel_tensor_path,
+                }
+            )
+        except Exception:  # noqa: BLE001
+            errors += 1
+
+    if not records:
+        return records, None, None, errors
+    return records, np.stack(feats_list, axis=0), np.stack(masks_list, axis=0), errors
+
+
 def prepare_gislr_fk_cache(
     *,
     dataset_root: Path,
@@ -182,9 +257,23 @@ def prepare_gislr_fk_cache(
     fps: int = 30,
     num_frames: int = NUM_FRAMES,
     resume: bool = True,
+    zip_path: Path | None = None,
+    packed: bool = False,
+    raw_human: bool = False,
 ) -> dict[str, Any]:
     """Convert GISLR `.parquet` recordings into VRM 1.0 FK tensors and write `index.json`."""
+    resolved_zip = zip_path
+    if resolved_zip is None:
+        candidate_zip = dataset_root / "asl-signs.zip"
+        if candidate_zip.is_file():
+            resolved_zip = candidate_zip
+
     csv_path = train_csv_path or (dataset_root / "train.csv")
+    if not csv_path.is_file() and resolved_zip is not None and resolved_zip.is_file():
+        with zipfile.ZipFile(resolved_zip, "r") as zf:
+            if "train.csv" in zf.namelist():
+                dataset_root.mkdir(parents=True, exist_ok=True)
+                zf.extract("train.csv", dataset_root)
     if not csv_path.is_file():
         raise FileNotFoundError(f"GISLR train.csv not found: {csv_path}")
 
@@ -192,6 +281,7 @@ def prepare_gislr_fk_cache(
         csv_path,
         dataset_root=dataset_root,
         max_per_sign=max_per_sign,
+        zip_path=resolved_zip,
     )
     if not raw_rows:
         raise ValueError(f"No valid GISLR sequences found under {dataset_root}")
@@ -200,49 +290,115 @@ def prepare_gislr_fk_cache(
     label_to_idx = {label: idx for idx, label in enumerate(labels)}
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    tasks: list[tuple[str, str, str, str, str, str, int, int, bool]] = []
-    for row in raw_rows:
-        rel_tensor_path = f"tensors/{row.participant_id}/{row.sequence_id}.npz"
-        tasks.append(
-            (
-                str(dataset_root / row.rel_path),
-                str(output_dir),
-                row.sign_id,
-                row.participant_id,
-                row.sequence_id,
-                rel_tensor_path,
-                fps,
-                num_frames,
-                resume,
-            )
-        )
-
     num_workers = workers if workers is not None else max(1, (os.cpu_count() or 2) - 1)
+    zip_arg = str(resolved_zip) if (resolved_zip is not None and resolved_zip.is_file()) else None
     t0 = time.perf_counter()
     samples: list[dict[str, Any]] = []
     errors = 0
 
-    if num_workers <= 1:
-        for idx, task in enumerate(tasks, start=1):
-            rec, _err = _process_single_sequence(task)
-            if rec is not None:
-                rec["label_idx"] = label_to_idx[rec["sign_id"]]
-                samples.append(rec)
-            else:
-                errors += 1
-            if idx % 1000 == 0 or idx == len(tasks):
+    if packed:
+        packed_features = np.empty(
+            (len(raw_rows), num_frames, NUM_JOINTS, NUM_CHANNELS),
+            dtype=np.float16,
+        )
+        packed_masks = np.empty((len(raw_rows), num_frames, 2), dtype=np.uint8)
+        write_cursor = 0
+
+        packed_items = [
+            (
+                str(dataset_root / row.rel_path),
+                row.rel_path,
+                row.sign_id,
+                row.participant_id,
+                row.sequence_id,
+                f"tensors/{row.participant_id}/{row.sequence_id}.npz",
+                fps,
+                num_frames,
+                raw_human,
+            )
+            for row in raw_rows
+        ]
+        chunk_size = 128
+        chunks = [
+            packed_items[i : i + chunk_size] for i in range(0, len(packed_items), chunk_size)
+        ]
+
+        processed_total = 0
+        next_log = 2000
+
+        def _consume_chunk(
+            recs: list[dict[str, Any]],
+            feats: np.ndarray | None,
+            masks: np.ndarray | None,
+            err_cnt: int,
+            chunk_len: int,
+        ) -> None:
+            nonlocal write_cursor, errors, processed_total, next_log
+            errors += err_cnt
+            processed_total += chunk_len
+            if recs and feats is not None and masks is not None:
+                n = len(recs)
+                packed_features[write_cursor : write_cursor + n] = feats
+                packed_masks[write_cursor : write_cursor + n] = masks
+                for offset, rec in enumerate(recs):
+                    rec["label_idx"] = label_to_idx[rec["sign_id"]]
+                    rec["packed_idx"] = write_cursor + offset
+                    samples.append(rec)
+                write_cursor += n
+            if processed_total >= next_log or processed_total == len(packed_items):
                 elapsed = time.perf_counter() - t0
-                rate = idx / max(elapsed, 1e-6)
+                rate = processed_total / max(elapsed, 1e-6)
                 print(
-                    f"[prepare_gislr_fk] {idx}/{len(tasks)} processed "
+                    f"[prepare_gislr_fk] {processed_total}/{len(packed_items)} processed "
                     f"({len(samples)} ok, {errors} skipped, {rate:.1f} seq/s)",
                     flush=True,
                 )
+                while next_log <= processed_total:
+                    next_log += 2000
+
+        if num_workers <= 1:
+            _init_zip_worker(zip_arg)
+            for ch in chunks:
+                recs, feats, masks, err_cnt = _process_packed_chunk(ch)
+                _consume_chunk(recs, feats, masks, err_cnt, len(ch))
+        else:
+            with ProcessPoolExecutor(
+                max_workers=num_workers,
+                initializer=_init_zip_worker,
+                initargs=(zip_arg,),
+            ) as pool:
+                future_to_len = {
+                    pool.submit(_process_packed_chunk, ch): len(ch) for ch in chunks
+                }
+                for fut in as_completed(future_to_len):
+                    recs, feats, masks, err_cnt = fut.result()
+                    _consume_chunk(recs, feats, masks, err_cnt, future_to_len[fut])
+
+        np.save(output_dir / "packed_features.npy", packed_features[:write_cursor])
+        np.save(output_dir / "packed_masks.npy", packed_masks[:write_cursor])
     else:
-        with ProcessPoolExecutor(max_workers=num_workers) as pool:
-            futures = [pool.submit(_process_single_sequence, task) for task in tasks]
-            for idx, fut in enumerate(as_completed(futures), start=1):
-                rec, _err = fut.result()
+        tasks: list[tuple[str, str, str, str, str, str, str, int, int, bool]] = []
+        for row in raw_rows:
+            rel_tensor_path = f"tensors/{row.participant_id}/{row.sequence_id}.npz"
+            tasks.append(
+                (
+                    str(dataset_root / row.rel_path),
+                    row.rel_path,
+                    str(output_dir),
+                    row.sign_id,
+                    row.participant_id,
+                    row.sequence_id,
+                    rel_tensor_path,
+                    fps,
+                    num_frames,
+                    resume,
+                )
+            )
+
+        if num_workers <= 1:
+            _init_zip_worker(zip_arg)
+            for idx, task in enumerate(tasks, start=1):
+                rec, _err = _process_single_sequence(task)
                 if rec is not None:
                     rec["label_idx"] = label_to_idx[rec["sign_id"]]
                     samples.append(rec)
@@ -256,19 +412,43 @@ def prepare_gislr_fk_cache(
                         f"({len(samples)} ok, {errors} skipped, {rate:.1f} seq/s)",
                         flush=True,
                     )
+        else:
+            with ProcessPoolExecutor(
+                max_workers=num_workers,
+                initializer=_init_zip_worker,
+                initargs=(zip_arg,),
+            ) as pool:
+                futures = [pool.submit(_process_single_sequence, task) for task in tasks]
+                for idx, fut in enumerate(as_completed(futures), start=1):
+                    rec, _err = fut.result()
+                    if rec is not None:
+                        rec["label_idx"] = label_to_idx[rec["sign_id"]]
+                        samples.append(rec)
+                    else:
+                        errors += 1
+                    if idx % 1000 == 0 or idx == len(tasks):
+                        elapsed = time.perf_counter() - t0
+                        rate = idx / max(elapsed, 1e-6)
+                        print(
+                            f"[prepare_gislr_fk] {idx}/{len(tasks)} processed "
+                            f"({len(samples)} ok, {errors} skipped, {rate:.1f} seq/s)",
+                            flush=True,
+                        )
 
     samples.sort(key=lambda s: (s["sign_id"], s["participant_id"], s["sequence_id"]))
 
     index_payload: dict[str, Any] = {
         "version": "1.0",
         "license": "CC-BY-4.0",
-        "source": "PopSign ASL v1.0 / Kaggle GISLR",
+        "source": "PopSign ASL v1.0 / Kaggle GISLR (raw human 3D pose)" if raw_human else "PopSign ASL v1.0 / Kaggle GISLR",
+        "domain": "raw_human_pose" if raw_human else "vrm_fk",
         "num_frames": num_frames,
         "num_joints": NUM_JOINTS,
         "num_channels": NUM_CHANNELS,
         "num_classes": len(labels),
         "labels": labels,
         "skipped_count": errors,
+        "packed": packed,
         "samples": samples,
     }
     index_path = output_dir / "index.json"
@@ -298,13 +478,19 @@ def main(argv: list[str] | None = None) -> int:
         "--dataset-root",
         type=Path,
         default=datasets_root / "gislr",
-        help="Directory containing GISLR train.csv and train_landmark_files/.",
+        help="Directory containing GISLR train.csv and train_landmark_files/ (or asl-signs.zip).",
+    )
+    parser.add_argument(
+        "--zip-path",
+        type=Path,
+        default=None,
+        help="Optional path to asl-signs.zip to stream parquet files directly without extracting.",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=datasets_root / "gislr_fk_cache",
-        help="Gitignored cache output directory for .npz tensors and index.json.",
+        help="Gitignored cache output directory for .npz / packed .npy tensors and index.json.",
     )
     parser.add_argument(
         "--max-per-sign",
@@ -319,6 +505,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Number of ProcessPoolExecutor workers (defaults to cpu_count - 1).",
     )
     parser.add_argument(
+        "--packed",
+        action="store_true",
+        help="Write single packed_features.npy + packed_masks.npy instead of 94k tiny .npz files.",
+    )
+    parser.add_argument(
+        "--raw-human",
+        action="store_true",
+        help="Extract canonical 49-joint raw human poses directly (bypasses VRM retargeter).",
+    )
+    parser.add_argument(
         "--no-resume",
         action="store_true",
         help="Recompute tensors even if output .npz files already exist.",
@@ -331,6 +527,9 @@ def main(argv: list[str] | None = None) -> int:
         max_per_sign=args.max_per_sign,
         workers=args.workers,
         resume=not args.no_resume,
+        zip_path=args.zip_path,
+        packed=args.packed,
+        raw_human=args.raw_human,
     )
     print(
         f"Cached {len(payload['samples'])} VRM FK sequences across {payload['num_classes']} classes "

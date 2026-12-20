@@ -13,6 +13,7 @@ Both backends emit the exact same `PoseSequence` -> `retarget_pose_sequence_to_v
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -337,6 +338,7 @@ class ReusableHolisticExtractor:
         *,
         max_width: int = 640,
         hand_backend: str = "mediapipe",
+        output_face_blendshapes: bool = True,
     ) -> None:
         try:
             import cv2  # type: ignore[import-not-found]
@@ -355,16 +357,16 @@ class ReusableHolisticExtractor:
 
         self._cv2 = cv2
         self._mp = mp
+        self._vision = vision
+        self._mp_python = mp_python
+        self._model_asset_path = model_asset_path
         self._max_width = max_width
         self._hand_backend = hand_backend
+        self._output_face_blendshapes = output_face_blendshapes
         self._wilor_pipe: Any = None
         self._timestamp_offset_ms = 0
-        options = vision.HolisticLandmarkerOptions(
-            base_options=mp_python.BaseOptions(model_asset_path=str(model_asset_path)),
-            running_mode=vision.RunningMode.VIDEO,
-            output_face_blendshapes=True,
-        )
-        self._landmarker = vision.HolisticLandmarker.create_from_options(options)
+        self._last_frame_shape: tuple[int, int] | None = None
+        self._landmarker = self._create_landmarker()
 
         if hand_backend == "wilor":
             os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
@@ -424,6 +426,22 @@ class ReusableHolisticExtractor:
             else:
                 pose_frame.left_hand = converted
 
+    def _create_landmarker(self) -> Any:
+        options = self._vision.HolisticLandmarkerOptions(
+            base_options=self._mp_python.BaseOptions(model_asset_path=str(self._model_asset_path)),
+            running_mode=self._vision.RunningMode.VIDEO,
+            output_face_blendshapes=self._output_face_blendshapes,
+        )
+        return self._vision.HolisticLandmarker.create_from_options(options)
+
+    def _reset_landmarker(self) -> None:
+        """Rebuild the MediaPipe VIDEO graph (required when input video dimensions change)."""
+        with contextlib.suppress(Exception):
+            self._landmarker.close()
+        self._timestamp_offset_ms = 0
+        self._last_frame_shape = None
+        self._landmarker = self._create_landmarker()
+
     def close(self) -> None:
         self._landmarker.close()
 
@@ -441,11 +459,13 @@ class ReusableHolisticExtractor:
         language: SignLanguageCode = "ASL",
         license_id: str = "CC-BY-4.0",
         max_frames: int = 150,
+        frame_stride: int = 1,
     ) -> PoseSequence:
         cap = self._cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
             raise RuntimeError(f"OpenCV failed to open video: {video_path}")
 
+        stride = max(1, int(frame_stride))
         fps = max(15, min(60, round(cap.get(self._cv2.CAP_PROP_FPS) or 30.0)))
         frames: list[PoseFrame] = []
         frame_idx = 0
@@ -454,6 +474,11 @@ class ReusableHolisticExtractor:
         last_ts = base_ts
         try:
             while frame_idx < max_frames:
+                if stride > 1 and (frame_idx % stride) != 0:
+                    if not cap.grab():
+                        break
+                    frame_idx += 1
+                    continue
                 ok, bgr = cap.read()
                 if not ok:
                     break
@@ -461,6 +486,13 @@ class ReusableHolisticExtractor:
                 if self._max_width > 0 and w > self._max_width:
                     scale = self._max_width / float(w)
                     bgr = self._cv2.resize(bgr, (self._max_width, max(2, round(h * scale))))
+                cur_shape = (int(bgr.shape[0]), int(bgr.shape[1]))
+                if self._last_frame_shape is not None and cur_shape != self._last_frame_shape:
+                    # MediaPipe VIDEO SegmentationSmoothingCalculator aborts if rows/cols change
+                    self._reset_landmarker()
+                    base_ts = 0
+                    last_ts = 0
+                self._last_frame_shape = cur_shape
                 rgb = self._cv2.cvtColor(bgr, self._cv2.COLOR_BGR2RGB)
                 rel_ms = round((frame_idx / fps) * 1000)
                 abs_ms = base_ts + rel_ms
@@ -468,7 +500,11 @@ class ReusableHolisticExtractor:
                     abs_ms = last_ts + 1
                 last_ts = abs_ms
                 mp_image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
-                result = self._landmarker.detect_for_video(mp_image, abs_ms)
+                try:
+                    result = self._landmarker.detect_for_video(mp_image, abs_ms)
+                except Exception:
+                    self._reset_landmarker()
+                    raise
                 pose_frame = _mediapipe_result_to_pose_frame(result, rel_ms)
                 if self._wilor_pipe is not None:
                     self._override_hands_with_wilor(bgr, pose_frame)

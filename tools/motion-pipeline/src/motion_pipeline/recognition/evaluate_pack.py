@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -51,6 +52,20 @@ class AggregateMetrics:
     top1_acc: float
     top5_acc: float
     mean_target_conf: float
+    top1_ci95: tuple[float, float] = (0.0, 0.0)
+    top5_ci95: tuple[float, float] = (0.0, 0.0)
+
+
+def wilson_ci95(hits: int, n: int, *, z: float = 1.959963984540054) -> tuple[float, float]:
+    """Return 95% Wilson score confidence interval `(low, high)` for binomial proportion `hits / n`."""
+    if n <= 0:
+        return (0.0, 0.0)
+    p = hits / float(n)
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    return (round(max(0.0, center - half), 4), round(min(1.0, center + half), 4))
 
 
 def _aggregate(results: list[ClipEvalResult]) -> AggregateMetrics:
@@ -58,14 +73,18 @@ def _aggregate(results: list[ClipEvalResult]) -> AggregateMetrics:
     n = len(in_vocab)
     if n == 0:
         return AggregateMetrics(count=0, top1_acc=0.0, top5_acc=0.0, mean_target_conf=0.0)
-    top1 = sum(1 for r in in_vocab if r.top1_hit) / n
-    top5 = sum(1 for r in in_vocab if r.top5_hit) / n
+    top1_hits = sum(1 for r in in_vocab if r.top1_hit)
+    top5_hits = sum(1 for r in in_vocab if r.top5_hit)
+    top1 = top1_hits / n
+    top5 = top5_hits / n
     mean_conf = sum(r.target_conf or 0.0 for r in in_vocab) / n
     return AggregateMetrics(
         count=n,
         top1_acc=round(top1, 4),
         top5_acc=round(top5, 4),
         mean_target_conf=round(mean_conf, 4),
+        top1_ci95=wilson_ci95(top1_hits, n),
+        top5_ci95=wilson_ci95(top5_hits, n),
     )
 
 
@@ -275,11 +294,12 @@ def render_pack_report_markdown(
         "| Metric | Value |",
         "| :--- | :--- |",
         f"| Pack ID | `{pack_report['pack_id']}` |",
+        "| Input Modality | Direct VRM 1.0 FK 3D joints from `.signclip.json` (not rendered `.mp4` videos) |",
         f"| Total Clips Evaluated | {pack_report['total_clips']} |",
         f"| Overlapping Recognizer Vocab Clips | {pack_report['in_vocab_clips']} |",
         f"| Out-of-Vocab Clips | {pack_report['out_of_vocab_clips']} |",
-        f"| **Overall Top-1 Accuracy** | **{ov['top1_acc'] * 100:.2f}%** |",
-        f"| **Overall Top-5 Accuracy** | **{ov['top5_acc'] * 100:.2f}%** |",
+        f"| **Overall Top-1 Accuracy** | **{ov['top1_acc'] * 100:.2f}%** (95% Wilson CI: {ov.get('top1_ci95', [0.0, 0.0])[0] * 100:.1f}%–{ov.get('top1_ci95', [0.0, 0.0])[1] * 100:.1f}%) |",
+        f"| **Overall Top-5 Accuracy** | **{ov['top5_acc'] * 100:.2f}%** (95% Wilson CI: {ov.get('top5_ci95', [0.0, 0.0])[0] * 100:.1f}%–{ov.get('top5_ci95', [0.0, 0.0])[1] * 100:.1f}%) |",
         f"| **Mean Target Confidence** | **{ov['mean_target_conf']:.4f}** |",
     ]
 
@@ -435,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
     x17_ablation: dict[str, Any] | None = None
     if args.x17_baseline_rev:
         try:
-            rel_pack_dir = str(args.pack_dir.resolve().relative_to(repo_root.resolve()))
+            rel_pack_dir = args.pack_dir.resolve().relative_to(repo_root.resolve()).as_posix()
         except ValueError:
             rel_pack_dir = ""
         if rel_pack_dir:
