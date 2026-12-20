@@ -858,3 +858,34 @@ def test_x26_long_cue_caps_stretch_at_1_15x_and_drops_vocal_fillers() -> None:
     assert tight_tokens[0].start_ms == 1000
     assert tight_tokens[-1].end_ms == 3200
     assert all(t.speed_scale >= 1.0 for t in tight_tokens)
+
+
+def test_local_override_never_embeds_captions_online() -> None:
+    from unittest.mock import AsyncMock
+
+    settings = Settings(
+        PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
+        LLM_MODE="online",
+        ONLINE_LLM_API_KEY="server-key",
+        ENABLE_DENSE_EMBEDDINGS=True,
+        ALLOW_CLIENT_BYOK_OVERRIDE=True,
+    )
+    embeddings = AsyncMock()
+    embeddings.embed_query.return_value = None
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Offline"))
+    client = TestClient(create_app(settings=settings, llm_client=stub, embedding_client=embeddings))
+    request = {
+        "video_id": "privacy",
+        "pack_id": "asl-starter",
+        "source_language": "en",
+        "target_language": "ASL",
+        "cues": [{"cue_id": "a", "start_ms": 0, "end_ms": 2000, "text": "Hello"}],
+    }
+    url = "/v1/translate/stream"
+    response = client.post(url, json=request, headers={"X-LLM-Mode": "local"})
+    assert _parse_sse(response.text)[0][0] == "score"
+    assert stub.seen_configs[0].mode == "local"
+    embeddings.embed_query.assert_not_called()
+    client.post(url, json=request)
+    embeddings.embed_query.assert_awaited_once()
+    assert embeddings.embed_query.await_args.kwargs["config"].mode == "online"
