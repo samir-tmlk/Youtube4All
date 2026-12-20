@@ -26,12 +26,24 @@ from app.providers.llm_client import LlmScoreDraft, LlmTokenDraft
 
 _ALNUM_RE = re.compile(r"[^A-Z0-9]+")
 _MIN_TOKEN_MS = 120
+_MIN_SIGN_BUDGET_MS = 420
 _DEFAULT_GAP_MS = 65
 _DEFAULT_PAUSE_MS = 220
 _MS_PER_FINGERSPELL_CHAR = 300
 _MAX_OVERRUN_MS = 400
 # Comfortable signing compression ceiling before pruning redundant/overcrowded tokens
 _MAX_COMFORTABLE_SPEED = 1.35
+
+# Low-information function/filler signs dropped BEFORE content words when a cue is overcrowded (X-22)
+_FUNCTION_SIGN_IDS: frozenset[str] = frozenset(
+    {
+        "AND", "FOR", "THE", "A", "AN", "TO", "OF", "IN", "ON", "AT", "WITH",
+        "THAT", "THIS", "THESE", "THOSE", "IS", "ARE", "WAS", "WERE", "BE",
+        "BEEN", "OR", "BUT", "SO", "THEN", "IF", "AS", "BY", "FROM", "ABOUT",
+        "ALSO", "VERY", "JUST", "REALLY", "WELL", "OKAY", "MAYBE", "STILL",
+        "EVEN", "ONLY", "TOO", "INTO", "OVER",
+    }
+)
 
 
 def _prune_overcrowded_clauses(
@@ -41,16 +53,18 @@ def _prune_overcrowded_clauses(
 ) -> list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]:
     """Keep signing readable by pruning excess tokens when a cue is too dense for its time window.
 
-    Priority order kept:
-    1. Lexical signs (`kind == 'sign'`) are preserved before fingerspelling.
-    2. Excess fingerspell tokens (longest first) are dropped whenever total natural duration
-       exceeds `_MAX_COMFORTABLE_SPEED * budget_ms` and at least one other token remains.
-    3. Always retains at least one token per clause (and at least one clause overall).
+    Priority order (X-22):
+    1. Drop excess fingerspell tokens (longest first), preserving a single intentional proper noun.
+    2. Drop function/filler signs (`AND`, `FOR`, `THE`, ...) before content words.
+    3. Drop duplicate repeated signs within the same cue (keeping the first occurrence).
+    4. Last resort: trim from the end of the longest clause only if still overcrowded (>3 tokens).
+    5. Always retains at least one token per clause (and at least one clause overall).
     """
     max_natural_ms = int(budget_ms * _MAX_COMFORTABLE_SPEED)
 
     def _total_dur(items: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]) -> int:
-        return sum(dur for _, toks in items for _, dur in toks)
+        tok_durs = [dur for _, toks in items for _, dur in toks]
+        return sum(tok_durs) + _DEFAULT_GAP_MS * max(0, len(tok_durs) - 1)
 
     def _total_count(items: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]) -> int:
         return sum(len(toks) for _, toks in items)
@@ -78,7 +92,46 @@ def _prune_overcrowded_clauses(
         else:
             break
 
-    # Pass 2: if still overcrowded (>3 tokens), trim excess tokens from the end of longest clauses
+    # Pass 2 (X-22): drop function/filler signs first so content words (verbs/nouns) survive
+    while _total_dur(working) > max_natural_ms and _total_count(working) > 2:
+        func_candidates: list[tuple[int, int, int]] = []  # (dur, clause_idx, tok_idx)
+        for ci, (_, toks) in enumerate(working):
+            if len(toks) <= 1 and len(working) <= 1:
+                continue
+            for ti, (tok, dur) in enumerate(toks):
+                if tok.kind == "sign" and (tok.sign_id or "").upper() in _FUNCTION_SIGN_IDS:
+                    func_candidates.append((dur, ci, ti))
+        if not func_candidates:
+            break
+        func_candidates.sort(key=lambda x: (-x[0], -x[1], -x[2]))
+        _, ci, ti = func_candidates[0]
+        if len(working[ci][1]) > 1 or len(working) > 1:
+            working[ci][1].pop(ti)
+            if not working[ci][1]:
+                working.pop(ci)
+        else:
+            break
+
+    # Pass 3 (X-22): drop duplicate repeated sign IDs within the cue (keep first occurrence)
+    while _total_dur(working) > max_natural_ms and _total_count(working) > 3:
+        seen_ids: set[str] = set()
+        dup_pos: tuple[int, int] | None = None
+        for ci, (_, toks) in enumerate(working):
+            for ti, (tok, _) in enumerate(toks):
+                if tok.kind == "sign" and tok.sign_id:
+                    sid = tok.sign_id.upper()
+                    if sid in seen_ids and (len(toks) > 1 or len(working) > 1):
+                        dup_pos = (ci, ti)
+                    else:
+                        seen_ids.add(sid)
+        if dup_pos is None:
+            break
+        ci, ti = dup_pos
+        working[ci][1].pop(ti)
+        if not working[ci][1]:
+            working.pop(ci)
+
+    # Pass 4: if still overcrowded (>3 tokens), trim excess tokens from the end of longest clauses
     while _total_dur(working) > max_natural_ms and _total_count(working) > 3:
         removable_clauses = [ci for ci, (_, toks) in enumerate(working) if len(toks) > 1]
         if removable_clauses:
@@ -99,8 +152,9 @@ def sanitize_fingerspell_text(raw: str) -> str:
 def _normalize_draft_token(
     tok: LlmTokenDraft,
     entries_by_id: dict[str, LexiconEntry],
+    stroke_durations_by_id: dict[str, int] | None = None,
 ) -> tuple[LlmTokenDraft, int] | None:
-    """Sanitize a single draft token and estimate its natural duration in ms."""
+    """Sanitize a single draft token and estimate its natural played duration in ms (stroke length, X-22)."""
     if tok.kind == "sign":
         norm_id = (tok.sign_id or "").strip().upper().replace("-", "_").replace(" ", "_")
         if norm_id in entries_by_id:
@@ -112,7 +166,12 @@ def _normalize_draft_token(
                 locus=tok.locus,
                 dominant_hand=tok.dominant_hand,
             )
-            return clean_tok, entry.duration_ms
+            natural_dur = (
+                stroke_durations_by_id.get(norm_id, entry.duration_ms)
+                if stroke_durations_by_id is not None
+                else entry.duration_ms
+            )
+            return clean_tok, max(_MIN_SIGN_BUDGET_MS, natural_dur)
         # Demote unknown/hallucinated sign_id to fingerspelling
         fallback_text = sanitize_fingerspell_text(tok.text or norm_id.replace("_", ""))
         if not fallback_text:
@@ -158,6 +217,7 @@ def align_draft_to_cue(
     cue: CaptionCue,
     target_language: SignLanguageCode,
     entries_by_id: dict[str, LexiconEntry],
+    stroke_durations_by_id: dict[str, int] | None = None,
     next_cue_start_ms: int | None = None,
 ) -> SignScore:
     """Convert an untimed LlmScoreDraft into a contract-valid, time-aligned SignScore."""
@@ -174,7 +234,7 @@ def align_draft_to_cue(
     for clause in draft.clauses:
         clean_tokens: list[tuple[LlmTokenDraft, int]] = []
         for raw_tok in clause.tokens:
-            norm = _normalize_draft_token(raw_tok, entries_by_id)
+            norm = _normalize_draft_token(raw_tok, entries_by_id, stroke_durations_by_id)
             if norm is not None:
                 clean_tokens.append(norm)
         if clean_tokens:

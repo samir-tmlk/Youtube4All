@@ -694,19 +694,85 @@ _BASELINE_BIASED_EXPRESSION_TRACKS: frozenset[str] = frozenset(
 )
 
 
+def _despike_and_rate_limit_expression(
+    kfs: list[ScalarKeyframe],
+    *,
+    apply_median: bool,
+    max_rate_per_sec: float,
+) -> list[ScalarKeyframe]:
+    """Remove single-frame MediaPipe spikes (3-frame median) and limit step jumps (X-23)."""
+    if len(kfs) < 3:
+        return kfs
+
+    vals = [k.v for k in kfs]
+    if apply_median:
+        med_vals = [vals[0]]
+        for i in range(1, len(vals) - 1):
+            # Only suppress true single-frame video spikes (neighbor span <= 160 ms),
+            # never sparse multi-hundred-millisecond grammatical pulses.
+            if kfs[i + 1].t_ms - kfs[i - 1].t_ms <= 160:
+                window = sorted((vals[i - 1], vals[i], vals[i + 1]))
+                med_vals.append(window[1])
+            else:
+                med_vals.append(vals[i])
+        med_vals.append(vals[-1])
+        vals = med_vals
+
+    # Forward-backward slew-rate clamp removes abrupt step glitches (>0.5/frame) without phase lag
+    fwd = [vals[0]]
+    for i in range(1, len(vals)):
+        dt_s = max((kfs[i].t_ms - kfs[i - 1].t_ms) / 1000.0, 1e-3)
+        max_step = max_rate_per_sec * dt_s
+        delta = vals[i] - fwd[-1]
+        if abs(delta) > max_step:
+            fwd.append(fwd[-1] + math.copysign(max_step, delta))
+        else:
+            fwd.append(vals[i])
+
+    bwd = [0.0] * len(vals)
+    bwd[-1] = fwd[-1]
+    for i in range(len(vals) - 2, -1, -1):
+        dt_s = max((kfs[i + 1].t_ms - kfs[i].t_ms) / 1000.0, 1e-3)
+        max_step = max_rate_per_sec * dt_s
+        delta = fwd[i] - bwd[i + 1]
+        if abs(delta) > max_step:
+            bwd[i] = bwd[i + 1] + math.copysign(max_step, delta)
+        else:
+            bwd[i] = fwd[i]
+
+    return [
+        ScalarKeyframe(t_ms=k.t_ms, v=round(max(0.0, min(1.0, 0.5 * (f + b))), 4))
+        for k, f, b in zip(kfs, fwd, bwd, strict=True)
+    ]
+
+
 def normalize_mocap_expression_tracks(
     tracks: dict[str, list[ScalarKeyframe]],
     *,
     expression_threshold: float = 0.05,
     min_blink_delta: float = 0.30,
 ) -> dict[str, list[ScalarKeyframe]]:
-    """Strip static MediaPipe webcam gaze/eyelid-droop bias while preserving dynamic facial NMMs."""
+    """Strip static MediaPipe gaze/eyelid bias and smooth spikes/step glitches (X-21, X-23)."""
     cleaned: dict[str, list[ScalarKeyframe]] = {}
     for name, kfs in tracks.items():
         if not kfs or name in _DROPPED_MOCAP_GAZE_TRACKS:
             continue
 
-        vals = sorted(k.v for k in kfs)
+        # 1. Despike & rate-limit raw channel (preserve crisp blinks & brow grammar)
+        if name in _EYE_BLINK_TRACKS:
+            smooth_kfs = _despike_and_rate_limit_expression(
+                kfs, apply_median=False, max_rate_per_sec=12.0
+            )
+        elif name.startswith("brow"):
+            smooth_kfs = _despike_and_rate_limit_expression(
+                kfs, apply_median=True, max_rate_per_sec=6.5
+            )
+        else:
+            smooth_kfs = _despike_and_rate_limit_expression(
+                kfs, apply_median=True, max_rate_per_sec=4.5
+            )
+
+        vals = sorted(k.v for k in smooth_kfs)
         p15 = vals[int(0.15 * (len(vals) - 1))]
 
         if name in _EYE_BLINK_TRACKS:
@@ -720,7 +786,7 @@ def normalize_mocap_expression_tracks(
                     t_ms=k.t_ms,
                     v=round(max(0.0, min(1.0, (k.v - p15) / denom)), 4),
                 )
-                for k in kfs
+                for k in smooth_kfs
             ]
         elif name in _BASELINE_BIASED_EXPRESSION_TRACKS and p15 > 0.02:
             peak_delta = vals[-1] - p15
@@ -731,12 +797,12 @@ def normalize_mocap_expression_tracks(
                     t_ms=k.t_ms,
                     v=round(max(0.0, min(1.0, k.v - p15)), 4),
                 )
-                for k in kfs
+                for k in smooth_kfs
             ]
         else:
             if vals[-1] < expression_threshold:
                 continue
-            cleaned[name] = kfs
+            cleaned[name] = smooth_kfs
 
     return cleaned
 
@@ -748,7 +814,7 @@ def _estimate_mocap_stroke(
     *,
     anchor_hand: DominantHand = "right",
 ) -> SignStroke | None:
-    """Estimate core lexical stroke [start_ms, end_ms] via active-hand wrist speed thresholding."""
+    """Estimate core lexical stroke [start_ms, end_ms] using per-clip relative hand height & speed (X-22)."""
     if len(rel_times) < 4:
         return None
     r_wr = smoothed_joints.get("rightWrist", [])
@@ -760,7 +826,13 @@ def _estimate_mocap_stroke(
     else:
         active_series = (r_wr, l_wr)
 
-    raw_speeds: list[tuple[int, float]] = []
+    # Per-frame relative wrist height (handles seated signers whose rest height varies per clip)
+    heights: list[float] = []
+    for i in range(len(rel_times)):
+        ys = [series[i][1] for series in active_series if i < len(series) and series[i] is not None]  # type: ignore[index]
+        heights.append(max(ys) if ys else 0.0)
+
+    raw_speeds: list[tuple[int, float]] = [(min(duration_ms, rel_times[0]), 0.0)]
     for i in range(1, len(rel_times)):
         dt_s = max((rel_times[i] - rel_times[i - 1]) / 1000.0, 1e-3)
         v_max = 0.0
@@ -781,28 +853,46 @@ def _estimate_mocap_stroke(
     if peak_speed < 0.05:
         return None
 
-    # Progressively tighten threshold if untrimmed quiet fidgeting stretches stroke > 2600 ms (X-15)
+    h_sorted = sorted(heights)
+    h_floor = h_sorted[int(0.10 * (len(h_sorted) - 1))]
+    h_peak = h_sorted[int(0.92 * (len(h_sorted) - 1))]
+    lift_range = h_peak - h_floor
+
     start_ms = 0
     end_ms = duration_ms
     found = False
-    for ratio in (0.22, 0.30, 0.38, 0.48):
-        threshold = peak_speed * ratio
-        active_indices = [i for i, (_, v) in enumerate(speeds) if v >= threshold]
-        if len(active_indices) < 2:
-            continue
-        cand_start = max(0, speeds[active_indices[0]][0])
-        cand_end = min(duration_ms, speeds[active_indices[-1]][0])
-        start_ms, end_ms = cand_start, cand_end
-        found = True
-        if end_ms - start_ms <= 2600:
-            break
+    if lift_range >= 0.08:
+        h_elev = h_floor + 0.35 * lift_range
+        h_high = h_floor + 0.65 * lift_range
+        active_indices = [
+            i
+            for i in range(len(speeds))
+            if heights[i] >= h_elev and (speeds[i][1] >= 0.14 * peak_speed or heights[i] >= h_high)
+        ]
+        if len(active_indices) >= 2:
+            start_ms = max(0, speeds[active_indices[0]][0])
+            end_ms = min(duration_ms, speeds[active_indices[-1]][0])
+            found = True
+
+    if not found or end_ms - start_ms > 2400:
+        for ratio in (0.22, 0.30, 0.38, 0.48):
+            threshold = peak_speed * ratio
+            active_indices = [i for i, (_, v) in enumerate(speeds) if v >= threshold]
+            if len(active_indices) < 2:
+                continue
+            cand_start = max(0, speeds[active_indices[0]][0])
+            cand_end = min(duration_ms, speeds[active_indices[-1]][0])
+            start_ms, end_ms = cand_start, cand_end
+            found = True
+            if end_ms - start_ms <= 2400:
+                break
 
     if not found:
         return None
 
     # If the clip is long enough (>= 300ms) but peak burst was brief, pad symmetrically around the
-    # peak so valid signs (e.g. WILL) cover at least max(260ms, 35% of duration) (X-15).
-    min_stroke_ms = min(2800, max(260, round(0.35 * duration_ms)))
+    # peak so valid signs (e.g. WILL) cover at least max(260ms, 30% of duration) (X-15, X-22).
+    min_stroke_ms = min(2400, max(260, round(0.30 * duration_ms)))
     if duration_ms >= 300 and (end_ms - start_ms) < min_stroke_ms:
         needed = min_stroke_ms - (end_ms - start_ms)
         pad_left = needed // 2
@@ -815,11 +905,11 @@ def _estimate_mocap_stroke(
             elif end_ms == duration_ms:
                 start_ms = max(0, duration_ms - min_stroke_ms)
 
-    # Cap pathological untrimmed strokes at 2800ms centered on peak_t
-    if end_ms - start_ms > 2800:
-        half = 1400
-        start_ms = max(0, min(peak_t - half, duration_ms - 2800))
-        end_ms = min(duration_ms, start_ms + 2800)
+    # Cap pathological untrimmed strokes at 2400ms centered on peak_t
+    if end_ms - start_ms > 2400:
+        half = 1200
+        start_ms = max(0, min(peak_t - half, duration_ms - 2400))
+        end_ms = min(duration_ms, start_ms + 2400)
 
     if end_ms - start_ms < 80:
         return None

@@ -17,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from sign_dsl import SignClip
+from sign_dsl import SignClip, SignStroke
 
 
 @lru_cache(maxsize=1)
@@ -373,6 +373,22 @@ def validate_sign_clip(
 
     _check_arm_torso_collisions(clip, report)
 
+    # Flag sustained hand-tracking dropouts (>= 200 ms) inside the lexical stroke (X-23)
+    if clip.source != "procedural":
+        max_gap = measure_max_hand_gap_ms(clip)
+        if max_gap >= 200:
+            report.issues.append(
+                QcIssue(
+                    severity="warning",
+                    code="HAND_TRACKING_GAP",
+                    message=(
+                        f"Active hand tracking lost for {max_gap}ms inside stroke "
+                        "(>= 200ms threshold)."
+                    ),
+                    bone_or_track="rightHand",
+                )
+            )
+
     for expr_name, frames in clip.expression_tracks.items():
         prev_t = None
         for kf in frames:
@@ -409,6 +425,161 @@ class ClipGeometryMetrics:
     active_hand_stroke_coverage: float
     max_angular_velocity_rad_s: float
     max_palm_speed_m_s: float = 0.0
+    max_hand_gap_ms: int = 0
+
+
+def measure_max_hand_gap_ms(clip: SignClip) -> int:
+    """Return the longest contiguous hand-tracking dropout (ms) inside the stroke window (X-23)."""
+    if clip.source == "procedural":
+        return 0
+    s0 = clip.stroke.start_ms if clip.stroke else 0
+    s1 = clip.stroke.end_ms if clip.stroke else clip.duration_ms
+    if s1 <= s0:
+        return 0
+
+    sides: list[str] = []
+    if clip.anchor_hand == "right" and "rightUpperArm" in clip.bone_tracks:
+        sides.append("right")
+    elif clip.anchor_hand == "left" and "leftUpperArm" in clip.bone_tracks:
+        sides.append("left")
+    else:
+        for s in ("right", "left"):
+            if f"{s}UpperArm" in clip.bone_tracks and f"{s}Hand" in clip.bone_tracks:
+                sides.append(s)
+
+    worst_gap = 0
+    for side in sides:
+        hand_kfs = clip.bone_tracks.get(f"{side}Hand") or clip.bone_tracks.get(f"{side}IndexProximal") or []
+        in_stroke = [k.t_ms for k in hand_kfs if s0 <= k.t_ms <= s1]
+        if not in_stroke:
+            worst_gap = max(worst_gap, s1 - s0)
+            continue
+        gap = max(in_stroke[0] - s0, s1 - in_stroke[-1])
+        for i in range(1, len(in_stroke)):
+            gap = max(gap, in_stroke[i] - in_stroke[i - 1])
+        worst_gap = max(worst_gap, gap)
+    return worst_gap
+
+
+def estimate_relative_stroke_from_clip(clip: SignClip) -> SignStroke | None:
+    """Re-estimate a tight lexical stroke [start_ms, end_ms] using per-clip relative hand height & speed (X-22).
+
+    Seated signers rest their hands higher than the canonical standing rest band, so rest
+    is detected relative to each clip's own 10th-percentile floor and 92nd-percentile peak
+    rather than a fixed Y threshold.
+    """
+    if clip.source == "procedural" or clip.duration_ms < 260:
+        return clip.stroke
+
+    conv = load_canonical_conventions()
+    skel = conv["skeleton"]
+    ts = sorted({k.t_ms for s in ("rightUpperArm", "leftUpperArm") for k in clip.bone_tracks.get(s, [])})
+    if len(ts) < 5:
+        return clip.stroke
+
+    def _fk_palm(side_name: str, t_ms: int) -> tuple[float, float, float] | None:
+        u_kfs = clip.bone_tracks.get(f"{side_name}UpperArm")
+        if not u_kfs:
+            return None
+        uk = min(u_kfs, key=lambda k: abs(k.t_ms - t_ms))
+        l_kfs = clip.bone_tracks.get(f"{side_name}LowerArm")
+        ql = min(l_kfs, key=lambda k: abs(k.t_ms - t_ms)).q if l_kfs else (0.0, 0.0, 0.0, 1.0)
+        qw = _quat_mul(uk.q, ql)
+        sh = (-0.16 if side_name == "right" else 0.16, 1.41, 0.0)
+        ua = tuple(skel[f"{side_name}LowerArm"]["offset"])
+        la = tuple(skel[f"{side_name}Hand"]["offset"])
+        po = (-0.07, 0.0, 0.0) if side_name == "right" else (0.07, 0.0, 0.0)
+        el_d = _rotate_vec_by_quat(ua, uk.q)
+        la_d = _rotate_vec_by_quat(la, qw)
+        po_d = _rotate_vec_by_quat(po, qw)
+        return (
+            sh[0] + el_d[0] + la_d[0] + po_d[0],
+            sh[1] + el_d[1] + la_d[1] + po_d[1],
+            sh[2] + el_d[2] + la_d[2] + po_d[2],
+        )
+
+    r_palms = [_fk_palm("right", t) for t in ts]
+    l_palms = [_fk_palm("left", t) for t in ts]
+    if clip.anchor_hand == "right" and any(p is not None for p in r_palms):
+        active_series: tuple[list[tuple[float, float, float] | None], ...] = (r_palms,)
+    elif clip.anchor_hand == "left" and any(p is not None for p in l_palms):
+        active_series = (l_palms,)
+    else:
+        active_series = (r_palms, l_palms)
+
+    heights: list[float] = []
+    for i in range(len(ts)):
+        ys = [s[i][1] for s in active_series if s[i] is not None]
+        heights.append(max(ys) if ys else 0.0)
+
+    raw_speeds: list[float] = [0.0]
+    for i in range(1, len(ts)):
+        dt_s = max((ts[i] - ts[i - 1]) / 1000.0, 1e-3)
+        v_max = 0.0
+        for s in active_series:
+            if s[i] is not None and s[i - 1] is not None:
+                v_max = max(v_max, math.dist(s[i], s[i - 1]) / dt_s)  # type: ignore[arg-type]
+        raw_speeds.append(v_max)
+
+    speeds = [
+        sum(raw_speeds[max(0, i - 1) : min(len(raw_speeds), i + 2)])
+        / (min(len(raw_speeds), i + 2) - max(0, i - 1))
+        for i in range(len(raw_speeds))
+    ]
+    peak_speed = max(speeds) if speeds else 0.0
+    if peak_speed < 0.04:
+        return clip.stroke
+
+    h_sorted = sorted(heights)
+    h_floor = h_sorted[int(0.10 * (len(h_sorted) - 1))]
+    h_peak = h_sorted[int(0.92 * (len(h_sorted) - 1))]
+    lift_range = h_peak - h_floor
+
+    active_idx: list[int] = []
+    if lift_range >= 0.08:
+        # Per-clip relative elevation gate trims seated rest lead-in and lead-out
+        h_elev = h_floor + 0.35 * lift_range
+        h_high = h_floor + 0.65 * lift_range
+        active_idx = [
+            i
+            for i in range(len(ts))
+            if heights[i] >= h_elev and (speeds[i] >= 0.14 * peak_speed or heights[i] >= h_high)
+        ]
+
+    if len(active_idx) < 2:
+        for ratio in (0.22, 0.30, 0.38, 0.48):
+            cand = [i for i, v in enumerate(speeds) if v >= peak_speed * ratio]
+            if len(cand) >= 2:
+                active_idx = cand
+                if ts[cand[-1]] - ts[cand[0]] <= 2400:
+                    break
+
+    if len(active_idx) < 2:
+        return clip.stroke
+
+    start_ms = max(0, ts[active_idx[0]])
+    end_ms = min(clip.duration_ms, ts[active_idx[-1]])
+
+    min_stroke_ms = min(2400, max(260, round(0.30 * clip.duration_ms)))
+    if end_ms - start_ms < min_stroke_ms:
+        needed = min_stroke_ms - (end_ms - start_ms)
+        start_ms = max(0, start_ms - needed // 2)
+        end_ms = min(clip.duration_ms, end_ms + (needed - needed // 2))
+        if end_ms - start_ms < min_stroke_ms:
+            if start_ms == 0:
+                end_ms = min(clip.duration_ms, min_stroke_ms)
+            elif end_ms == clip.duration_ms:
+                start_ms = max(0, clip.duration_ms - min_stroke_ms)
+
+    if end_ms - start_ms > 2400:
+        peak_i = max(range(len(ts)), key=lambda i: heights[i] + 0.15 * speeds[i])
+        peak_t = ts[peak_i]
+        start_ms = max(0, min(peak_t - 1200, clip.duration_ms - 2400))
+        end_ms = min(clip.duration_ms, start_ms + 2400)
+
+    if end_ms - start_ms < 80:
+        return clip.stroke
+    return SignStroke(start_ms=start_ms, end_ms=end_ms)
 
 
 def _seg_seg_dist(
@@ -521,4 +692,5 @@ def measure_clip_geometry(clip: SignClip) -> ClipGeometryMetrics:
         active_hand_stroke_coverage=round(active_cov, 4),
         max_angular_velocity_rad_s=round(max_vel, 2),
         max_palm_speed_m_s=round(max_palm_speed, 2),
+        max_hand_gap_ms=measure_max_hand_gap_ms(clip),
     )

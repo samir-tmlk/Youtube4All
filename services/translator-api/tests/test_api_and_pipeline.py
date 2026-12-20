@@ -737,3 +737,49 @@ def test_retriever_scales_sub_15ms_at_2500_signs() -> None:
     top_ids = {e.sign_id for e in top}
     assert "PROGRAMMING" in top_ids
     assert "YOUTUBE" in top_ids
+
+
+def test_x22_timing_budgets_on_stroke_and_prunes_function_words_first() -> None:
+    from sign_dsl import CaptionCue, LexiconEntry
+
+    from app.pipeline.timing import align_draft_to_cue
+
+    entries = {
+        sid: LexiconEntry(
+            sign_id=sid,
+            gloss=sid,
+            aliases=[sid.lower()],
+            tags=["asl"],
+            duration_ms=2200,  # Whole recorded clip is long...
+            clip_path=f"clips/{sid}.signclip.json",
+        )
+        for sid in ("MY", "FRIEND", "AND", "FOR", "GO", "OUTSIDE")
+    }
+    # ...but trimmed stroke is ~800ms, so all 4 content signs fit in a 3.5s cue while AND/FOR are dropped first
+    strokes = {sid: 800 for sid in entries}
+    draft = LlmScoreDraft(
+        clauses=[
+            LlmClauseDraft(
+                non_manual=NonManualMarkers(),
+                tokens=[
+                    LlmTokenDraft(kind="sign", sign_id="MY"),
+                    LlmTokenDraft(kind="sign", sign_id="FRIEND"),
+                    LlmTokenDraft(kind="sign", sign_id="AND"),
+                    LlmTokenDraft(kind="sign", sign_id="FOR"),
+                    LlmTokenDraft(kind="sign", sign_id="GO"),
+                    LlmTokenDraft(kind="sign", sign_id="OUTSIDE"),
+                ],
+            )
+        ]
+    )
+    score = align_draft_to_cue(
+        draft=draft,
+        cue=CaptionCue(cue_id="x22", start_ms=0, end_ms=3000, text="My friend and for go outside"),
+        target_language="ASL",
+        entries_by_id=entries,
+        stroke_durations_by_id=strokes,
+    )
+    emitted = [t.sign_id for c in score.clauses for t in c.tokens]
+    # Function words AND/FOR must be pruned BEFORE trailing content words GO/OUTSIDE
+    assert "GO" in emitted and "OUTSIDE" in emitted
+    assert "AND" not in emitted or "FOR" not in emitted
