@@ -53,27 +53,74 @@ def _prune_overcrowded_clauses(
     clauses: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]],
     *,
     budget_ms: int,
+    source_text: str,
+    available_ms: int,
 ) -> list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]:
-    """Remove pauses and function signs under pressure without losing content."""
+    """Rank removable tokens by meaning, then emit the survivors in source order."""
     count = sum(len(tokens) for _, tokens in clauses)
     duration = sum(ms for _, tokens in clauses for _, ms in tokens)
     duration += _DEFAULT_GAP_MS * max(0, count - 1)
-    limit = int(budget_ms * _MAX_COMFORTABLE_SPEED)
-    if duration <= limit:
+    if duration <= budget_ms:
         return clauses
 
-    candidates = [
-        (tok.kind == "pause", ms, ci, ti)
-        for ci, (_, tokens) in enumerate(clauses)
-        for ti, (tok, ms) in enumerate(tokens)
-        if tok.kind == "pause" or (tok.kind == "sign" and tok.sign_id in _FUNCTION_SIGN_IDS)
-    ]
+    # Sanitized tokens are uppercase. Recover name hints from the original caption.
+    # A caption typed in all caps (3+ words) carries no name hint: only numbers
+    # stay protected. Short all-caps captions are usually names or acronyms.
+    letters = [ch for ch in source_text if ch.isalpha()]
+    shouted = len(source_text.split()) >= 3 and sum(ch.isupper() for ch in letters) > 0.6 * len(letters)
+    caps_hint = not shouted
+    protected = set()
+    for word in re.findall(r"[a-zA-Z0-9']+", source_text):
+        if (caps_hint and word[0].isupper()) or any(ch.isdigit() for ch in word):
+            text = word.replace("'", "").upper()
+            protected.update(text[i : i + 48] for i in range(0, len(text), 48))
+
+    # Ties are removed from the end. Reserve the overrun and compression
+    # allowance for lexical signs, rather than spending it on optional spelling.
+    pause, function, repeat, spelling, content = range(5)
+    candidates = []
+    for ci, (_, tokens) in enumerate(clauses):
+        seen = set()
+        for ti, (tok, _) in enumerate(tokens):
+            text = tok.text or ""
+            if tok.kind == "pause":
+                rank = pause
+            elif tok.kind == "fingerspell":
+                if text in protected or any(ch.isdigit() for ch in text):
+                    continue
+                rank = spelling
+            elif tok.sign_id in {"NOT", "NO", "NEVER"}:
+                continue
+            elif tok.sign_id in _FUNCTION_SIGN_IDS:
+                rank = function
+            elif tok.sign_id in seen:
+                rank = repeat
+            else:
+                seen.add(tok.sign_id)
+                rank = content
+            candidates.append((rank, len(text), -ci, -ti))
+
     removed: set[tuple[int, int]] = set()
-    for _, ms, ci, ti in sorted(candidates, reverse=True):
-        if duration <= limit or count <= 1:
+    for rank, length, neg_ci, neg_ti in sorted(candidates):
+        if duration <= budget_ms or count <= 1:
             break
+        if rank == content and (count <= 3 or duration <= available_ms * _MAX_COMFORTABLE_SPEED):
+            break
+        # A long unknown can carry the point of a short phrase ("I need insulin").
+        if (
+            rank == spelling
+            and count <= 3
+            and (
+                length >= 7
+                or (
+                    count == 2 and length >= 4 and duration <= available_ms * _MAX_COMFORTABLE_SPEED
+                )
+            )
+        ):
+            continue
+        ci, ti = -neg_ci, -neg_ti
         removed.add((ci, ti))
-        duration -= ms + _DEFAULT_GAP_MS
+        duration -= clauses[ci][1][ti][1] + _DEFAULT_GAP_MS
         count -= 1
 
     kept = []
@@ -201,7 +248,9 @@ def align_draft_to_cue(
     max_available_ms = max(cue_window_ms, max_end - cue_start)
     sanitized_clauses = _prune_overcrowded_clauses(
         sanitized_clauses,
-        budget_ms=max_available_ms,
+        budget_ms=cue_window_ms,
+        source_text=cue.text,
+        available_ms=max_available_ms,
     )
 
     flat_durations = [dur for _, toks in sanitized_clauses for _, dur in toks]

@@ -315,7 +315,7 @@ def test_x5_cors_hardening_circuit_breaker_and_immutable_clips() -> None:
     assert client.get("/health").json()["llm_reachable"] is False
 
 
-def test_overcrowded_cue_preserves_content_within_timing_bounds() -> None:
+def test_overcrowded_cue_keeps_identifier_within_timing_bounds() -> None:
     stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Offline"))
     settings = Settings(
         PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
@@ -324,7 +324,7 @@ def test_overcrowded_cue_preserves_content_within_timing_bounds() -> None:
     app = create_app(settings=settings, llm_client=stub)
     client = TestClient(app)
 
-    # Supply the engine with the complete content even when it must re-time playback.
+    # Keep the identifier even when the dense caption cannot fit all eleven tokens.
     resp = client.post(
         "/v1/translate/stream",
         json={
@@ -346,7 +346,7 @@ def test_overcrowded_cue_preserves_content_within_timing_bounds() -> None:
     events = _parse_sse(resp.text)
     score = events[0][1]
     tokens = [tok for clause in score["clauses"] for tok in clause["tokens"]]
-    assert len(tokens) == 11
+    assert 2 <= len(tokens) <= 6
     assert tokens[-1].get("text", tokens[-1].get("sign_id")) == "YOUTUBE4ALL"
     assert tokens[-1]["end_ms"] <= 2900
     assert all(t["start_ms"] < t["end_ms"] for t in tokens)
@@ -383,6 +383,43 @@ def test_fallback_keeps_unknown_content_in_order_with_tight_budgets() -> None:
         ["ZELDA", "7", "ALEXANDRA", "12345"],
         ["Z" * 48, "ZZZ"],
     ]
+
+
+def test_spelling_budget_preserves_priority_and_order() -> None:
+    from app.pipeline.timing import _prune_overcrowded_clauses
+
+    tokens = [
+        (LlmTokenDraft(kind="fingerspell", text="ZELDA"), 1500),
+        (LlmTokenDraft(kind="sign", sign_id="WANT"), 420),
+        (LlmTokenDraft(kind="sign", sign_id="WANT"), 420),
+        (LlmTokenDraft(kind="fingerspell", text="7"), 300),
+        (LlmTokenDraft(kind="fingerspell", text="RECIPE"), 1800),
+        (LlmTokenDraft(kind="fingerspell", text="LET"), 900),
+        (LlmTokenDraft(kind="sign", sign_id="WATER"), 420),
+    ]
+
+    def kept(ms: int):
+        clauses = _prune_overcrowded_clauses(
+            [(NonManualMarkers(), tokens)],
+            budget_ms=ms,
+            available_ms=ms,
+            source_text="Zelda wants 7 recipe let water",
+        )
+        return [t.sign_id or t.text for _, items in clauses for t, _ in items]
+
+    assert kept(7000) == ["ZELDA", "WANT", "WANT", "7", "RECIPE", "LET", "WATER"]
+    assert kept(4800) == ["ZELDA", "WANT", "7", "RECIPE", "WATER"]
+    assert kept(3000) == ["ZELDA", "WANT", "7", "WATER"]
+
+    # An all-caps caption gives no name hint, so its spelling can still be trimmed.
+    shouted = _prune_overcrowded_clauses(
+        [(NonManualMarkers(), tokens)],
+        budget_ms=3000,
+        available_ms=3000,
+        source_text="ZELDA WANTS 7 RECIPE LET WATER",
+    )
+    assert "7" in [t.text for _, items in shouted for t, _ in items]
+    assert "ZELDA" not in [t.text for _, items in shouted for t, _ in items]
 
 
 def test_api_error_404_trips_breaker_per_model_and_exposes_pack_revision() -> None:
