@@ -1,45 +1,85 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { SignClip, SignScore } from "@youtube4all/sign-dsl";
+import type { SignClip, SignScore, SignToken } from "@youtube4all/sign-dsl";
 import { describe, expect, it } from "vitest";
-import { naturalPace } from "@/core/engine/pacing";
-import { resolveStroke } from "@/core/engine/stroke";
+import { LAG_MS, MAX_SPEED, RUSH_SPEED, TrackPacer, naturalMs, paceScore, paceTrack } from "@/core/engine/pacing";
 
-const clip = JSON.parse(readFileSync(resolve(__dirname, "../../../packs/asl-starter/clips/HELLO.signclip.json"), "utf8")) as SignClip;
-const stroke = resolveStroke(clip);
-const natural = Math.max(420, stroke.end - stroke.start);
+const load = (id: string) =>
+  JSON.parse(readFileSync(resolve(__dirname, `../../../packs/asl-starter/clips/${id}.signclip.json`), "utf8")) as SignClip;
+const clips = new Map(["HELLO", "FOR", "MOM"].map((id) => [id, load(id)]));
+const getClip = (id: string) => clips.get(id);
 
-function score(signMs: number): SignScore {
-  const token = (start_ms: number) => ({ kind: "sign", sign_id: "HELLO", start_ms, end_ms: start_ms + signMs, locus: "center" });
+const sign = (sign_id: string, start_ms: number, end_ms: number): SignToken =>
+  ({ kind: "sign", sign_id, start_ms, end_ms, locus: "center", dominant_hand: "right" }) as SignToken;
+
+/** A caption spoken from `start` to `end`, its signs spread evenly over it as the translator does. */
+function cue(id: string, start: number, end: number, signs: string[]): SignScore {
+  const step = (end - start) / signs.length;
   return {
     version: "1.0",
     language: "ASL",
-    cue_id: "c",
-    cue_start_ms: 7000,
-    cue_end_ms: 7100 + 2 * signMs,
+    cue_id: id,
+    cue_start_ms: start,
+    cue_end_ms: end,
     source_text: "",
     clauses: [
       {
-        non_manual: { sentence_type: "statement", eyebrows: "neutral", head_motion: "neutral", negation: false, intensity: 1 },
-        tokens: [token(7000), token(7100 + signMs)],
+        non_manual: { sentence_type: "statement", eyebrows: "neutral", head_motion: "neutral", negation: false, intensity: 0.5 },
+        tokens: signs.map((s, i) => sign(s, Math.round(start + i * step), Math.round(start + (i + 1) * step - 65))),
       },
     ],
   } as SignScore;
 }
 
-describe("natural pace", () => {
-  it("plays stretched signs at nearly natural speed and leaves the rest of the caption silent", () => {
-    const tokens = naturalPace(score(4 * natural), () => clip).clauses[0]!.tokens;
-    expect(tokens[0]!.start_ms).toBe(7000);
-    for (const t of tokens) {
-      expect(t.end_ms - t.start_ms).toBeGreaterThan(natural);
-      expect(t.end_ms - t.start_ms).toBeLessThan(1.2 * natural);
-    }
-    expect(tokens[1]!.start_ms).toBeGreaterThan(tokens[0]!.end_ms);
+const tokens = (s: SignScore) => s.clauses.flatMap((c) => c.tokens);
+const speed = (t: SignToken) => naturalMs(t, getClip) / (t.end_ms - t.start_ms);
+const hello = naturalMs(sign("HELLO", 0, 1), getClip);
+
+describe("pacing", () => {
+  it("plays signs at their natural speed and then rests, when a caption leaves time", () => {
+    const { score } = paceScore(cue("c", 7000, 7000 + 6 * hello, ["HELLO", "HELLO"]), null, getClip);
+    const [a, b] = tokens(score);
+    expect(a!.start_ms).toBe(7000);
+    for (const t of [a!, b!]) expect(speed(t)).toBeCloseTo(1, 2);
+    expect(b!.end_ms).toBeLessThan(7000 + 3 * hello);
   });
 
-  it("leaves scores alone that are tight on time", () => {
-    const tight = score(0.8 * natural);
-    expect(naturalPace(tight, () => clip)).toBe(tight);
+  it("never signs before the words are said, nor over the previous caption's signs", () => {
+    const paced = paceTrack([cue("b", 1000, 1400, ["MOM"]), cue("a", 0, 900, ["HELLO", "HELLO"])], getClip);
+    expect(paced.map((s) => s.cue_id)).toEqual(["a", "b"]);
+    const [a, b] = paced.map(tokens);
+    expect(b![0]!.start_ms).toBeGreaterThan(a!.at(-1)!.end_ms);
+    expect(b![0]!.start_ms).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("keeps a steady speed through short, dense captions, running a little behind", () => {
+    // Back-to-back captions that need the signs about 1.23x faster than natural (with the gaps).
+    const scores = Array.from({ length: 16 }, (_, i) => cue(`c${i}`, i * 2 * hello, (i + 1) * 2 * hello, ["HELLO", "HELLO"]));
+    const paced = paceTrack(scores, getClip);
+    const speeds = paced.flatMap(tokens).map(speed);
+    expect(speeds).toHaveLength(32);
+    for (const v of speeds) expect(v).toBeLessThanOrEqual(MAX_SPEED + 0.01);
+    // It eases into the faster pace instead of jumping between captions.
+    for (let i = 1; i < speeds.length; i++) expect(Math.abs(speeds[i]! - speeds[i - 1]!)).toBeLessThan(0.2);
+    paced.forEach((s, i) => expect(tokens(s).at(-1)!.end_ms - scores[i]!.cue_end_ms).toBeLessThanOrEqual(LAG_MS + 1));
+  });
+
+  it("leaves out function signs before content signs, and never rushes past the readable limit", () => {
+    // The previous caption's signs end at 2.4 s: this one starts 2.5 s behind its words.
+    const tight = cue("c", 0, 500, ["MOM", "FOR", "MOM", "HELLO"]);
+    const kept = tokens(paceScore(tight, 2400, getClip).score);
+    expect(kept.map((t) => (t as { sign_id: string }).sign_id)).not.toContain("FOR");
+    expect(kept.map((t) => (t as { sign_id: string }).sign_id)).toContain("HELLO");
+    for (const t of kept) expect(speed(t)).toBeLessThanOrEqual(RUSH_SPEED + 0.01);
+  });
+
+  it("gives the same timing whatever order translations arrive in, and reports what moved", () => {
+    const scores = [cue("a", 0, 600, ["HELLO", "MOM"]), cue("b", 700, 1300, ["HELLO"]), cue("c", 9000, 9800, ["MOM"])];
+    const pacer = new TrackPacer(getClip);
+    expect(pacer.add(scores[2]!).map((s) => s.cue_id)).toEqual(["c"]);
+    expect(pacer.add(scores[1]!).map((s) => s.cue_id)).toEqual(["b"]);
+    // "a" runs over into "b", which moves; "c" is far enough to stay put.
+    expect(pacer.add(scores[0]!).map((s) => s.cue_id)).toEqual(["a", "b"]);
+    expect(pacer.scores()).toEqual(paceTrack(scores, getClip));
   });
 });

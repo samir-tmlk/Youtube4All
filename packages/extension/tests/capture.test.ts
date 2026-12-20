@@ -56,11 +56,11 @@ describe("avatar capture", () => {
       FPS,
     );
     expect(v.tokens.map((t) => [t.cue_id, t.sign_id ?? t.text, t.start_ms, t.end_ms])).toEqual([
-      ["a", "HELLO", 700, 1400],
-      ["a", "SAM", 1500, 2200],
-      ["b", "WATER", 2700, 3200],
+      ["a", "HELLO", 700, 1200],
+      ["a", "SAM", 1265, 2165],
+      ["b", "WATER", 2700, 3300],
     ]);
-    expect(v.durationMs).toBeGreaterThanOrEqual(3200 + 900);
+    expect(v.durationMs).toBeGreaterThanOrEqual(3300 + 900);
   });
 
   it("reports what the video shows: the overlay's pace, and spelling for a sign without a clip", () => {
