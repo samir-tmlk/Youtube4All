@@ -17,9 +17,7 @@ Executes the full validated pipeline in a detached Windows process:
 from __future__ import annotations
 
 import ctypes
-import csv
 import json
-import math
 import os
 import re
 import subprocess
@@ -47,9 +45,7 @@ from motion_pipeline.extract_pose import ReusableHolisticExtractor
 from motion_pipeline.recognition.evaluate_pack import wilson_ci95
 from motion_pipeline.recognition.evaluate_videos import evaluate_heldout_human_cache
 from motion_pipeline.recognition.fk_features import (
-    NUM_CHANNELS,
     NUM_FRAMES,
-    NUM_JOINTS,
     pose_sequence_to_canonical_tensor,
 )
 from motion_pipeline.recognition.model import RecognizerConfig, SignSkeletonTransformer
@@ -159,7 +155,7 @@ def _header_worker(task: list[tuple[str, str]]) -> tuple[int, int, int, int, lis
                         cut_val += 1
                     if kept_ms > 0:
                         dur_val_ms.append(kept_ms)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S112
                 continue
     return cut_train, cut_val, tot_train, tot_val, dur_train_ms, dur_val_ms
 
