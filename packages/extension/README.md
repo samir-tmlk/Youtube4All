@@ -48,6 +48,7 @@ player. **Mock Mode is the default**, so no backend is needed.
 | `npm run typecheck` | `tsc --noEmit` over sources and tests |
 | `npm run studio` | Sign Studio dev server |
 | `npm run studio:build` | Static Sign Studio site in `dist/studio` (preview it with `npm run studio:preview`) |
+| `npm run capture -- --signs HELLO,WATER` | Records the avatar to clean videos with exact sign times (see [Avatar capture](#avatar-capture)) |
 | `npm run verify` | Typecheck, tests, and both builds |
 
 ## Architecture
@@ -164,6 +165,26 @@ the pack with the same engine as the overlay:
 
 `vite.studio.config.ts` builds it into `dist/studio` with relative URLs, so it can be hosted under
 a sub-path. Only clips that are committed to git and licensed CC0-1.0 or CC-BY-4.0 are published.
+
+## Avatar capture
+`npm run capture` records the avatar to `.mp4` on a plain background with a fixed camera, for example
+to test whether a sign recognizer trained on people understands her. It uses the same motion engine and
+pacing as the overlay, drawn frame by frame, so a slow computer drops no frames and the same command gives
+the same video. It needs Google Chrome (or `CHROME=path`) and `ffmpeg`.
+
+```bash
+npm run capture -- --signs HELLO,WATER --out ~/captures/starter        # one video per sign
+npm run capture -- --pack asl-citizen-local --signs-file signs.txt --out ~/captures/citizen
+npm run capture -- --score score.json --out ~/captures/sentence        # one SignScore or an array of them
+```
+
+Other options: `--all`, `--fps` (30), `--size` (720x720), `--avatar` (woman-a), `--background` (#8f969e).
+`manifest.json` in the output folder holds the ground truth, in ms from the first video frame:
+- sign mode: `signs[]` with `sign_id`, `file`, `frames`, `duration_ms`, `fps`, `stroke: { start_ms, end_ms }`, `dominant_hand`;
+- score mode: `file`, `frames`, `duration_ms` and `tokens[]` with `kind`, `sign_id` or `text`, `start_ms`, `end_ms`,
+  `cue_id`, `dominant_hand`, `locus`. A sign without a clip is listed as `fingerspell`, because that is what she does.
+
+Videos made from a non-commercial pack fall under that pack's licence: never commit or publish them.
 
 ## Testing
 Unit tests cover:
