@@ -1017,3 +1017,101 @@ def test_evaluate_pack_markdown_pins_x17_after_revision() -> None:
     assert "(`961d21a` vs `6b30e84`)" in md
     assert "(`961d21a` vs `HEAD`)" not in md
 
+
+def test_starter_pack_clips_have_no_one_frame_wrist_jumps() -> None:
+    """Guard against head-clearance side-flipping jumps (e.g. GIRAFFE 15.4 cm, FOOD 9.9 cm)
+    across all generated mocap clips in packs/asl-starter, and verify FOOD/TOOTH stay at mouth
+    height rather than being lifted onto the eyes."""
+    import math
+
+    from motion_pipeline.retarget_vrm import (
+        _REALISTIC_LOWER_ARM_M,
+        _REALISTIC_UPPER_ARM_M,
+        _VRM_LOWER_ARM_M,
+        _VRM_UPPER_ARM_M,
+        TPOSE_LEFT_ARM,
+        TPOSE_RIGHT_ARM,
+        _quat_rotate_vec,
+        _sample_held_quat,
+        _vrm_hand_world_offsets,
+        quat_mul,
+    )
+
+    clips_dir = Path(__file__).resolve().parents[3] / "packs" / "asl-starter" / "clips"
+    assert clips_dir.is_dir()
+
+    max_allowed_jump_m = 0.080
+    offenders: list[str] = []
+    per_sign_max: dict[str, float] = {}
+    checked = 0
+
+    for clip_path in sorted(clips_dir.glob("*.signclip.json")):
+        clip = SignClip.model_validate_json(clip_path.read_text(encoding="utf-8"))
+        if clip.source != "mocap_mediapipe":
+            continue
+        checked += 1
+        sign_worst = 0.0
+        for side in ("right", "left"):
+            u_tr = clip.bone_tracks.get(f"{side}UpperArm")
+            l_tr = clip.bone_tracks.get(f"{side}LowerArm")
+            if not u_tr or not l_tr:
+                continue
+            rest = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
+            sh_x = -0.16 if side == "right" else 0.16
+            prev_t: int | None = None
+            prev_w: tuple[float, float, float] | None = None
+            for kf in u_tr:
+                q_l = _sample_held_quat(l_tr, kf.t_ms)
+                q_lw = quat_mul(kf.q, q_l)
+                ud = _quat_rotate_vec(kf.q, rest)
+                ld = _quat_rotate_vec(q_lw, rest)
+                w = (
+                    sh_x + _VRM_UPPER_ARM_M * ud[0] + _VRM_LOWER_ARM_M * ld[0],
+                    _VRM_UPPER_ARM_M * ud[1] + _VRM_LOWER_ARM_M * ld[1],
+                    _VRM_UPPER_ARM_M * ud[2] + _VRM_LOWER_ARM_M * ld[2],
+                )
+                if prev_t is not None and prev_w is not None and 0 < (kf.t_ms - prev_t) <= 50:
+                    step = math.dist(prev_w, w)
+                    sign_worst = max(sign_worst, step)
+                    if step > max_allowed_jump_m:
+                        offenders.append(
+                            f"{clip.sign_id} ({side} {prev_t}->{kf.t_ms}ms): {step * 100:.2f} cm"
+                        )
+                prev_t, prev_w = kf.t_ms, w
+        per_sign_max[clip.sign_id] = sign_worst
+
+    assert checked >= 249
+    assert not offenders, "One-frame canonical wrist jumps > 8.0 cm:\n" + "\n".join(offenders)
+    # Specifically verify the two signs that previously flipped sides stay smooth
+    assert per_sign_max["GIRAFFE"] < 0.045, f"GIRAFFE jumped {per_sign_max['GIRAFFE'] * 100:.2f} cm"
+    assert per_sign_max["FOOD"] < 0.030, f"FOOD jumped {per_sign_max['FOOD'] * 100:.2f} cm"
+
+    # Verify FOOD and TOOTH stay at mouth/teeth height (well below eye height 0.188 m)
+    for sid, side in (("FOOD", "left"), ("TOOTH", "right")):
+        clip = SignClip.model_validate_json((clips_dir / f"{sid}.signclip.json").read_text("utf-8"))
+        rest = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
+        sh_x = -0.16 if side == "right" else 0.16
+        u_tr = clip.bone_tracks[f"{side}UpperArm"]
+        l_tr = clip.bone_tracks[f"{side}LowerArm"]
+        h_tr = clip.bone_tracks.get(f"{side}Hand")
+        tip_ys: list[float] = []
+        for kf in u_tr:
+            q_lw = quat_mul(kf.q, _sample_held_quat(l_tr, kf.t_ms))
+            q_hw = quat_mul(q_lw, _sample_held_quat(h_tr, kf.t_ms))
+            fq = {
+                k: _sample_held_quat(v, kf.t_ms)
+                for k, v in clip.bone_tracks.items()
+                if k.startswith(side) and "Arm" not in k and "Hand" not in k
+            }
+            offs = _vrm_hand_world_offsets(side, q_hw, fq)
+            ud = _quat_rotate_vec(kf.q, rest)
+            ld = _quat_rotate_vec(q_lw, rest)
+            wr_y = _REALISTIC_UPPER_ARM_M * ud[1] + _REALISTIC_LOWER_ARM_M * ld[1]
+            tip_ys.append(wr_y + offs[8][1])
+        tip_ys.sort()
+        median_tip_y = tip_ys[len(tip_ys) // 2]
+        assert median_tip_y < 0.165, (
+            f"{sid} median index fingertip height {median_tip_y:.3f} m lifted near eye level (0.188 m)"
+        )
+
+

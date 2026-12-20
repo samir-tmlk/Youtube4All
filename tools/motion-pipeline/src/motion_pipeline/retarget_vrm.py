@@ -682,26 +682,28 @@ def _solve_arm_ik_2bone(
     w_mid: Vec3 = (w_raw[0] + sh_x_vrm, w_raw[1], w_raw[2])
 
     # Perspective hand-length compensation: in close-up selfie videos, a hand held in front of
-    # the face looks 25-45% larger than the shoulders in 2D/normalized space, leaving the
-    # avatar's fixed-length hand ~5-7 cm short of face targets if only the wrist is matched.
+    # the face looks wider/longer than the shoulders in normalized space. We apply horizontal (X)
+    # compensation freely, restrict upward (Y) compensation strictly to wrists below shoulder
+    # height (`w_mid[1] < -0.02`) so mouth signs like FOOD and TOOTH are never lifted onto the eye,
+    # and never shift backward (-Z) into the torso.
     if hand_points is not None and len(hand_points) >= 18:
         mp_palm = _sub(hand_points[9], hand_points[0])
         mp_palm_len = _norm(mp_palm) * scale
         if mp_palm_len > _VRM_PALM_LEN_M * 1.05:
             palm_dir = _unit(mp_palm)
             if palm_dir is not None:
-                # Taper above crown height (y > 0.25 m) so overhead signs like SHOWER
-                # stay inside the natural signing-space ceiling.
                 y_taper = max(0.0, min(1.0, (0.35 - w_mid[1]) / 0.10))
-                excess = min(0.070, (mp_palm_len / _VRM_PALM_LEN_M - 1.0) * 0.145) * y_taper
+                excess = min(0.055, (mp_palm_len / _VRM_PALM_LEN_M - 1.0) * 0.145) * y_taper
+                low_y_weight = max(0.0, min(1.0, (-0.01 - w_mid[1]) / 0.05))
+                dy_comp = min(0.025, max(0.0, palm_dir[1] * excess * low_y_weight))
+                dz_comp = max(0.0, palm_dir[2] * excess * 0.30)
                 w_mid = (
                     w_mid[0] + palm_dir[0] * excess,
-                    w_mid[1] + palm_dir[1] * excess,
-                    w_mid[2] + palm_dir[2] * excess,
+                    w_mid[1] + dy_comp,
+                    w_mid[2] + dz_comp,
                 )
 
-    # First pass clearance on target wrist + hand offsets
-    u_dir, l_dir = _solve_2bone_directions(
+    return _solve_2bone_directions(
         (w_mid[0] - sh_x_vrm, w_mid[1], w_mid[2]),
         e_vec,
         h_arm_len=h_arm_len,
@@ -709,60 +711,6 @@ def _solve_arm_ik_2bone(
         l_upper=l_upper,
         l_lower=l_lower,
     )
-
-    # Build hand sample offsets (exact VRM FK hand joints when available, else relaxed forearm proxy)
-    if hand_offsets is not None:
-        offsets = hand_offsets
-    elif hand_points is not None and len(hand_points) >= 21:
-        w0 = hand_points[0]
-        offsets = [(0.0, 0.0, 0.0)] + [
-            (
-                (hand_points[idx][0] - w0[0]) * scale,
-                (hand_points[idx][1] - w0[1]) * scale,
-                (hand_points[idx][2] - w0[2]) * scale,
-            )
-            for idx in (4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20)
-        ]
-    else:
-        offsets = [
-            (0.0, 0.0, 0.0),
-            (l_dir[0] * 0.07, l_dir[1] * 0.07, l_dir[2] * 0.07),
-            (l_dir[0] * 0.14, l_dir[1] * 0.14, l_dir[2] * 0.14),
-        ]
-
-    # Exact minimum-distance clearance checked on BOTH canonical (0.27/0.24) and realistic
-    # (0.2336/0.2456) arm proportions so the shorter realistic upper arm never pulls a hand
-    # back inside the head mesh.
-    for _ in range(4):
-        w_canon = (
-            sh_x_vrm + l_upper * u_dir[0] + l_lower * l_dir[0],
-            l_upper * u_dir[1] + l_lower * l_dir[1],
-            l_upper * u_dir[2] + l_lower * l_dir[2],
-        )
-        w_real = (
-            sh_x_vrm + _REALISTIC_UPPER_ARM_M * u_dir[0] + _REALISTIC_LOWER_ARM_M * l_dir[0],
-            _REALISTIC_UPPER_ARM_M * u_dir[1] + _REALISTIC_LOWER_ARM_M * l_dir[1],
-            _REALISTIC_UPPER_ARM_M * u_dir[2] + _REALISTIC_LOWER_ARM_M * l_dir[2],
-        )
-        check_pts: list[Vec3] = []
-        for ox, oy, oz in offsets:
-            check_pts.append((w_canon[0] + ox, w_canon[1] + oy, w_canon[2] + oz))
-            check_pts.append((w_real[0] + ox, w_real[1] + oy, w_real[2] + oz))
-
-        delta = _min_escape_from_head_ellipsoid(check_pts, avoid_back_shadow=True)
-        if delta is None:
-            break
-        w_mid = (w_mid[0] + delta[0], w_mid[1] + delta[1], w_mid[2] + delta[2])
-        u_dir, l_dir = _solve_2bone_directions(
-            (w_mid[0] - sh_x_vrm, w_mid[1], w_mid[2]),
-            e_vec,
-            h_arm_len=h_arm_len,
-            h_dist=h_dist,
-            l_upper=l_upper,
-            l_lower=l_lower,
-        )
-
-    return u_dir, l_dir
 
 
 def _solve_arm_chain(
@@ -1038,15 +986,147 @@ def _sample_held_quat(
     return track[max(0, hi)].q
 
 
+_HEAD_ESCAPE_AXES: dict[str, Vec3] = {
+    "front": (0.0, 0.0, 1.0),
+    "left": (1.0, 0.0, 0.0),
+    "right": (-1.0, 0.0, 0.0),
+    "up": (0.0, 1.0, 0.0),
+}
+
+
+def _point_inside_head_volume(
+    pt: Vec3,
+    *,
+    head_rot: Quat | None = None,
+    avoid_back_shadow: bool = True,
+) -> bool:
+    """Return True if `pt` (mid-shoulder canonical meters) is inside the asymmetric head ellipsoid
+    or (when `avoid_back_shadow=True`) its `-Z` back-shadow cylinder."""
+    if head_rot is not None:
+        rel_j = (
+            pt[0] - _HEAD_JOINT_CANON[0],
+            pt[1] - _HEAD_JOINT_CANON[1],
+            pt[2] - _HEAD_JOINT_CANON[2],
+        )
+        loc = _quat_rotate_vec(quat_conjugate(head_rot), rel_j)
+        dx = loc[0] - _HEAD_CENTER_LOCAL[0]
+        dy = loc[1] - _HEAD_CENTER_LOCAL[1]
+        dz = loc[2] - _HEAD_CENTER_LOCAL[2]
+    else:
+        dx = pt[0] - _HEAD_CENTER_CANON[0]
+        dy = pt[1] - _HEAD_CENTER_CANON[1]
+        dz = pt[2] - _HEAD_CENTER_CANON[2]
+    ay = _HEAD_RY_UP_M if dy >= 0.0 else _HEAD_RY_DOWN_M
+    az = _HEAD_RZ_FWD_M if dz >= 0.0 else _HEAD_RZ_BACK_M
+    xy_norm2 = (dx / _HEAD_RX_M) ** 2 + (dy / ay) ** 2
+    if xy_norm2 + (dz / az) ** 2 < 1.0:
+        return True
+    return bool(avoid_back_shadow and -_HEAD_RZ_BACK_M < dz < 0.0 and xy_norm2 < 1.0)
+
+
+def _scalar_escape_along_axis(
+    points: list[Vec3],
+    axis: Vec3,
+    *,
+    head_rot: Quat | None = None,
+    avoid_back_shadow: bool = True,
+) -> float:
+    """Return the smallest non-negative translation `s` along unit vector `axis` so that every
+    point `p + s * axis` clears both the neutral and (optional) rotated head volumes."""
+    max_s = 0.0
+    ax, ay, az = axis
+
+    def _inside_any(p: Vec3) -> bool:
+        if _point_inside_head_volume(p, head_rot=None, avoid_back_shadow=avoid_back_shadow):
+            return True
+        return head_rot is not None and _point_inside_head_volume(
+            p, head_rot=head_rot, avoid_back_shadow=avoid_back_shadow
+        )
+
+    for px, py, pz in points:
+        p0 = (px + max_s * ax, py + max_s * ay, pz + max_s * az)
+        if not _inside_any(p0):
+            continue
+        lo = max_s
+        hi = max(max_s + 0.03, 0.04)
+        while hi < 0.40 and _inside_any((px + hi * ax, py + hi * ay, pz + hi * az)):
+            lo = hi
+            hi *= 1.8
+        for _ in range(14):
+            mid = 0.5 * (lo + hi)
+            if _inside_any((px + mid * ax, py + mid * ay, pz + mid * az)):
+                lo = mid
+            else:
+                hi = mid
+        max_s = hi + 2e-4
+    return max_s
+
+
+def _required_scalar_post_ik(
+    *,
+    sh_x: float,
+    wc0: Vec3,
+    ud0: Vec3,
+    ld0: Vec3,
+    offs0: list[Vec3],
+    qh0: Quat | None,
+    axis: Vec3,
+) -> float:
+    """Find minimum scalar `s >= 0` along `axis` so 2-bone IK at `wc0 + s * axis`
+    clears both canonical and realistic arm proportions."""
+    e_vec0: Vec3 = (
+        _VRM_UPPER_ARM_M * ud0[0],
+        _VRM_UPPER_ARM_M * ud0[1],
+        _VRM_UPPER_ARM_M * ud0[2],
+    )
+    ax, ay, az = axis
+    s_tot = 0.0
+    ud_cur, ld_cur = ud0, ld0
+    for _ in range(4):
+        wc_cur = (
+            sh_x + _VRM_UPPER_ARM_M * ud_cur[0] + _VRM_LOWER_ARM_M * ld_cur[0],
+            _VRM_UPPER_ARM_M * ud_cur[1] + _VRM_LOWER_ARM_M * ld_cur[1],
+            _VRM_UPPER_ARM_M * ud_cur[2] + _VRM_LOWER_ARM_M * ld_cur[2],
+        )
+        wr_cur = (
+            sh_x + _REALISTIC_UPPER_ARM_M * ud_cur[0] + _REALISTIC_LOWER_ARM_M * ld_cur[0],
+            _REALISTIC_UPPER_ARM_M * ud_cur[1] + _REALISTIC_LOWER_ARM_M * ld_cur[1],
+            _REALISTIC_UPPER_ARM_M * ud_cur[2] + _REALISTIC_LOWER_ARM_M * ld_cur[2],
+        )
+        pts = [
+            pt
+            for ox, oy, oz in offs0
+            for pt in (
+                (wc_cur[0] + ox, wc_cur[1] + oy, wc_cur[2] + oz),
+                (wr_cur[0] + ox, wr_cur[1] + oy, wr_cur[2] + oz),
+            )
+        ]
+        extra = _scalar_escape_along_axis(pts, axis, head_rot=qh0, avoid_back_shadow=True)
+        if extra <= 1e-4:
+            break
+        s_tot += extra
+        wt = (wc0[0] + s_tot * ax, wc0[1] + s_tot * ay, wc0[2] + s_tot * az)
+        rel = (wt[0] - sh_x, wt[1], wt[2])
+        ud_cur, ld_cur = _solve_2bone_directions(
+            rel,
+            e_vec0,
+            h_arm_len=_VRM_UPPER_ARM_M + _VRM_LOWER_ARM_M,
+            h_dist=_norm(rel),
+            l_upper=_VRM_UPPER_ARM_M,
+            l_lower=_VRM_LOWER_ARM_M,
+        )
+    return s_tot
+
+
 def _enforce_post_smoothing_head_clearance(
     bone_tracks: dict[str, list[QuaternionKeyframe]],
 ) -> None:
-    """Final minimum-distance head-clearance pass on smoothed bone tracks.
+    """Trajectory-level head-clearance pass on smoothed bone tracks.
 
-    Smoothing upperArm/lowerArm/worldHand/finger tracks can slightly swing a thumb or fingertip
-    across the curved head surface (or hold a local wrist rotation across hand-tracking dropouts).
-    Re-solving only the 2-bone arm IK on penetrating frames while keeping `q_hand_world` invariant
-    eliminates residual skull intersections with zero impact on hand smoothness or non-contact frames.
+    Detects contiguous contact runs (merging gaps <= 4 frames), selects ONE consistent escape
+    direction (`front`, `left`, `right`, or `up`) for each contact run so hands near the midline
+    never flip sides mid-sign, and eases the correction in and out with a Lipschitz upper-envelope
+    (`<= 1.8 cm/frame`) while keeping `q_hand_world` invariant.
     """
     for side in ("right", "left"):
         u_name = f"{side}UpperArm"
@@ -1064,11 +1144,7 @@ def _enforce_post_smoothing_head_clearance(
         h_map: dict[int, Quat] = {kf.t_ms: kf.q for kf in h_track} if h_track else {}
         l_index = {kf.t_ms: idx for idx, kf in enumerate(l_track)}
 
-        new_u_qs = [kf.q for kf in u_track]
-        new_l_qs = [kf.q for kf in l_track]
-        changed = False
-        prev_plane: Vec3 | None = None
-
+        n_frames = len(u_track)
         finger_keys = [
             f"{side}{suf}"
             for suffixes in _VRM_FINGER_STAGE_SUFFIXES.values()
@@ -1076,21 +1152,32 @@ def _enforce_post_smoothing_head_clearance(
             if f"{side}{suf}" in bone_tracks
         ]
 
+        # Precompute smoothed frame states along the entire trajectory
+        times: list[int] = [kf.t_ms for kf in u_track]
+        valid: list[bool] = [False] * n_frames
+        u_dirs: list[Vec3] = [rest_arm] * n_frames
+        l_dirs: list[Vec3] = [rest_arm] * n_frames
+        w_canons: list[Vec3] = [(sh_x, 0.0, 0.0)] * n_frames
+        q_hws: list[Quat] = [(0.0, 0.0, 0.0, 1.0)] * n_frames
+        q_heads: list[Quat | None] = [None] * n_frames
+        planes: list[Vec3 | None] = [None] * n_frames
+        hand_offs_list: list[list[Vec3]] = [[(0.0, 0.0, 0.0)]] * n_frames
+        penetrating: list[bool] = [False] * n_frames
+
+        prev_plane: Vec3 | None = None
         for i, u_kf in enumerate(u_track):
             t_ms = u_kf.t_ms
             if t_ms not in l_index:
                 continue
             li = l_index[t_ms]
-            q_u = new_u_qs[i]
-            q_l_loc = new_l_qs[li]
-            q_lw = quat_mul(q_u, q_l_loc)
-            q_h_loc = _sample_held_quat(h_track, t_ms)
-            q_hw = quat_mul(q_lw, q_h_loc)
+            q_u = u_kf.q
+            q_lw = quat_mul(q_u, l_track[li].q)
+            q_hw = quat_mul(q_lw, _sample_held_quat(h_track, t_ms))
             q_head_t = _sample_held_quat(head_track, t_ms) if head_track else None
 
-            u_dir = _unit(_quat_rotate_vec(q_u, rest_arm)) or rest_arm
-            l_dir = _unit(_quat_rotate_vec(q_lw, rest_arm)) or rest_arm
-            raw_n = _cross(u_dir, l_dir)
+            ud = _unit(_quat_rotate_vec(q_u, rest_arm)) or rest_arm
+            ld = _unit(_quat_rotate_vec(q_lw, rest_arm)) or rest_arm
+            raw_n = _cross(ud, ld)
             if _norm(raw_n) > 0.15:
                 unit_n = _unit(raw_n)
                 if unit_n is not None:
@@ -1099,79 +1186,191 @@ def _enforce_post_smoothing_head_clearance(
                     )
 
             fq_t = {k: _sample_held_quat(bone_tracks.get(k), t_ms) for k in finger_keys}
-            hand_offsets = _vrm_hand_world_offsets(side, q_hw, fq_t)
+            offs = _vrm_hand_world_offsets(side, q_hw, fq_t)
+            wc: Vec3 = (
+                sh_x + _VRM_UPPER_ARM_M * ud[0] + _VRM_LOWER_ARM_M * ld[0],
+                _VRM_UPPER_ARM_M * ud[1] + _VRM_LOWER_ARM_M * ld[1],
+                _VRM_UPPER_ARM_M * ud[2] + _VRM_LOWER_ARM_M * ld[2],
+            )
+            wr: Vec3 = (
+                sh_x + _REALISTIC_UPPER_ARM_M * ud[0] + _REALISTIC_LOWER_ARM_M * ld[0],
+                _REALISTIC_UPPER_ARM_M * ud[1] + _REALISTIC_LOWER_ARM_M * ld[1],
+                _REALISTIC_UPPER_ARM_M * ud[2] + _REALISTIC_LOWER_ARM_M * ld[2],
+            )
 
-            w_canon: Vec3 = (
-                sh_x + _VRM_UPPER_ARM_M * u_dir[0] + _VRM_LOWER_ARM_M * l_dir[0],
-                _VRM_UPPER_ARM_M * u_dir[1] + _VRM_LOWER_ARM_M * l_dir[1],
-                _VRM_UPPER_ARM_M * u_dir[2] + _VRM_LOWER_ARM_M * l_dir[2],
-            )
-            w_real: Vec3 = (
-                sh_x + _REALISTIC_UPPER_ARM_M * u_dir[0] + _REALISTIC_LOWER_ARM_M * l_dir[0],
-                _REALISTIC_UPPER_ARM_M * u_dir[1] + _REALISTIC_LOWER_ARM_M * l_dir[1],
-                _REALISTIC_UPPER_ARM_M * u_dir[2] + _REALISTIC_LOWER_ARM_M * l_dir[2],
-            )
-            check_pts = [
-                pt
-                for ox, oy, oz in hand_offsets
-                for pt in (
-                    (w_canon[0] + ox, w_canon[1] + oy, w_canon[2] + oz),
-                    (w_real[0] + ox, w_real[1] + oy, w_real[2] + oz),
-                )
-            ]
-            # Check both rotated head AND neutral head (plus back-shadow guard)
-            delta = _min_escape_from_head_ellipsoid(
-                check_pts, head_rot=q_head_t, avoid_back_shadow=True
-            )
-            if delta is None and q_head_t is not None:
-                delta = _min_escape_from_head_ellipsoid(check_pts, avoid_back_shadow=True)
-            if delta is None:
+            valid[i] = True
+            u_dirs[i] = ud
+            l_dirs[i] = ld
+            w_canons[i] = wc
+            q_hws[i] = q_hw
+            q_heads[i] = q_head_t
+            planes[i] = prev_plane
+            hand_offs_list[i] = offs
+
+            for ox, oy, oz in offs:
+                p_c = (wc[0] + ox, wc[1] + oy, wc[2] + oz)
+                p_r = (wr[0] + ox, wr[1] + oy, wr[2] + oz)
+                if (
+                    _point_inside_head_volume(p_c, head_rot=None)
+                    or _point_inside_head_volume(p_r, head_rot=None)
+                    or (
+                        q_head_t is not None
+                        and (
+                            _point_inside_head_volume(p_c, head_rot=q_head_t)
+                            or _point_inside_head_volume(p_r, head_rot=q_head_t)
+                        )
+                    )
+                ):
+                    penetrating[i] = True
+                    break
+
+        if not any(penetrating):
+            continue
+
+        # Group penetrating frames into contiguous contact runs, merging gaps <= 4 frames
+        raw_runs: list[list[int]] = []
+        i = 0
+        while i < n_frames:
+            if not penetrating[i]:
+                i += 1
+                continue
+            r0 = i
+            while i < n_frames and penetrating[i]:
+                i += 1
+            r1 = i - 1
+            if raw_runs and (r0 - raw_runs[-1][1] - 1) <= 4:
+                raw_runs[-1][1] = r1
+            else:
+                raw_runs.append([r0, r1])
+
+        # Accumulate smooth 3D wrist offsets across all contact runs
+        delta_x = [0.0] * n_frames
+        delta_y = [0.0] * n_frames
+        delta_z = [0.0] * n_frames
+        max_step_per_33ms = 0.018  # <= 1.8 cm/frame smooth ease-in/ease-out slope
+
+        for r0, r1 in raw_runs:
+            # Measure whether this contact run is centered in front of the face vs beside the ear
+            pen_dxs: list[float] = []
+            pen_dzs: list[float] = []
+            for idx in range(r0, r1 + 1):
+                if not penetrating[idx]:
+                    continue
+                wc = w_canons[idx]
+                for ox, oy, oz in hand_offs_list[idx]:
+                    pt = (wc[0] + ox, wc[1] + oy, wc[2] + oz)
+                    if _point_inside_head_volume(pt, head_rot=q_heads[idx]) or _point_inside_head_volume(
+                        pt, head_rot=None
+                    ):
+                        pen_dxs.append(pt[0] - _HEAD_CENTER_CANON[0])
+                        pen_dzs.append(pt[2] - _HEAD_CENTER_CANON[2])
+            front_midline_contact = False
+            if pen_dxs and pen_dzs:
+                pen_dxs.sort()
+                pen_dzs.sort()
+                med_dx = pen_dxs[len(pen_dxs) // 2]
+                med_dz = pen_dzs[len(pen_dzs) // 2]
+                front_midline_contact = abs(med_dx) < 0.062 and med_dz > -0.025
+
+            # Evaluate each candidate single-side escape mode across the entire contact run
+            best_mode = "front"
+            best_cost = float("inf")
+            best_s_raw: dict[int, float] = {}
+
+            for mode, axis in _HEAD_ESCAPE_AXES.items():
+                s_map: dict[int, float] = {}
+                pen_vals: list[float] = []
+                for idx in range(r0, r1 + 1):
+                    if not valid[idx]:
+                        continue
+                    s_val = _required_scalar_post_ik(
+                        sh_x=sh_x,
+                        wc0=w_canons[idx],
+                        ud0=u_dirs[idx],
+                        ld0=l_dirs[idx],
+                        offs0=hand_offs_list[idx],
+                        qh0=q_heads[idx],
+                        axis=axis,
+                    )
+                    s_map[idx] = s_val
+                    if penetrating[idx]:
+                        pen_vals.append(s_val)
+                if not pen_vals:
+                    continue
+                mean_s = sum(pen_vals) / len(pen_vals)
+                max_s = max(pen_vals)
+                # Prefer clearing forward (+Z) for front-of-face contacts instead of sliding
+                # sideways off the cheek, while letting ear/temple contacts clear sideways.
+                tie_bias = 0.0
+                if mode == "front":
+                    tie_bias = -0.025 if front_midline_contact else -0.004
+                elif (side == "left" and mode == "right") or (side == "right" and mode == "left"):
+                    tie_bias = 0.015
+                cost = 0.55 * mean_s + 0.45 * max_s + tie_bias
+                if cost < best_cost:
+                    best_cost = cost
+                    best_mode = mode
+                    best_s_raw = s_map
+
+            # Build 1D scalar curve across clip and apply Lipschitz upper-envelope ease-in/ease-out
+            s_raw = [0.0] * n_frames
+            for idx, val in best_s_raw.items():
+                s_raw[idx] = val
+
+            s_env = list(s_raw)
+            for idx in range(1, n_frames):
+                dt_scale = max(0.5, min(2.5, (times[idx] - times[idx - 1]) / 33.333))
+                s_env[idx] = max(s_env[idx], s_env[idx - 1] - max_step_per_33ms * dt_scale)
+            for idx in range(n_frames - 2, -1, -1):
+                dt_scale = max(0.5, min(2.5, (times[idx + 1] - times[idx]) / 33.333))
+                s_env[idx] = max(s_env[idx], s_env[idx + 1] - max_step_per_33ms * dt_scale)
+
+            # Soften ramp corners while preserving >= s_raw on every penetrating frame
+            s_smooth = list(s_env)
+            for idx in range(1, n_frames - 1):
+                avg = 0.25 * s_env[idx - 1] + 0.5 * s_env[idx] + 0.25 * s_env[idx + 1]
+                s_smooth[idx] = max(s_raw[idx], avg)
+
+            ax, ay, az = _HEAD_ESCAPE_AXES[best_mode]
+            for idx in range(n_frames):
+                sv = s_smooth[idx]
+                if sv > 1e-5:
+                    delta_x[idx] += sv * ax
+                    delta_y[idx] += sv * ay
+                    delta_z[idx] += sv * az
+
+        new_u_qs = [kf.q for kf in u_track]
+        new_l_qs = [kf.q for kf in l_track]
+        changed = False
+
+        for i in range(n_frames):
+            if not valid[i]:
+                continue
+            dx, dy, dz = delta_x[i], delta_y[i], delta_z[i]
+            if dx * dx + dy * dy + dz * dz <= 1e-10:
                 continue
 
             changed = True
+            t_ms = times[i]
+            li = l_index[t_ms]
+            wc0 = w_canons[i]
             e_vec: Vec3 = (
-                _VRM_UPPER_ARM_M * u_dir[0],
-                _VRM_UPPER_ARM_M * u_dir[1],
-                _VRM_UPPER_ARM_M * u_dir[2],
+                _VRM_UPPER_ARM_M * u_dirs[i][0],
+                _VRM_UPPER_ARM_M * u_dirs[i][1],
+                _VRM_UPPER_ARM_M * u_dirs[i][2],
             )
-            w_target = (w_canon[0] + delta[0], w_canon[1] + delta[1], w_canon[2] + delta[2])
-            for _ in range(5):
-                u_dir, l_dir = _solve_2bone_directions(
-                    (w_target[0] - sh_x, w_target[1], w_target[2]),
-                    e_vec,
-                    h_arm_len=_VRM_UPPER_ARM_M + _VRM_LOWER_ARM_M,
-                    h_dist=_norm((w_target[0] - sh_x, w_target[1], w_target[2])),
-                    l_upper=_VRM_UPPER_ARM_M,
-                    l_lower=_VRM_LOWER_ARM_M,
-                )
-                w_canon = (
-                    sh_x + _VRM_UPPER_ARM_M * u_dir[0] + _VRM_LOWER_ARM_M * l_dir[0],
-                    _VRM_UPPER_ARM_M * u_dir[1] + _VRM_LOWER_ARM_M * l_dir[1],
-                    _VRM_UPPER_ARM_M * u_dir[2] + _VRM_LOWER_ARM_M * l_dir[2],
-                )
-                w_real = (
-                    sh_x + _REALISTIC_UPPER_ARM_M * u_dir[0] + _REALISTIC_LOWER_ARM_M * l_dir[0],
-                    _REALISTIC_UPPER_ARM_M * u_dir[1] + _REALISTIC_LOWER_ARM_M * l_dir[1],
-                    _REALISTIC_UPPER_ARM_M * u_dir[2] + _REALISTIC_LOWER_ARM_M * l_dir[2],
-                )
-                check_pts = [
-                    pt
-                    for ox, oy, oz in hand_offsets
-                    for pt in (
-                        (w_canon[0] + ox, w_canon[1] + oy, w_canon[2] + oz),
-                        (w_real[0] + ox, w_real[1] + oy, w_real[2] + oz),
-                    )
-                ]
-                delta = _min_escape_from_head_ellipsoid(
-                    check_pts, head_rot=q_head_t, avoid_back_shadow=True
-                )
-                if delta is None and q_head_t is not None:
-                    delta = _min_escape_from_head_ellipsoid(check_pts, avoid_back_shadow=True)
-                if delta is None:
-                    break
-                w_target = (w_target[0] + delta[0], w_target[1] + delta[1], w_target[2] + delta[2])
+            w_target = (wc0[0] + dx, wc0[1] + dy, wc0[2] + dz)
+            rel = (w_target[0] - sh_x, w_target[1], w_target[2])
+            u_dir, l_dir = _solve_2bone_directions(
+                rel,
+                e_vec,
+                h_arm_len=_VRM_UPPER_ARM_M + _VRM_LOWER_ARM_M,
+                h_dist=_norm(rel),
+                l_upper=_VRM_UPPER_ARM_M,
+                l_lower=_VRM_LOWER_ARM_M,
+            )
 
-            plane = prev_plane
+            plane = planes[i]
             raw_n2 = _cross(u_dir, l_dir)
             if _norm(raw_n2) > 0.15:
                 unit_n2 = _unit(raw_n2)
@@ -1195,7 +1394,7 @@ def _enforce_post_smoothing_head_clearance(
             new_u_qs[i] = q_u_new
             new_l_qs[li] = quat_mul(quat_conjugate(q_u_new), q_lw_new)
             if h_track is not None:
-                h_map[t_ms] = quat_mul(quat_conjugate(q_lw_new), q_hw)
+                h_map[t_ms] = quat_mul(quat_conjugate(q_lw_new), q_hws[i])
 
         if changed:
             from motion_pipeline.smoothing import enforce_quaternion_continuity

@@ -21,15 +21,15 @@
 | Total Clips Evaluated | 291 |
 | Overlapping Recognizer Vocab Clips | 249 |
 | Out-of-Vocab Clips | 42 |
-| Pack QC Top-1 Accuracy | **49.40%** (95% Wilson CI: 43.2%–55.6%) |
-| Pack QC Top-5 Accuracy | **82.73%** (95% Wilson CI: 77.5%–86.9%) |
-| Mean Target Confidence | **0.3589** |
+| Pack QC Top-1 Accuracy | **55.82%** (95% Wilson CI: 49.6%–61.9%) |
+| Pack QC Top-5 Accuracy | **83.53%** (95% Wilson CI: 78.4%–87.6%) |
+| Mean Target Confidence | **0.4020** |
 
 ## 3. Breakdown by Clip Source (Mocap vs Procedural)
 
 | Clip Source | In-Vocab Clips | Top-1 Accuracy | Top-5 Accuracy | Mean Target Conf |
 | :--- | :---: | :---: | :---: | :---: |
-| `mocap_mediapipe` | 249 | 49.40% | 82.73% | 0.3589 |
+| `mocap_mediapipe` | 249 | 55.82% | 83.53% | 0.4020 |
 | `procedural` | 0 | 0.00% | 0.00% | 0.0000 |
 
 ## 4. `X-17` 3-Bone Thumb-Fix QC Consistency Check (`961d21a` vs `6b30e84`)
@@ -62,43 +62,43 @@ Evaluated on the **exact same 249 overlapping PopSign mocap clips**.
 
 | Sign ID | Source | Target Conf | Top-1 Pred (Conf) | Top-5 Hit |
 | :--- | :--- | :---: | :--- | :---: |
-| `CAN` | `mocap_mediapipe` | 0.0005 | `NIGHT` (0.625) | No |
-| `CAT` | `mocap_mediapipe` | 0.0006 | `HAIR` (0.896) | No |
-| `CHILD` | `mocap_mediapipe` | 0.0011 | `DONKEY` (0.852) | No |
-| `LIPS` | `mocap_mediapipe` | 0.0011 | `EYE` (0.834) | No |
-| `FACE` | `mocap_mediapipe` | 0.0012 | `THINK` (0.442) | No |
-| `CRY` | `mocap_mediapipe` | 0.0013 | `THINK` (0.505) | No |
-| `JEANS` | `mocap_mediapipe` | 0.0014 | `TV` (0.197) | No |
-| `WET` | `mocap_mediapipe` | 0.0014 | `WOLF` (0.931) | Yes |
-| `LOOK` | `mocap_mediapipe` | 0.0015 | `STAIRS` (0.667) | No |
-| `MITTEN` | `mocap_mediapipe` | 0.0017 | `CAN` (0.699) | No |
-| `MOUTH` | `mocap_mediapipe` | 0.0017 | `NOSE` (0.881) | No |
-| `SMILE` | `mocap_mediapipe` | 0.0018 | `MOUTH` (0.291) | No |
-| `STORE` | `mocap_mediapipe` | 0.0020 | `HAIR` (0.890) | Yes |
-| `VACUUM` | `mocap_mediapipe` | 0.0020 | `TOY` (0.784) | No |
-| `HESHEIT` | `mocap_mediapipe` | 0.0021 | `RIDE` (0.246) | No |
-| `PENCIL` | `mocap_mediapipe` | 0.0021 | `TV` (0.182) | No |
-| `TIME` | `mocap_mediapipe` | 0.0021 | `TABLE` (0.233) | No |
-| `HAVETO` | `mocap_mediapipe` | 0.0024 | `POTTY` (0.105) | No |
-| `LAMP` | `mocap_mediapipe` | 0.0024 | `POLICE` (0.608) | No |
-| `PENNY` | `mocap_mediapipe` | 0.0025 | `BLACK` (0.750) | No |
+| `CAN` | `mocap_mediapipe` | 0.0006 | `NIGHT` (0.629) | No |
+| `JEANS` | `mocap_mediapipe` | 0.0007 | `TV` (0.613) | No |
+| `CAT` | `mocap_mediapipe` | 0.0009 | `HAIR` (0.850) | No |
+| `FACE` | `mocap_mediapipe` | 0.0010 | `THINK` (0.344) | No |
+| `MITTEN` | `mocap_mediapipe` | 0.0013 | `CAN` (0.742) | No |
+| `WET` | `mocap_mediapipe` | 0.0015 | `WOLF` (0.937) | Yes |
+| `OWL` | `mocap_mediapipe` | 0.0018 | `ELEPHANT` (0.783) | No |
+| `SMILE` | `mocap_mediapipe` | 0.0018 | `MOUTH` (0.223) | No |
+| `LIPS` | `mocap_mediapipe` | 0.0020 | `EYE` (0.736) | No |
+| `MOUTH` | `mocap_mediapipe` | 0.0020 | `NOSE` (0.862) | No |
+| `VACUUM` | `mocap_mediapipe` | 0.0021 | `TOY` (0.781) | No |
+| `HAVETO` | `mocap_mediapipe` | 0.0022 | `POTTY` (0.156) | No |
+| `HESHEIT` | `mocap_mediapipe` | 0.0023 | `RIDE` (0.153) | No |
+| `TIME` | `mocap_mediapipe` | 0.0024 | `TABLE` (0.140) | No |
+| `TIGER` | `mocap_mediapipe` | 0.0026 | `OUTSIDE` (0.243) | No |
+| `BAD` | `mocap_mediapipe` | 0.0028 | `MAN` (0.745) | No |
+| `SAD` | `mocap_mediapipe` | 0.0029 | `MORNING` (0.366) | No |
+| `SLEEPY` | `mocap_mediapipe` | 0.0029 | `SHOWER` (0.557) | No |
+| `CRY` | `mocap_mediapipe` | 0.0033 | `EYE` (0.468) | No |
+| `PENCIL` | `mocap_mediapipe` | 0.0035 | `TV` (0.250) | No |
 
 ## 6. Top Confusion Pairs
 
 | True Sign | Predicted Sign | Count |
 | :--- | :--- | :---: |
 | `CAN` | `NIGHT` | 1 |
-| `CAT` | `HAIR` | 1 |
-| `CHILD` | `DONKEY` | 1 |
-| `LIPS` | `EYE` | 1 |
-| `FACE` | `THINK` | 1 |
-| `CRY` | `THINK` | 1 |
 | `JEANS` | `TV` | 1 |
-| `WET` | `WOLF` | 1 |
-| `LOOK` | `STAIRS` | 1 |
+| `CAT` | `HAIR` | 1 |
+| `FACE` | `THINK` | 1 |
 | `MITTEN` | `CAN` | 1 |
-| `MOUTH` | `NOSE` | 1 |
+| `WET` | `WOLF` | 1 |
+| `OWL` | `ELEPHANT` | 1 |
 | `SMILE` | `MOUTH` | 1 |
-| `STORE` | `HAIR` | 1 |
+| `LIPS` | `EYE` | 1 |
+| `MOUTH` | `NOSE` | 1 |
 | `VACUUM` | `TOY` | 1 |
+| `HAVETO` | `POTTY` | 1 |
 | `HESHEIT` | `RIDE` | 1 |
+| `TIME` | `TABLE` | 1 |
+| `TIGER` | `OUTSIDE` | 1 |

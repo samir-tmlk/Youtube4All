@@ -21,40 +21,40 @@
 | Overlapping Recognizer Vocab Clips | 242 |
 | Out-of-Vocab Clips | 49 |
 | Pack QC Top-1 Accuracy | **8.26%** (95% Wilson CI: 5.4%–12.4%) |
-| Pack QC Top-5 Accuracy | **24.79%** (95% Wilson CI: 19.8%–30.6%) |
-| Mean Target Confidence | **0.0509** |
+| Pack QC Top-5 Accuracy | **23.97%** (95% Wilson CI: 19.0%–29.7%) |
+| Mean Target Confidence | **0.0544** |
 
 ## 3. Breakdown by Clip Source (Mocap vs Procedural)
 
 | Clip Source | In-Vocab Clips | Top-1 Accuracy | Top-5 Accuracy | Mean Target Conf |
 | :--- | :---: | :---: | :---: | :---: |
-| `mocap_mediapipe` | 207 | 9.66% | 27.54% | 0.0579 |
+| `mocap_mediapipe` | 207 | 9.66% | 26.57% | 0.0620 |
 | `procedural` | 35 | 0.00% | 8.57% | 0.0093 |
 
 ## 5. Lowest-Confidence & Misclassified Clips (Take Re-Selection Queue)
 
 | Sign ID | Source | Target Conf | Top-1 Pred (Conf) | Top-5 Hit |
 | :--- | :--- | :---: | :--- | :---: |
-| `ARM` | `mocap_mediapipe` | 0.0000 | `HEARING` (0.886) | No |
-| `BATH` | `mocap_mediapipe` | 0.0000 | `CANADA` (0.624) | No |
-| `BED` | `mocap_mediapipe` | 0.0000 | `FRUSTRATE` (0.676) | No |
-| `CAN` | `mocap_mediapipe` | 0.0000 | `BALANCE` (0.123) | No |
+| `ARM` | `mocap_mediapipe` | 0.0000 | `HEARING` (0.890) | No |
+| `BATH` | `mocap_mediapipe` | 0.0000 | `CANADA` (0.629) | No |
+| `BED` | `mocap_mediapipe` | 0.0000 | `FRUSTRATE` (0.916) | No |
 | `COMPUTER` | `procedural` | 0.0000 | `PANTS` (0.141) | No |
-| `DROP` | `mocap_mediapipe` | 0.0000 | `STAPLER` (0.060) | No |
-| `FAST` | `mocap_mediapipe` | 0.0000 | `SATURDAY` (0.546) | No |
-| `HAIR` | `mocap_mediapipe` | 0.0000 | `HATBRIM` (0.479) | No |
-| `HIDE` | `mocap_mediapipe` | 0.0000 | `SELF` (0.151) | No |
-| `LAMP` | `mocap_mediapipe` | 0.0000 | `NOSE` (0.328) | No |
-| `MAKE` | `mocap_mediapipe` | 0.0000 | `MILK` (0.377) | No |
-| `NAPKIN` | `mocap_mediapipe` | 0.0000 | `CANDY` (0.111) | No |
+| `FAST` | `mocap_mediapipe` | 0.0000 | `SATURDAY` (0.542) | No |
+| `HAIR` | `mocap_mediapipe` | 0.0000 | `HATBRIM` (0.412) | No |
+| `HIDE` | `mocap_mediapipe` | 0.0000 | `SELF` (0.173) | No |
+| `LAMP` | `mocap_mediapipe` | 0.0000 | `NOSE` (0.321) | No |
+| `MAKE` | `mocap_mediapipe` | 0.0000 | `MILK` (0.367) | No |
+| `NAPKIN` | `mocap_mediapipe` | 0.0000 | `CANDY` (0.219) | No |
 | `WORK` | `procedural` | 0.0000 | `KANGAROO` (0.429) | No |
-| `CAR` | `mocap_mediapipe` | 0.0001 | `DONKEY` (0.192) | No |
-| `CARROT` | `mocap_mediapipe` | 0.0001 | `CORN` (0.680) | No |
-| `CHEEK` | `mocap_mediapipe` | 0.0001 | `HEADACHE` (0.121) | No |
-| `DRAWER` | `mocap_mediapipe` | 0.0001 | `FLIPSWITCH` (0.168) | No |
+| `CAN` | `mocap_mediapipe` | 0.0001 | `SWIM` (0.158) | No |
+| `CARROT` | `mocap_mediapipe` | 0.0001 | `CORN` (0.530) | No |
+| `CHEEK` | `mocap_mediapipe` | 0.0001 | `HAT` (0.055) | No |
+| `DRAWER` | `mocap_mediapipe` | 0.0001 | `FLIPSWITCH` (0.139) | No |
+| `DROP` | `mocap_mediapipe` | 0.0001 | `STAPLER` (0.131) | No |
 | `FRIEND` | `procedural` | 0.0001 | `SOCIAL` (0.181) | No |
-| `GIFT` | `mocap_mediapipe` | 0.0001 | `GARLIC` (0.099) | No |
-| `HEAR` | `mocap_mediapipe` | 0.0001 | `BALANCE` (0.070) | No |
+| `GIFT` | `mocap_mediapipe` | 0.0001 | `DRAGON` (0.112) | No |
+| `HEAR` | `mocap_mediapipe` | 0.0001 | `BALANCE` (0.299) | No |
+| `HEN` | `mocap_mediapipe` | 0.0001 | `VERB` (0.235) | No |
 
 ## 6. Top Confusion Pairs
 
@@ -63,9 +63,7 @@
 | `ARM` | `HEARING` | 1 |
 | `BATH` | `CANADA` | 1 |
 | `BED` | `FRUSTRATE` | 1 |
-| `CAN` | `BALANCE` | 1 |
 | `COMPUTER` | `PANTS` | 1 |
-| `DROP` | `STAPLER` | 1 |
 | `FAST` | `SATURDAY` | 1 |
 | `HAIR` | `HATBRIM` | 1 |
 | `HIDE` | `SELF` | 1 |
@@ -73,5 +71,7 @@
 | `MAKE` | `MILK` | 1 |
 | `NAPKIN` | `CANDY` | 1 |
 | `WORK` | `KANGAROO` | 1 |
-| `CAR` | `DONKEY` | 1 |
+| `CAN` | `SWIM` | 1 |
 | `CARROT` | `CORN` | 1 |
+| `CHEEK` | `HAT` | 1 |
+| `DRAWER` | `FLIPSWITCH` | 1 |
