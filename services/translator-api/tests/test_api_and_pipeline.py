@@ -509,6 +509,101 @@ def test_sse_parallel_lookahead_and_strict_chronological_order() -> None:
     assert 2 <= stub.max_in_flight <= 4
 
 
+def test_sse_task_failures_preserve_order_and_terminal_counts(monkeypatch) -> None:
+    import asyncio
+    from unittest.mock import Mock
+
+    import app.main as api
+
+    draft = LlmScoreDraft(
+        clauses=[
+            LlmClauseDraft(
+                non_manual=NonManualMarkers(), tokens=[LlmTokenDraft(kind="sign", sign_id="HELLO")]
+            )
+        ]
+    )
+    stub = _RecordingLlmClient(draft=draft)
+    client = TestClient(
+        create_app(settings=Settings(PACKS_ROOT=str(WORKTREE_ROOT / "packs")), llm_client=stub)
+    )
+    # Keep the first cue as the successful sequential probe. Fail one task
+    # after scheduling and the next during creation, outside the provider.
+    calls = 0
+
+    async def fail():
+        raise RuntimeError("private failure details")
+
+    def schedule(work):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            work.close()
+            return asyncio.create_task(fail())
+        if calls == 2:
+            raise RuntimeError("scheduling failed")
+        return asyncio.create_task(work)
+
+    runtime = Mock(wraps=asyncio)
+    runtime.create_task = schedule
+    runtime.CancelledError = asyncio.CancelledError
+    monkeypatch.setattr(api, "asyncio", runtime)
+    response = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "failures",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {
+                    "cue_id": str(i),
+                    "start_ms": 1000 * i,
+                    "end_ms": 1000 * (i + 1),
+                    "text": f"Hello {i}",
+                }
+                for i in range(4)
+            ],
+        },
+    )
+    events = _parse_sse(response.text)
+    assert [kind for kind, _ in events] == ["score", "error", "error", "score", "done"]
+    assert [data["cue_id"] for _, data in events[:-1]] == ["0", "1", "2", "3"]
+    assert all(data["code"] == "INTERNAL_ERROR" for _, data in events[1:3])
+    assert "private failure details" not in response.text
+    assert events[-1][1]["translated_count"] == 2
+    assert events[-1][1]["error_count"] == 2
+
+
+def test_cancelled_stream_stops_without_terminal_event() -> None:
+    import asyncio
+
+    import pytest
+    from sign_dsl import TranslateStreamRequest
+
+    class CancelledProvider(OpenAICompatLlmClient):
+        async def generate_score_draft(self, **kwargs):
+            raise asyncio.CancelledError
+
+    async def consume():
+        app = create_app(
+            settings=Settings(PACKS_ROOT=str(WORKTREE_ROOT / "packs")),
+            llm_client=CancelledProvider(),
+        )
+        endpoint = next(r.endpoint for r in app.routes if r.path == "/v1/translate/stream")
+        request = TranslateStreamRequest(
+            video_id="disconnect",
+            pack_id="asl-starter",
+            source_language="en",
+            target_language="ASL",
+            cues=[{"cue_id": "c", "start_ms": 0, "end_ms": 1000, "text": "Hello"}],
+        )
+        response = await endpoint(request, None, None, None, None)
+        with pytest.raises(asyncio.CancelledError):
+            await anext(response.body_iterator)
+
+    asyncio.run(consume())
+
+
 def test_lru_translation_cache_reuses_draft_across_timestamps() -> None:
     draft = LlmScoreDraft(
         clauses=[
