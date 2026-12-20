@@ -32,6 +32,8 @@ with zero binary assets.
 - **Budget:** 51,685 triangles in 6 draw calls, 4.6 MB. The head has 17,000 and each hand 7,600, because that is
   where signs are read; arms, trousers and shoes are kept light. Only the part of the face that expressions move carries
   the 46 face shapes. Skin and outfit use one 2048 px texture each.
+- **Sleeves:** shirt vertices near the arm carry the joint weights of the skin under them, so a raised or twisted
+  arm cannot push skin through the sleeve; `tests/sleeves.test.ts` plays every sign to check it.
 - **Eyes:** real eyeballs (mesh `eyes`, procedural texture) that turn with the `l_eye` / `r_eye` joints; the engine drives
   them as the VRM bones `leftEye` / `rightEye`, and the lids follow.
 - Attributes are stored as small integers (`KHR_mesh_quantization`), which `GLTFLoader` reads without a decoder.
