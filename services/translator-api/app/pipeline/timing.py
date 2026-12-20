@@ -54,96 +54,34 @@ def _prune_overcrowded_clauses(
     *,
     budget_ms: int,
 ) -> list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]:
-    """Keep signing readable by pruning excess tokens when a cue is too dense for its time window.
+    """Remove pauses and function signs under pressure without losing content."""
+    count = sum(len(tokens) for _, tokens in clauses)
+    duration = sum(ms for _, tokens in clauses for _, ms in tokens)
+    duration += _DEFAULT_GAP_MS * max(0, count - 1)
+    limit = int(budget_ms * _MAX_COMFORTABLE_SPEED)
+    if duration <= limit:
+        return clauses
 
-    Priority order (X-22):
-    1. Drop excess fingerspell tokens (longest first), preserving a single intentional proper noun.
-    2. Drop function/filler signs (`AND`, `FOR`, `THE`, ...) before content words.
-    3. Drop duplicate repeated signs within the same cue (keeping the first occurrence).
-    4. Last resort: trim from the end of the longest clause only if still overcrowded (>3 tokens).
-    5. Always retains at least one token per clause (and at least one clause overall).
-    """
-    max_natural_ms = int(budget_ms * _MAX_COMFORTABLE_SPEED)
-
-    def _total_dur(items: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]) -> int:
-        tok_durs = [dur for _, toks in items for _, dur in toks]
-        return sum(tok_durs) + _DEFAULT_GAP_MS * max(0, len(tok_durs) - 1)
-
-    def _total_count(items: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]) -> int:
-        return sum(len(toks) for _, toks in items)
-
-    working = [(nm, list(toks)) for nm, toks in clauses]
-
-    # Pass 1: drop excess fingerspell tokens (longest first) whenever overcrowded AND either
-    # multiple fingerspells exist or total tokens > 3 (preserves a single intentional proper noun).
-    while _total_dur(working) > max_natural_ms:
-        fs_candidates: list[tuple[int, int, int]] = []  # (dur, clause_idx, tok_idx)
-        for ci, (_, toks) in enumerate(working):
-            for ti, (tok, dur) in enumerate(toks):
-                if tok.kind == "fingerspell":
-                    fs_candidates.append((dur, ci, ti))
-        if not fs_candidates:
+    candidates = [
+        (tok.kind == "pause", ms, ci, ti)
+        for ci, (_, tokens) in enumerate(clauses)
+        for ti, (tok, ms) in enumerate(tokens)
+        if tok.kind == "pause" or (tok.kind == "sign" and tok.sign_id in _FUNCTION_SIGN_IDS)
+    ]
+    removed: set[tuple[int, int]] = set()
+    for _, ms, ci, ti in sorted(candidates, reverse=True):
+        if duration <= limit or count <= 1:
             break
-        if len(fs_candidates) <= 1 and _total_count(working) <= 3:
-            break
-        fs_candidates.sort(key=lambda x: (-x[0], -x[1], -x[2]))
-        _, ci, ti = fs_candidates[0]
-        if len(working[ci][1]) > 1 or len(working) > 1:
-            working[ci][1].pop(ti)
-            if not working[ci][1]:
-                working.pop(ci)
-        else:
-            break
+        removed.add((ci, ti))
+        duration -= ms + _DEFAULT_GAP_MS
+        count -= 1
 
-    # Pass 2 (X-22): drop function/filler signs first so content words (verbs/nouns) survive
-    while _total_dur(working) > max_natural_ms and _total_count(working) > 2:
-        func_candidates: list[tuple[int, int, int]] = []  # (dur, clause_idx, tok_idx)
-        for ci, (_, toks) in enumerate(working):
-            if len(toks) <= 1 and len(working) <= 1:
-                continue
-            for ti, (tok, dur) in enumerate(toks):
-                if tok.kind == "sign" and (tok.sign_id or "").upper() in _FUNCTION_SIGN_IDS:
-                    func_candidates.append((dur, ci, ti))
-        if not func_candidates:
-            break
-        func_candidates.sort(key=lambda x: (-x[0], -x[1], -x[2]))
-        _, ci, ti = func_candidates[0]
-        if len(working[ci][1]) > 1 or len(working) > 1:
-            working[ci][1].pop(ti)
-            if not working[ci][1]:
-                working.pop(ci)
-        else:
-            break
-
-    # Pass 3 (X-22): drop duplicate repeated sign IDs within the cue (keep first occurrence)
-    while _total_dur(working) > max_natural_ms and _total_count(working) > 3:
-        seen_ids: set[str] = set()
-        dup_pos: tuple[int, int] | None = None
-        for ci, (_, toks) in enumerate(working):
-            for ti, (tok, _) in enumerate(toks):
-                if tok.kind == "sign" and tok.sign_id:
-                    sid = tok.sign_id.upper()
-                    if sid in seen_ids and (len(toks) > 1 or len(working) > 1):
-                        dup_pos = (ci, ti)
-                    else:
-                        seen_ids.add(sid)
-        if dup_pos is None:
-            break
-        ci, ti = dup_pos
-        working[ci][1].pop(ti)
-        if not working[ci][1]:
-            working.pop(ci)
-
-    # Pass 4: if still overcrowded (>3 tokens), trim excess tokens from the end of longest clauses
-    while _total_dur(working) > max_natural_ms and _total_count(working) > 3:
-        removable_clauses = [ci for ci, (_, toks) in enumerate(working) if len(toks) > 1]
-        if removable_clauses:
-            ci = max(removable_clauses, key=lambda idx: len(working[idx][1]))
-            working[ci][1].pop()
-        else:
-            break
-
-    return working
+    kept = []
+    for ci, (markers, tokens) in enumerate(clauses):
+        remaining = [item for ti, item in enumerate(tokens) if (ci, ti) not in removed]
+        if remaining:
+            kept.append((markers, remaining))
+    return kept
 
 
 def sanitize_fingerspell_text(raw: str) -> str:
@@ -268,6 +206,8 @@ def align_draft_to_cue(
 
     flat_durations = [dur for _, toks in sanitized_clauses for _, dur in toks]
     token_count = len(flat_durations)
+    if token_count > max_available_ms:
+        raise ValueError("Too many tokens to assign distinct millisecond intervals")
     total_natural_ms = sum(flat_durations)
     has_non_pause = any(
         tok.kind != "pause" for _, toks in sanitized_clauses for tok, _ in toks

@@ -18,7 +18,7 @@ from app.config import ResolvedLlmConfig, Settings
 from app.packs.registry import LoadedPack
 from app.pipeline.retriever import LexicalRetriever
 from app.pipeline.segmenter import clean_caption_text, segment_into_clauses
-from app.pipeline.timing import align_draft_to_cue, sanitize_fingerspell_text
+from app.pipeline.timing import align_draft_to_cue
 from app.providers.embeddings_client import OpenAICompatEmbeddingClient
 from app.providers.llm_client import (
     LlmClauseDraft,
@@ -193,13 +193,11 @@ def heuristic_translate_draft(
     pack_id: str,
     retriever: LexicalRetriever,
 ) -> LlmScoreDraft:
-    """Deterministic lexical + conservative fingerspelling translator for resilient offline fallback."""
+    """Resolve known signs and spell unknown content words in place."""
     clauses: list[LlmClauseDraft] = []
 
     for clause_text in clauses_hint:
         words = _WORD_RE.findall(clause_text)
-        sign_tokens: list[LlmTokenDraft] = []
-        fingerspell_candidates: list[str] = []
         tokens: list[LlmTokenDraft] = []
         i = 0
         while i < len(words):
@@ -214,7 +212,6 @@ def heuristic_translate_draft(
                         dominant_hand="right",
                     )
                     tokens.append(tok)
-                    sign_tokens.append(tok)
                     i += 2
                     continue
 
@@ -232,37 +229,19 @@ def heuristic_translate_draft(
                     dominant_hand="right",
                 )
                 tokens.append(tok)
-                sign_tokens.append(tok)
             elif lower not in _ENGLISH_STOPWORDS:
-                cleaned = sanitize_fingerspell_text(word)
-                if cleaned and len(cleaned) >= 2:
-                    fingerspell_candidates.append(cleaned[:10])
-            i += 1
-
-        # Keep fingerspelling restrained: if we already have >= 2 real signs, don't clutter the clause
-        # with fingerspelled filler words; otherwise keep at most 1 concise fingerspell keyword.
-        if not sign_tokens and fingerspell_candidates:
-            # Prefer a short/readable keyword over an ultra-long word
-            chosen = min(fingerspell_candidates, key=lambda w: (len(w) > 8, len(w)))
-            tokens.append(
-                LlmTokenDraft(
-                    kind="fingerspell",
-                    text=chosen[:10],
-                    locus="right_near",
-                    dominant_hand="right",
-                )
-            )
-        elif len(sign_tokens) == 1 and fingerspell_candidates:
-            short = [w for w in fingerspell_candidates if len(w) <= 8]
-            if short:
-                tokens.append(
-                    LlmTokenDraft(
-                        kind="fingerspell",
-                        text=short[0],
-                        locus="right_near",
-                        dominant_hand="right",
+                # Split only at the DSL limit, preserving numbers and word order.
+                letters = word.replace("'", "").upper()
+                for offset in range(0, len(letters), 48):
+                    tokens.append(
+                        LlmTokenDraft(
+                            kind="fingerspell",
+                            text=letters[offset : offset + 48],
+                            locus="right_near",
+                            dominant_hand="right",
+                        )
                     )
-                )
+            i += 1
 
         if not tokens:
             tokens.append(LlmTokenDraft(kind="pause", locus="center"))

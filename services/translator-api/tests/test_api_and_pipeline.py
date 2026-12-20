@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from pathlib import Path
 
@@ -314,7 +315,7 @@ def test_x5_cors_hardening_circuit_breaker_and_immutable_clips() -> None:
     assert client.get("/health").json()["llm_reachable"] is False
 
 
-def test_overcrowded_cue_prunes_excess_tokens_for_readable_pacing() -> None:
+def test_overcrowded_cue_preserves_content_within_timing_bounds() -> None:
     stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Offline"))
     settings = Settings(
         PACKS_ROOT=str(WORKTREE_ROOT / "packs"),
@@ -323,7 +324,7 @@ def test_overcrowded_cue_prunes_excess_tokens_for_readable_pacing() -> None:
     app = create_app(settings=settings, llm_client=stub)
     client = TestClient(app)
 
-    # Dense 10-word sentence squeezed into a 2.5s cue must be paced cleanly (no 2.0x frantic blur)
+    # Supply the engine with the complete content even when it must re-time playback.
     resp = client.post(
         "/v1/translate/stream",
         json={
@@ -345,9 +346,43 @@ def test_overcrowded_cue_prunes_excess_tokens_for_readable_pacing() -> None:
     events = _parse_sse(resp.text)
     score = events[0][1]
     tokens = [tok for clause in score["clauses"] for tok in clause["tokens"]]
-    assert 2 <= len(tokens) <= 6
-    for tok in tokens:
-        assert tok["speed_scale"] <= 1.5, f"Token {tok} signing too fast ({tok['speed_scale']}x)"
+    assert len(tokens) == 11
+    assert tokens[-1].get("text", tokens[-1].get("sign_id")) == "YOUTUBE4ALL"
+    assert tokens[-1]["end_ms"] <= 2900
+    assert all(t["start_ms"] < t["end_ms"] for t in tokens)
+    assert all(a["end_ms"] <= b["start_ms"] for a, b in itertools.pairwise(tokens))
+
+
+def test_fallback_keeps_unknown_content_in_order_with_tight_budgets() -> None:
+    stub = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Offline"))
+    client = TestClient(
+        create_app(settings=Settings(PACKS_ROOT=str(WORKTREE_ROOT / "packs")), llm_client=stub)
+    )
+    texts = ["I need insulin", "Alice wants water", "Zelda 7 Alexandra 12345", "Z" * 51]
+    response = client.post(
+        "/v1/translate/stream",
+        json={
+            "video_id": "meaning",
+            "pack_id": "asl-starter",
+            "source_language": "en",
+            "target_language": "ASL",
+            "cues": [
+                {"cue_id": str(i), "start_ms": 500 * i, "end_ms": 500 * (i + 1), "text": text}
+                for i, text in enumerate(texts)
+            ],
+        },
+    )
+    content = [
+        [t.get("sign_id") or t.get("text") for c in score["clauses"] for t in c["tokens"]]
+        for kind, score in _parse_sse(response.text)
+        if kind == "score"
+    ]
+    assert content == [
+        ["I", "NEED", "INSULIN"],
+        ["ALICE", "WANT", "WATER"],
+        ["ZELDA", "7", "ALEXANDRA", "12345"],
+        ["Z" * 48, "ZZZ"],
+    ]
 
 
 def test_api_error_404_trips_breaker_per_model_and_exposes_pack_revision() -> None:
