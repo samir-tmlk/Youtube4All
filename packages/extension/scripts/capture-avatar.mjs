@@ -14,7 +14,9 @@
  * Options:
  *   --pack ID|DIR (default asl-starter; IDs are looked up in packs/ and datasets/packs/)
  *   --out DIR (default dist/capture), --avatar ID (default woman-a), --fps N (30),
- *   --size WxH (720x720), --background COLOR (#8f969e)
+ *   --size WxH (720x720), --background COLOR (#8f969e),
+ *   --view full|webcam (full); webcam leaves out the bottom fifth, so that resting hands are
+ *   out of sight as in most webcam recordings. Use it when videos are trimmed by hand visibility.
  *
  * Writes the .mp4 files and manifest.json. Needs Google Chrome (or CHROME=path) and ffmpeg.
  */
@@ -31,6 +33,8 @@ const HERE = resolve(import.meta.dirname, "..");
 const REPO = resolve(HERE, "../..");
 const AVATARS = join(REPO, "packs/asl-starter/avatars");
 const BATCH = 15;
+/** Share of the height kept by --view webcam: ends just above the resting hands. */
+const WEBCAM_HEIGHT = 0.8;
 const CHROMES = [
   process.env.CHROME,
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -63,6 +67,7 @@ function options() {
       fps: { type: "string", default: "30" },
       size: { type: "string", default: "720x720" },
       background: { type: "string", default: "#8f969e" },
+      view: { type: "string", default: "full" },
     },
   });
   if ([o.signs, o["signs-file"], o.all, o.score].filter(Boolean).length !== 1) {
@@ -70,6 +75,8 @@ function options() {
   }
   const size = /^(\d+)x(\d+)$/.exec(o.size)?.slice(1).map(Number);
   if (!size || size.some((n) => n < 64 || n % 2)) throw new Error("--size must be WxH with even numbers");
+  if (!["full", "webcam"].includes(o.view)) throw new Error("--view must be full or webcam");
+  const videoHeight = o.view === "webcam" ? 2 * Math.round((size[1] * WEBCAM_HEIGHT) / 2) : size[1];
   const fps = Number(o.fps);
   if (!(fps >= 1 && fps <= 120)) throw new Error("--fps must be between 1 and 120");
   const dir = packDir(o.pack);
@@ -84,7 +91,7 @@ function options() {
     if (signs.length === 0) throw new Error("no signs given");
   }
   const scores = o.score ? [readJson(o.score)].flat() : null;
-  return { ...o, out: resolve(o.out), width: size[0], height: size[1], fps, manifest, clips, signs, scores };
+  return { ...o, out: resolve(o.out), width: size[0], height: size[1], videoHeight, fps, manifest, clips, signs, scores };
 }
 
 /** Serves the capture page, the avatars and the clips of the pack. */
@@ -179,11 +186,11 @@ async function openPage(url) {
   }
 }
 
-async function record(page, frames, fps, file) {
+async function record(page, frames, { fps, width, videoHeight }, file) {
   const ffmpeg = spawn(
     "ffmpeg",
     ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "mjpeg", "-i", "-"].concat(
-      ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file],
+      ["-vf", `crop=${width}:${videoHeight}:0:0`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file],
     ),
     { stdio: ["pipe", "inherit", "inherit"] },
   );
@@ -217,13 +224,14 @@ async function main() {
       avatar: o.avatar,
       fps: o.fps,
       width: o.width,
-      height: o.height,
+      height: o.videoHeight,
+      view: o.view,
     };
     let result;
     if (o.scores) {
       const file = `${basename(o.score).replace(/\.json$/, "")}.mp4`;
       const { frames, durationMs, tokens } = await page.call("scores", o.scores);
-      await record(page, frames, o.fps, join(o.out, file));
+      await record(page, frames, o, join(o.out, file));
       result = { ...common, file, frames, duration_ms: durationMs, tokens };
       const spelled = tokens.filter((t) => t.kind === "fingerspell").map((t) => t.text);
       if (spelled.length > 0) console.log(`Fingerspelled: ${spelled.join(", ")}`);
@@ -232,7 +240,7 @@ async function main() {
       for (const [i, id] of o.signs.entries()) {
         const { frames, durationMs, tokens } = await page.call("sign", id);
         const file = `${id}.mp4`;
-        await record(page, frames, o.fps, join(o.out, file));
+        await record(page, frames, o, join(o.out, file));
         const { start_ms, end_ms, dominant_hand } = tokens[0];
         signs.push({ sign_id: id, file, frames, duration_ms: durationMs, fps: o.fps, stroke: { start_ms, end_ms }, dominant_hand });
         if ((i + 1) % 25 === 0) console.log(`${i + 1}/${o.signs.length}`);
