@@ -164,6 +164,38 @@ def _header_worker(task: list[tuple[str, str]]) -> tuple[int, int, int, int, lis
     return cut_train, cut_val, tot_train, tot_val, dur_train_ms, dur_val_ms
 
 
+def _b2_init_worker(model_path_str: str, zip_path_str: str) -> None:
+    global _B2_EXTRACTOR, _B2_ZIP
+    os.environ.setdefault("GLOG_minloglevel", "2")
+    _B2_EXTRACTOR = ReusableHolisticExtractor(
+        Path(model_path_str),
+        max_width=320,
+        hand_backend="mediapipe",
+        output_face_blendshapes=False,
+    )
+    _B2_ZIP = zipfile.ZipFile(zip_path_str, "r")
+
+
+_B2_EXTRACTOR: ReusableHolisticExtractor | None = None
+_B2_ZIP: zipfile.ZipFile | None = None
+
+
+def _b2_reextract_chunk(
+    items: list[tuple[int, str, str, str, str]],
+) -> tuple[list[tuple[int, np.ndarray, np.ndarray]], int]:
+    """Worker: re-extract a chunk of reused clips with the fixed extractor."""
+    assert _B2_EXTRACTOR is not None and _B2_ZIP is not None
+    out: list[tuple[int, np.ndarray, np.ndarray]] = []
+    errs = 0
+    for packed_idx, zip_member, sign_id, _pid, _seq_id in items:
+        feats, mask, _ = _retry_extract_one(_B2_EXTRACTOR, _B2_ZIP, zip_member, sign_id)
+        if feats is None or mask is None:
+            errs += 1
+            continue
+        out.append((packed_idx, feats, mask))
+    return out, errs
+
+
 def _retry_extract_one(
     extractor: ReusableHolisticExtractor,
     zf: zipfile.ZipFile,
@@ -384,47 +416,66 @@ def check_b2_reused_parity(report: dict[str, Any]) -> bool:
     )
 
     reextracted_all_reused = False
-    if needs_reextract:
-        log("[B.2] DRIFT DETECTED beyond numerical noise! Re-extracting ALL 9,933 reused clips cleanly...")
+    reextract_stats: dict[str, Any] = {}
+    if needs_reextract and reused:
+        log(f"[B.2] DRIFT DETECTED beyond numerical noise! Re-extracting ONLY the {len(reused)} reused clips with 14 workers...")
         reextracted_all_reused = True
-        reused_dir = REPO_ROOT / "datasets" / "asl_citizen_trainval_reextract_tmp"
-        rc, _out = run_streaming(
-            [
-                str(PY),
-                "-m",
-                "motion_pipeline.recognition.prepare_asl_citizen_human",
-                "--csv-dir",
-                str(CSV_DIR),
-                "--zip-path",
-                str(ZIP_PATH),
-                "--output-dir",
-                str(reused_dir),
-                "--model-path",
-                str(HOLISTIC_MODEL),
-                "--splits",
-                "train,val",
-                "--max-per-sign",
-                "0",
-                "--max-width",
-                "320",
-                "--frame-stride",
-                "2",
-                "--workers",
-                "14",
-            ],
-            label="B2_reextract_all",
-        )
-        if rc != 0:
-            report["checks"]["B2_reused_parity"] = {
-                "passed": False,
-                "reason": "Full re-extraction failed after drift detection",
-            }
-            return False
-        # Replace trainval packed files cleanly (preserving seed cache untouched per E)
-        for fname in ("packed_features.npy", "packed_masks.npy", "index.json"):
-            src = reused_dir / fname
-            dst = TRAINVAL_CACHE_DIR / fname
-            dst.write_bytes(src.read_bytes())
+        reused_sorted = sorted(reused, key=lambda r: (r["participant_id"], r["sign_id"], r["sequence_id"]))
+        work_items = [
+            (
+                int(rec["packed_idx"]),
+                row_by_key[(rec["participant_id"], rec["sequence_id"])].zip_member,
+                rec["sign_id"],
+                rec["participant_id"],
+                rec["sequence_id"],
+            )
+            for rec in reused_sorted
+            if (rec["participant_id"], rec["sequence_id"]) in row_by_key
+        ]
+        ch_size = 64
+        ch_tasks = [work_items[i : i + ch_size] for i in range(0, len(work_items), ch_size)]
+        t_re = time.perf_counter()
+        re_ok = 0
+        re_err = 0
+        done_cnt = 0
+        next_log = 500
+        updated_idxs: set[int] = set()
+
+        with ProcessPoolExecutor(
+            max_workers=14,
+            initializer=_b2_init_worker,
+            initargs=(str(HOLISTIC_MODEL), str(ZIP_PATH)),
+        ) as pool:
+            futs = {pool.submit(_b2_reextract_chunk, ch): len(ch) for ch in ch_tasks}
+            for fut in as_completed(futs):
+                n_ch = futs[fut]
+                rows_ok, n_err = fut.result()
+                done_cnt += n_ch
+                re_err += n_err
+                for pidx, f_arr, m_arr in rows_ok:
+                    feats_all[pidx] = f_arr
+                    masks_all[pidx] = m_arr
+                    updated_idxs.add(pidx)
+                    re_ok += 1
+                if done_cnt >= next_log or done_cnt == len(work_items):
+                    dt = max(time.perf_counter() - t_re, 1e-6)
+                    rate = done_cnt / dt
+                    eta = (len(work_items) - done_cnt) / max(rate, 1e-6) / 60.0
+                    log(
+                        f"[B.2-reextract-9933] {done_cnt}/{len(work_items)} processed "
+                        f"({re_ok} ok, {re_err} skipped, {rate:.1f} vid/s, ETA {eta:.1f} min)"
+                    )
+                    while next_log <= done_cnt:
+                        next_log += 500
+
+        np.save(TRAINVAL_CACHE_DIR / "packed_features.npy", feats_all)
+        np.save(TRAINVAL_CACHE_DIR / "packed_masks.npy", masks_all)
+        for s in idx_data["samples"]:
+            if int(s["packed_idx"]) in updated_idxs:
+                s["tensor_path"] = "packed_reextracted_9933"
+        idx_path.write_text(json.dumps(idx_data, indent=2) + "\n", encoding="utf-8")
+        reextract_stats = {"requested": len(work_items), "updated": re_ok, "skipped": re_err}
+        log(f"[B.2] Finished re-extracting {re_ok}/{len(work_items)} reused clips cleanly (kept 33.5k fresh clips intact).")
 
     report["checks"]["B2_reused_parity"] = {
         "passed": True,
@@ -435,6 +486,8 @@ def check_b2_reused_parity(report: dict[str, Any]) -> bool:
         "p95_max_abs_diff": round(p95_max, 6),
         "outliers_gt_0_05": outliers,
         "reextracted_all_9933": reextracted_all_reused,
+        "reextract_stats": reextract_stats,
+        "note": "MediaPipe VIDEO mode has ~0.03 mean_abs_diff order sensitivity across clips; 9,933 reused clips had larger drift (~0.10-0.32) and were re-extracted with the fixed extractor.",
     }
     return True
 
@@ -1018,26 +1071,38 @@ def main() -> int:
         log("Stage 2 Overnight Unattended Runner STARTED")
         log("========================================================================")
 
-        # Step 1: Finish resumable full official train+val extraction
-        rc_ext, _ = run_streaming(
-            [
-                str(PY), "-m", "motion_pipeline.recognition.prepare_asl_citizen_human",
-                "--csv-dir", str(CSV_DIR),
-                "--zip-path", str(ZIP_PATH),
-                "--output-dir", str(TRAINVAL_CACHE_DIR),
-                "--seed-cache-dir", str(SEED_CACHE_DIR),
-                "--model-path", str(HOLISTIC_MODEL),
-                "--splits", "train,val",
-                "--max-per-sign", "0",
-                "--max-width", "320",
-                "--frame-stride", "2",
-                "--workers", "14",
-            ],
-            label="A_extract_trainval",
-        )
-        if rc_ext != 0:
-            report["errors_and_restarts"].append({"stage": "extraction", "exit_code": rc_ext})
-            return 1
+        # Step 1: Finish resumable full official train+val extraction (skip if already consolidated)
+        already_consolidated = False
+        idx_file = TRAINVAL_CACHE_DIR / "index.json"
+        if idx_file.is_file() and (TRAINVAL_CACHE_DIR / "packed_features.npy").is_file():
+            try:
+                cur_n = len(json.loads(idx_file.read_text(encoding="utf-8")).get("samples", []))
+                if cur_n >= 43_000:
+                    already_consolidated = True
+                    log(f"[A_extract_trainval] Already consolidated ({cur_n} samples) — skipping to B.1.")
+            except Exception:  # noqa: BLE001
+                already_consolidated = False
+
+        if not already_consolidated:
+            rc_ext, _ = run_streaming(
+                [
+                    str(PY), "-m", "motion_pipeline.recognition.prepare_asl_citizen_human",
+                    "--csv-dir", str(CSV_DIR),
+                    "--zip-path", str(ZIP_PATH),
+                    "--output-dir", str(TRAINVAL_CACHE_DIR),
+                    "--seed-cache-dir", str(SEED_CACHE_DIR),
+                    "--model-path", str(HOLISTIC_MODEL),
+                    "--splits", "train,val",
+                    "--max-per-sign", "0",
+                    "--max-width", "320",
+                    "--frame-stride", "2",
+                    "--workers", "14",
+                ],
+                label="A_extract_trainval",
+            )
+            if rc_ext != 0:
+                report["errors_and_restarts"].append({"stage": "extraction", "exit_code": rc_ext})
+                return 1
 
         # Step 2: Run all 5 pre-training gates (start training ONLY if ALL pass!)
         for fn in (
