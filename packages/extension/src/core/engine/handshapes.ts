@@ -118,7 +118,7 @@ export const RELAXED_HAND: Handshape = shape(
   [0.18, 0.22, 0.12],
   [0.22, 0.25, 0.12],
   [0.25, 0.28, 0.15],
-  { abduct: 0.15, oppose: 0.3, curl: 0.25 },
+  { abduct: 0, oppose: 0.35, curl: 0.35 },
 );
 
 export function getHandshape(ch: string): Handshape | undefined {

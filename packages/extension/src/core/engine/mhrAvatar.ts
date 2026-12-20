@@ -19,6 +19,19 @@ const EYES_ABOVE_HEAD_JOINT_M = 0.07;
 /** Weight of the lid shapes per radian the eyes look up or down: lids ride on the eyeballs. */
 const LID_FOLLOW_PER_RAD = 1.7;
 
+/**
+ * Sideways travel of the pelvis per radian of its tilt (m): the hip over the leg
+ * that carries the weight moves outwards and up, while the feet stay in place.
+ */
+const HIP_TRAVEL_PER_RAD = 0.5;
+
+interface Leg {
+  joint: Object3D;
+  /** Where the foot stands, and the direction to it at rest (avatar space). */
+  foot: Vector3;
+  down: Vector3;
+}
+
 interface JointLink {
   proxy: Object3D;
   joint: Object3D;
@@ -56,6 +69,9 @@ export class MhrAvatar implements AvatarRig {
   private readonly links: JointLink[] = [];
   private readonly wrists: JointLink[] = [];
   private readonly twists: TwistChain[] = [];
+  private readonly legs: Leg[] = [];
+  private readonly pelvis: { proxy: Object3D; joint: Object3D; proxyX: number; jointX: number };
+  private readonly hip = new Vector3();
   private readonly morphs = new Map<string, { mesh: Mesh; index: number }[]>();
   /** Expression weights as set from outside, before the lids follow the eyes. */
   private readonly weights = new Map<string, number>();
@@ -73,8 +89,16 @@ export class MhrAvatar implements AvatarRig {
     const eye = model.getObjectByName("r_eye")?.getWorldPosition(new Vector3());
     this.eyeHeight = eye?.y ?? head.y + EYES_ABOVE_HEAD_JOINT_M;
     this.buildProxy();
-    for (const side of ["r", "l"] as const) this.buildTwists(side);
+    for (const side of ["r", "l"] as const) {
+      this.buildTwists(side);
+      const joint = this.joint(`${side}_upleg`);
+      const foot = this.joint(`${side}_foot`).getWorldPosition(new Vector3());
+      this.legs.push({ joint, foot, down: foot.clone().sub(joint.getWorldPosition(new Vector3())).normalize() });
+    }
     this.root.add(this.proxyRoot);
+    const proxy = this.proxies.get("hips")!;
+    const joint = this.joint("root");
+    this.pelvis = { proxy, joint, proxyX: proxy.position.x, jointX: joint.position.x };
 
     model.traverse((o) => {
       o.frustumCulled = false;
@@ -103,9 +127,14 @@ export class MhrAvatar implements AvatarRig {
   }
 
   update(): void {
+    const { proxy, joint, proxyX, jointX } = this.pelvis;
+    const travel = HIP_TRAVEL_PER_RAD * 2 * Math.atan2(proxy.quaternion.z, proxy.quaternion.w);
+    proxy.position.x = proxyX + travel;
+    joint.position.x = jointX + travel;
     this.root.updateMatrixWorld(true);
     this.root.getWorldQuaternion(this.qRoot).invert();
     for (const link of this.links) this.drive(link);
+    for (const leg of this.legs) this.plant(leg);
     for (const t of this.twists) {
       const rel = t.from.getWorldQuaternion(this.qa).invert().multiply(t.to.getWorldQuaternion(this.qb));
       const delta = t.local === "child" ? this.qb.copy(t.rest).invert().multiply(rel) : rel.multiply(this.qb.copy(t.rest).invert());
@@ -151,6 +180,13 @@ export class MhrAvatar implements AvatarRig {
     const parent = joint.parent!.getWorldQuaternion(this.qb).premultiply(this.qRoot).invert();
     joint.quaternion.copy(parent.multiply(target));
     joint.updateWorldMatrix(false, false);
+  }
+
+  /** Turns a leg so that its foot stays where it stands. */
+  private plant({ joint, foot, down }: Leg): void {
+    const hip = this.root.worldToLocal(joint.getWorldPosition(this.hip));
+    const target = this.qa.setFromUnitVectors(down, hip.subVectors(foot, hip).normalize());
+    joint.quaternion.copy(joint.parent!.getWorldQuaternion(this.qb).premultiply(this.qRoot).invert().multiply(target));
   }
 
   private buildProxy(): void {

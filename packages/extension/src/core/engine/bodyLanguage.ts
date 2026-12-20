@@ -130,11 +130,16 @@ export function applyPosture(bones: Bones, p: Posture): void {
   leanTorso(bones, p.pitch, p.yaw, p.roll, 0.75 * (1 - p.atFace));
 }
 
+/** The hips turn partly against a lean, which keeps the torso from tipping over like a board. */
+const HIP_COUNTER = 0.3;
+const HIP_TURN = 0.2;
+
 /** Turns the spine; `steady` (0..1) is how much of the turn the head takes back. */
 function leanTorso(bones: Bones, pitch: number, yaw: number, roll: number, steady: number): void {
-  let turn: Quat = [...IDENTITY];
+  let turn: Quat = fromEuler(-HIP_COUNTER * pitch, HIP_TURN * yaw, -HIP_COUNTER * roll);
+  bones.hips = multiply(bones.hips ?? IDENTITY, turn);
   for (const [bone, share] of Object.entries(SPINE_SHARE)) {
-    const q = fromEuler(pitch * share, yaw * share, roll * share);
+    const q = fromEuler((1 + HIP_COUNTER) * pitch * share, (1 - HIP_TURN) * yaw * share, (1 + HIP_COUNTER) * roll * share);
     bones[bone] = multiply(bones[bone] ?? IDENTITY, q);
     turn = multiply(turn, q);
   }
@@ -168,19 +173,89 @@ function drift(t: number, seed: number): number {
   return 0.5 * Math.sin(s * 0.71 + seed) + 0.3 * Math.sin(s * 1.13 + 2.3 * seed) + 0.2 * Math.sin(s * 1.93 + 4.1 * seed);
 }
 
-const BREATH_MS = 4200;
+const BREATH_MS = 3900;
+const INHALE_SHARE = 0.42;
+const BREATH_CHEST_RAD = 0.014;
+const BREATH_SHOULDER_RAD = 0.018;
+
+/** How full the lungs are, 0..1. Breathing out takes longer than breathing in. */
+function breath(t: number): number {
+  const phase = t / BREATH_MS - Math.floor(t / BREATH_MS);
+  return phase < INHALE_SHARE ? smoothstep(phase / INHALE_SHARE) : 1 - smoothstep((phase - INHALE_SHARE) / (1 - INHALE_SHARE));
+}
+
+const STANCE_MS = 6500;
+const STANCE_CHANGE_MS = 2200;
 
 /**
- * Breathing, and the small sway of a signing person. `atFace` as in `Posture`.
- * `signing` (0..1) fades the sway out: someone who waits only breathes.
+ * Which leg carries the weight: about 1 for the left, -1 for the right. People
+ * who stand change legs every few seconds, at irregular moments and never by
+ * quite the same amount.
  */
-export function applyIdleSway(bones: Bones, t: number, atFace: number, signing: number): void {
-  const breath = Math.sin((2 * Math.PI * t) / BREATH_MS);
-  const sway = (seed: number) => signing * drift(t, seed);
-  leanTorso(bones, -0.01 * breath + 0.008 * sway(1), 0.016 * sway(2), 0.01 * sway(3), 0.6 * (1 - atFace));
-  const free = signing * (1 - atFace);
-  const nod = fromEuler(0.016 * free * drift(t, 4), 0.024 * free * drift(t, 5), 0.014 * free * drift(t, 6));
+export function stance(t: number): number {
+  const i = Math.floor(t / STANCE_MS);
+  const side = (n: number) => (n % 2 === 0 ? 1 : -1) * (0.55 + 0.45 * hash(n + 900));
+  const change = (i + 0.6 * hash(i + 700)) * STANCE_MS;
+  return side(i - 1) + (side(i) - side(i - 1)) * smoothstep((t - change) / STANCE_CHANGE_MS);
+}
+
+/** Tilt of the pelvis with all weight on one leg (rad); the hip above that leg is the higher one. */
+const PELVIS_TILT_RAD = 0.042;
+const PELVIS_TURN_RAD = 0.022;
+/** The movement starts in the hips and travels up: how much later each part follows (ms). */
+const FOLLOWS_MS = { spine: 110, chest: 220, upperChest: 330, head: 480 } as const;
+/** The spine bends back by a little more than the pelvis tilts, so the shoulders slope the other way. */
+const COUNTER_BEND = 1.35;
+/** How much of the torso's tilt a hanging arm does not take part in: gravity keeps it upright. */
+const ARM_HANGS = 0.8;
+
+/**
+ * What a standing body does all the time: breathing and changing the leg it
+ * stands on. While signing (`signing` 0..1) some restless sway comes on top.
+ * `atFace` as in `Posture`.
+ */
+export function applyStanding(bones: Bones, t: number, atFace: number, signing: number): void {
+  const air = breath(t);
+  let turn: Quat = fromEuler(0, PELVIS_TURN_RAD * stance(t), PELVIS_TILT_RAD * stance(t));
+  bones.hips = multiply(bones.hips ?? IDENTITY, turn);
+  for (const [bone, share] of Object.entries(SPINE_SHARE) as [keyof typeof SPINE_SHARE, number][]) {
+    const w = -COUNTER_BEND * share * stance(t - FOLLOWS_MS[bone]);
+    const sway = (seed: number) => share * signing * drift(t, seed);
+    const q = fromEuler(
+      -BREATH_CHEST_RAD * share * (air - 0.5) + 0.008 * sway(1),
+      PELVIS_TURN_RAD * w + 0.016 * sway(2),
+      PELVIS_TILT_RAD * w + 0.01 * sway(3),
+    );
+    bones[bone] = multiply(bones[bone] ?? IDENTITY, q);
+    turn = multiply(turn, q);
+  }
+  const free = 1 - atFace;
+  // The head comes to rest last, nearly level.
+  const late = PELVIS_TILT_RAD * (COUNTER_BEND - 1) * 0.3 * stance(t - FOLLOWS_MS.head);
+  const back = slerp(IDENTITY, conjugate(turn), 0.45 * free);
+  for (const bone of ["neck", "head"]) bones[bone] = multiply(back, bones[bone] ?? IDENTITY);
+  const still = signing * free;
+  const nod = fromEuler(0.016 * still * drift(t, 4), 0.024 * still * drift(t, 5), 0.014 * still * drift(t, 6) - free * late);
   bones.head = multiply(bones.head ?? IDENTITY, nod);
+
+  for (const side of SIDES) {
+    const b = armBones(side);
+    const raise = BREATH_SHOULDER_RAD * free * air;
+    const shrug = fromEuler(0, 0, side === "right" ? -raise : raise);
+    bones[b.shoulder] = multiply(shrug, bones[b.shoulder] ?? IDENTITY);
+    bones[b.upperArm] = multiply(conjugate(shrug), bones[b.upperArm] ?? IDENTITY);
+  }
+}
+
+/** Lets idle arms hang from the shoulders instead of following every turn of the torso. `hanging` is 0..1 per arm. */
+export function applyGravity(bones: Bones, hanging: Record<Side, number>): void {
+  const upright = conjugate(worldTransform("upperChest", bones).rotation);
+  for (const side of SIDES) {
+    if (hanging[side] <= 0) continue;
+    const { shoulder, upperArm } = armBones(side);
+    const inShoulder = multiply(multiply(conjugate(bones[shoulder] ?? IDENTITY), slerp(IDENTITY, upright, ARM_HANGS * hanging[side])), bones[shoulder] ?? IDENTITY);
+    bones[upperArm] = multiply(inShoulder, bones[upperArm] ?? IDENTITY);
+  }
 }
 
 const BLINK_CLOSE_MS = 75;

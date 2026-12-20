@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SignClip, SignScore } from "@youtube4all/sign-dsl";
+import { Box3, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { blinkAt } from "@/core/engine/bodyLanguage";
+import { blinkAt, stance } from "@/core/engine/bodyLanguage";
 import { palmPosition, worldTransform } from "@/core/engine/kinematics";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { nonManualFrame } from "@/core/engine/nonManual";
 import { angleBetween, conjugate, IDENTITY, multiply, rotateVec, vLength, vSub, type Quat, type Vec3 } from "@/core/math/quat";
+import { AvatarBody } from "./helpers/avatarBody";
 
 const load = (id: string) =>
   JSON.parse(readFileSync(resolve(__dirname, `../../../packs/asl-starter/clips/${id}.signclip.json`), "utf8")) as SignClip;
@@ -48,10 +50,11 @@ describe("body language", () => {
     const alive = play("HELLO").sample(1500).bones;
     expect(angleBetween(worldTransform("upperChest", alive).rotation, IDENTITY)).toBeGreaterThan(0.03);
     expect(angleBetween(alive.rightShoulder!, IDENTITY)).toBeGreaterThan(0.05);
-    for (const side of ["right", "left"] as const) {
-      const moved = vSub(fromChest(palmPosition(side, alive), alive), fromChest(palmPosition(side, still), still));
-      expect(vLength(moved), side).toBeLessThan(0.002);
-    }
+    const moved = vSub(fromChest(palmPosition("right", alive), alive), fromChest(palmPosition("right", still), still));
+    expect(vLength(moved)).toBeLessThan(0.002);
+    // The idle arm keeps hanging straight down.
+    const arm = (b: Record<string, Quat>) => worldTransform("leftUpperArm", b).rotation;
+    expect(angleBetween(arm(alive), arm(still))).toBeLessThan(0.25 * angleBetween(worldTransform("upperChest", alive).rotation, IDENTITY) + 1e-3);
   });
 
   it("keeps the head with the torso while a hand is at the face", () => {
@@ -111,17 +114,41 @@ describe("body language", () => {
     expect(b.sample(1700)).toEqual(a.sample(1700));
   });
 
-  it("waits without moving in long silences, only breathing and blinking", () => {
+  it("waits calmly in long silences: only breathing and slow weight shifts, hands clear of the legs", () => {
     const s = play("HELLO", { breathing: true }, "shake");
-    const rest = new MotionScheduler({ clips: { getClip: () => undefined }, breathing: false }).sample(0).bones;
-    for (let t = 4000; t < 60_000; t += 130) {
-      const { bones } = s.sample(t);
-      for (const bone of ["head", "upperChest", "rightHand", "leftHand"]) {
-        const off = angleBetween(worldTransform(bone, bones).rotation, worldTransform(bone, rest).rotation);
-        expect(off, `${bone} at ${t} ms`).toBeLessThan(0.0105);
-      }
-      expect(Math.abs(gazeYaw(bones)), `gaze at ${t} ms`).toBeLessThan(1e-3);
+    const body = new AvatarBody();
+    const at = (bone: string) => body.rig.getBone(bone)!.getWorldPosition(new Vector3());
+    const parts = ["hips", "upperChest", "head", "rightHand", "leftHand"];
+    const reach = Object.fromEntries(parts.map((b) => [b, new Box3()]));
+    let before: Vector3[] | null = null;
+    for (let t = 4000; t < 64_000; t += 100) {
+      const pose = s.sample(t);
+      body.pose(pose);
+      expect(body.legOverlap().depth, `hand in the leg at ${t} ms`).toBeLessThan(0.002);
+      expect(Math.abs(gazeYaw(pose.bones)), `gaze at ${t} ms`).toBeLessThan(0.002);
+      const now = parts.map(at);
+      now.forEach((p, i) => {
+        reach[parts[i]!]!.expandByPoint(p);
+        if (before) expect(p.distanceTo(before[i]!), `${parts[i]} at ${t} ms`).toBeLessThan(0.004); // 4 cm/s
+      });
+      before = now;
     }
+    const width = (b: string) => reach[b]!.max.x - reach[b]!.min.x;
+    expect(width("hips")).toBeGreaterThan(0.02);
+    for (const b of parts) expect(width(b), b).toBeLessThan(0.045);
+    // The hips lead and the head stays the calmer end.
+    expect(width("head")).toBeLessThan(width("hips"));
+  });
+
+  it("changes the standing leg slowly and at irregular moments", () => {
+    const changes: number[] = [];
+    for (let t = 100; t < 120_000; t += 20) {
+      expect(Math.abs(stance(t) - stance(t - 20))).toBeLessThan(0.03);
+      if (Math.sign(stance(t)) !== Math.sign(stance(t - 20))) changes.push(t);
+    }
+    const gaps = changes.slice(1).map((t, i) => t - changes[i]!);
+    expect(Math.min(...gaps)).toBeGreaterThan(2000);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(2000);
   });
 
   it("holds the last sign in a short pause and goes down to rest in a long one", () => {

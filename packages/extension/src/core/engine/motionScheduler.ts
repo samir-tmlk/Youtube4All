@@ -10,7 +10,7 @@
  *    or cubic Hermite interpolation.
  *  - Blend between segments with Hermite-eased SLERP transitions. Short pauses
  *    hold the last sign; in longer ones the avatar returns to rest and waits
- *    there, only breathing and blinking.
+ *    there: breathing, blinking and now and then changing the leg that carries it.
  *  - Bow transitions forward ("torso-avoidance arcs") and clamp any hand
  *    position that would penetrate the torso.
  *  - Apply spatial loci, handedness (mirroring / two-handed symmetry) and
@@ -46,8 +46,9 @@ import {
   applyBlink,
   applyClauseLean,
   applyGaze,
-  applyIdleSway,
+  applyGravity,
   applyPosture,
+  applyStanding,
   blinkAt,
   postureOf,
 } from "./bodyLanguage";
@@ -59,7 +60,7 @@ import { type ArmSeparation, type Steps, applySeparation, finish, separationSear
 import { handSpreadSearch, spreadHands } from "./handContact";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
-import { constrainToSigningSpace, resolveTorsoContact } from "./signingSpace";
+import { constrainToSigningSpace, hanging, resolveTorsoContact } from "./signingSpace";
 import { type StrokeWindow, resolveStroke } from "./stroke";
 import { type BlendRoute, type Pose, REST_POSE, blendPoses, clonePose, mergeExpressionsMax, mirrorPose } from "./pose";
 
@@ -84,7 +85,7 @@ export interface SchedulerOptions {
    * instead of holding and then returning to rest.
    */
   coarticulationGapMs?: number;
-  /** Enables breathing and blinks, and while signing also sway and small eye movements. */
+  /** Enables breathing, blinks and weight shifts, and while signing also sway and small eye movements. */
   breathing?: boolean;
   /** Lets the torso, shoulders and eyes follow what the arms and the head do. */
   bodyLanguage?: boolean;
@@ -370,6 +371,7 @@ export class MotionScheduler {
     const recordedTorso = SPINE.some((bone) => pose.bones[bone]);
     const lean = this.applyNonManuals(pose, t);
     settle(pose.bones);
+    const hangs = { right: hanging(palmPosition("right", pose.bones)), left: hanging(palmPosition("left", pose.bones)) };
     let atFace = 0;
     if (this.opts.bodyLanguage) {
       const posture = this.posture.at(t);
@@ -382,9 +384,10 @@ export class MotionScheduler {
     }
     const signing = this.opts.breathing ? this.signingAt(t) : 0;
     if (this.opts.breathing) {
-      applyIdleSway(pose.bones, t, atFace, signing);
+      applyStanding(pose.bones, t, atFace, signing);
       applyBlink(pose.expressions, blinkAt(t, this.clauses.filter((c) => c.signedEnd > c.signedStart).map((c) => c.signedEnd)));
     }
+    if ((this.opts.bodyLanguage && !recordedTorso) || this.opts.breathing) applyGravity(pose.bones, hangs);
     if (this.opts.bodyLanguage) applyGaze(pose, t, signing);
     return pose;
   }

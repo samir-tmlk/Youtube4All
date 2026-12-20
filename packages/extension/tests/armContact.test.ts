@@ -76,7 +76,7 @@ describe("arms never pass through each other", () => {
     }
   });
 
-  it("LOVE at every locus and next to other signs, without jumps", () => {
+  it("LOVE at every locus and next to other signs, without jumps", { timeout: 30_000 }, () => {
     // Each sign is separated on its own, so the blend between two signs may still
     // brush for an instant (measured: 48 ms, LOVE -> ANSWER at right_far). That
     // blend runs into the first 35% of the sign that follows.

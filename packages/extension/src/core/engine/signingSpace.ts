@@ -40,7 +40,7 @@ export const PALM_LIMITS = {
 export const FRAMING_BOX = {
   halfWidth: PALM_LIMITS.lateralMax + 0.13,
   /** Just below the waist: keeps resting fingertips in view without showing the legs. */
-  minY: 0.82,
+  minY: 0.81,
   maxY: PALM_LIMITS.highMax + 0.1,
   /** Depth of the signing plane in front of the avatar (camera aim point). */
   planeZ: 0.25,
@@ -139,7 +139,7 @@ const FINGER_MARGIN_M = 0.025;
 /** Forearm points kept out of the torso, as a fraction of the way from elbow to wrist. */
 const FOREARM_POINTS = [0.5, 0.75, 1];
 /** 1 for an arm that hangs beside the body: there it may be close to the torso. Fades out as the hand comes up or in. */
-function hanging(palm: Readonly<Vec3>): number {
+export function hanging(palm: Readonly<Vec3>): number {
   return (1 - smoothstep(0.88, 1.02, palm[1])) * smoothstep(0.12, 0.2, Math.abs(palm[0]));
 }
 

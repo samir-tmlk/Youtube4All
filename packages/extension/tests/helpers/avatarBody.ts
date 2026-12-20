@@ -41,6 +41,7 @@ const ANGLE_BINS = 24;
 const HEIGHT_BIN_M = 0.025;
 const TILT_BINS = 12;
 const TORSO_JOINTS = /^(c_spine\d|c_neck.*|[rl]_clavicle|root)$/;
+const LEG_JOINTS = /^([rl])_upleg/;
 const HEAD_JOINTS = /^(c_head|c_jaw)$/;
 
 function readGlb(path: string) {
@@ -72,6 +73,9 @@ export class AvatarBody {
   /** Furthest surface point per direction, around the spine and around the head. */
   private readonly torso = new Map<string, number>();
   private readonly head = new Map<string, number>();
+  /** Same around each thigh, with the thigh's placement when it was measured. */
+  private readonly legs = { r: new Map<string, number>(), l: new Map<string, number>() };
+  private readonly legRest = { r: new Matrix4(), l: new Matrix4() };
   private readonly headCenter = new Vector3();
   private readonly headRest = new Vector3();
   private readonly chestRest = new Matrix4();
@@ -104,7 +108,7 @@ export class AvatarBody {
 
     const skin = vertices(["face", "skin"]);
     this.hands = { right: this.buildHand("r", skin), left: this.buildHand("l", skin) };
-    this.buildOutlines([...skin, ...vertices(["outfit"]).filter((v) => TORSO_JOINTS.test(v.joint))]);
+    this.buildOutlines([...skin, ...vertices(["outfit"]).filter((v) => TORSO_JOINTS.test(v.joint) || LEG_JOINTS.test(v.joint))]);
     this.rig = new MhrAvatar("woman-a", this.model);
     this.rig.update();
     this.chestRest.copy(this.rig.getBone("upperChest")!.matrixWorld);
@@ -128,6 +132,26 @@ export class AvatarBody {
       for (const b of left) {
         const depth = a.radius + b.radius - segmentDistance(a.line, b.line);
         if (depth > worst.depth) worst = { depth, parts: `right ${a.finger} / left ${b.finger}` };
+      }
+    }
+    return worst;
+  }
+
+  /** Deepest overlap of a finger with the trousers of the thigh beside it. */
+  legOverlap(): Overlap {
+    let worst: Overlap = { depth: 0, parts: "" };
+    for (const side of ["right", "left"] as const) {
+      const s = side[0] as "r" | "l";
+      const toRest = this.joint(`${s}_upleg`).matrixWorld.clone().invert().premultiply(this.legRest[s]);
+      const axis = new Vector3().setFromMatrixPosition(this.legRest[s]);
+      for (const { finger, radius, line } of this.segments(side)) {
+        for (const f of [0, 0.5, 1]) {
+          const p = new Vector3(...line[0]).lerp(new Vector3(...line[1]), f).applyMatrix4(toRest);
+          const surface = this.legs[s].get(legKey(p, axis));
+          if (surface === undefined) continue;
+          const depth = surface + radius - Math.hypot(p.x - axis.x, p.z - axis.z);
+          if (depth > worst.depth) worst = { depth, parts: `${side} ${finger} / leg` };
+        }
       }
     }
     return worst;
@@ -195,6 +219,16 @@ export class AvatarBody {
       const d = p.sub(this.headCenter);
       widen(this.head, directionKey(d), d.length());
     }
+    for (const s of ["r", "l"] as const) {
+      this.legRest[s].copy(this.joint(`${s}_upleg`).matrixWorld);
+      const axis = new Vector3().setFromMatrixPosition(this.legRest[s]);
+      const onSide = (x: number) => (s === "r" ? x < 0 : x > 0);
+      for (const { joint, position: p } of all) {
+        const leg = LEG_JOINTS.exec(joint)?.[1] === s;
+        const hip = joint === "root" && onSide(p.x) && p.y < axis.y + 0.1;
+        if (leg || hip) widen(this.legs[s], legKey(p, axis), Math.hypot(p.x - axis.x, p.z - axis.z));
+      }
+    }
     for (const v of all) if (TORSO_JOINTS.test(v.joint)) widen(this.torso, torsoKey(v.position), Math.hypot(v.position.x, v.position.z));
   }
 }
@@ -205,6 +239,10 @@ function angleBin(x: number, z: number): number {
 
 function torsoKey(p: Vector3): string {
   return `${Math.floor(p.y / HEIGHT_BIN_M)}:${angleBin(p.x, p.z)}`;
+}
+
+function legKey(p: Vector3, axis: Vector3): string {
+  return `${Math.floor(p.y / HEIGHT_BIN_M)}:${angleBin(p.x - axis.x, p.z - axis.z)}`;
 }
 
 function directionKey(d: Vector3): string {

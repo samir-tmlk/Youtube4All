@@ -23,7 +23,7 @@ export function clonePose(p: Pose): Pose {
 }
 
 /**
- * Waiting pose: arms along the body, hands relaxed at the thighs. The arm that a
+ * Waiting pose: arms along the body, hands relaxed just beside the thighs. The arm that a
  * one-handed sign does not use hangs like this too, where it cannot be mistaken
  * for a part of the sign.
  * In VRM 1.0 normalized space the right arm points to -X, so lowering it is a
@@ -31,12 +31,10 @@ export function clonePose(p: Pose): Pose {
  */
 export const REST_POSE: Readonly<Pose> = Object.freeze({
   bones: {
-    rightUpperArm: fromEuler(0.05, -0.05, 1.35),
-    rightLowerArm: fromEuler(0.5, 0.35, 0),
-    rightHand: fromEuler(0.05, 0, 0.1),
-    leftUpperArm: fromEuler(0.05, 0.05, -1.35),
-    leftLowerArm: fromEuler(0.5, -0.35, 0),
-    leftHand: fromEuler(0.05, 0, -0.1),
+    rightUpperArm: fromEuler(0, 0.15, 1.42),
+    rightLowerArm: fromEuler(0, 0.3, 0),
+    leftUpperArm: fromEuler(0, -0.15, -1.42),
+    leftLowerArm: fromEuler(0, -0.3, 0),
   },
   expressions: {},
 });
