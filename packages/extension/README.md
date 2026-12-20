@@ -178,7 +178,10 @@ npm run capture -- --pack asl-citizen-local --signs-file signs.txt --out ~/captu
 npm run capture -- --score score.json --out ~/captures/sentence        # one SignScore or an array of them
 ```
 
-Other options: `--all`, `--fps` (30), `--size` (720x720), `--avatar` (woman-a), `--background` (#8f969e).
+Other options: `--all`, `--fps` (30), `--size` (720x720), `--avatar` (woman-a), `--background` (#8f969e) and
+`--view webcam`. The last one leaves out the bottom fifth of the picture, so that her resting hands are out of
+sight as in most webcam recordings. Use it when videos are trimmed to the part where a hand is tracked:
+in the full view her hands are always tracked and nothing would be trimmed.
 `manifest.json` in the output folder holds the ground truth, in ms from the first video frame:
 - sign mode: `signs[]` with `sign_id`, `file`, `frames`, `duration_ms`, `fps`, `stroke: { start_ms, end_ms }`, `dominant_hand`;
 - score mode: `file`, `frames`, `duration_ms` and `tokens[]` with `kind`, `sign_id` or `text`, `start_ms`, `end_ms`,
