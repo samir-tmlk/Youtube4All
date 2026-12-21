@@ -18,7 +18,7 @@ from app.config import ResolvedLlmConfig, Settings
 from app.packs.registry import LoadedPack
 from app.pipeline.retriever import LexicalRetriever
 from app.pipeline.segmenter import clean_caption_text, segment_into_clauses
-from app.pipeline.timing import align_draft_to_cue
+from app.pipeline.timing import align_draft_to_cue, ensure_names, name_hints
 from app.providers.embeddings_client import OpenAICompatEmbeddingClient
 from app.providers.llm_client import (
     LlmClauseDraft,
@@ -193,8 +193,12 @@ def heuristic_translate_draft(
     pack_id: str,
     retriever: LexicalRetriever,
 ) -> LlmScoreDraft:
-    """Resolve known signs and spell unknown content words in place."""
+    """Resolve known signs and spell unknown content words in place.
+
+    Spelled capitalised words and numbers are flagged as names (no LLM to tell).
+    """
     clauses: list[LlmClauseDraft] = []
+    hints = name_hints(" ".join(clauses_hint))
 
     for clause_text in clauses_hint:
         words = _WORD_RE.findall(clause_text)
@@ -233,12 +237,14 @@ def heuristic_translate_draft(
                 # Split only at the DSL limit, preserving numbers and word order.
                 letters = word.replace("'", "").upper()
                 for offset in range(0, len(letters), 48):
+                    chunk = letters[offset : offset + 48]
                     tokens.append(
                         LlmTokenDraft(
                             kind="fingerspell",
-                            text=letters[offset : offset + 48],
+                            text=chunk,
                             locus="right_near",
                             dominant_hand="right",
+                            is_name=chunk in hints,
                         )
                     )
             i += 1
@@ -542,6 +548,8 @@ class TranslationPipeline:
                     retriever=self._retriever,
                 )
 
+        # A name the LLM listed but left out is spelled back in (never lost).
+        draft = ensure_names(draft, cleaned)
         score = align_draft_to_cue(
             draft=draft,
             cue=cue,

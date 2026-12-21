@@ -46,6 +46,8 @@ class LlmTokenDraft(BaseModel):
     text: str | None = None
     locus: SpatialLocus = "center"
     dominant_hand: DominantHand = "right"
+    # A name, place, brand, acronym or number: never pruned, flagged in the SignScore.
+    is_name: bool = False
 
 
 class LlmClauseDraft(BaseModel):
@@ -63,6 +65,8 @@ class LlmScoreDraft(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     clauses: list[LlmClauseDraft] = Field(min_length=1)
+    # Every proper name / acronym / number of the caption, as written (checked server-side).
+    names: list[str] = Field(default_factory=list)
 
 
 def build_dynamic_response_schema(candidate_sign_ids: list[str]) -> dict[str, Any]:
@@ -79,8 +83,9 @@ def build_dynamic_response_schema(candidate_sign_ids: list[str]) -> dict[str, An
         "schema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["clauses"],
+            "required": ["clauses", "names"],
             "properties": {
+                "names": {"type": "array", "items": {"type": "string"}},
                 "clauses": {
                     "type": "array",
                     "minItems": 1,
@@ -147,6 +152,7 @@ def build_dynamic_response_schema(candidate_sign_ids: list[str]) -> dict[str, An
                                         "text",
                                         "locus",
                                         "dominant_hand",
+                                        "is_name",
                                     ],
                                     "properties": {
                                         "kind": {
@@ -172,6 +178,7 @@ def build_dynamic_response_schema(candidate_sign_ids: list[str]) -> dict[str, An
                                             "type": "string",
                                             "enum": ["right", "left", "both"],
                                         },
+                                        "is_name": {"type": "boolean"},
                                     },
                                 },
                             },
@@ -207,16 +214,22 @@ def build_translation_messages(
         "Rules:\n"
         "1. Use natural ASL grammar (drop English articles/copulas/fillers like 'a', 'the', 'is', 'to', 'do', 'really', 'actually'; "
         "use concise Topic-Comment order; place WH-words at clause end in ASL).\n"
-        f"2. Pacing budget: this caption lasts {cue_seconds:.1f}s — emit AT MOST {max_tokens} total tokens "
-        "so the avatar signs clearly without rushing. Paraphrase and summarize dense speech into core ASL concepts.\n"
+        f"2. Pacing budget: this caption lasts {cue_seconds:.1f}s — emit AT MOST {max_tokens} tokens, NOT counting "
+        "names (rule 5), so the avatar signs clearly without rushing. Paraphrase and summarize dense speech into "
+        "core ASL concepts; drop other words before a name.\n"
         "3. Set accurate non_manual markers:\n"
         "   - Yes/No (polar) question: eyebrows='raised', head_motion='tilt_forward'.\n"
         "   - WH question (what/why/how/who/where/when): eyebrows='furrowed', head_motion='tilt_forward'.\n"
         "   - Negation: negation=true, head_motion='shake'.\n"
         "4. For kind='sign', ONLY use a sign_id from the Allowed Lexicon list below. Never invent sign_ids. "
         "STRONGLY prefer paraphrasing English words into the closest semantic sign_id in the Allowed Lexicon instead of fingerspelling.\n"
-        "5. STRICT anti-fingerspelling rule: use kind='fingerspell' ONLY for essential short proper nouns, names, or acronyms "
-        "(at most 1 per caption, max 8 chars). NEVER fingerspell common verbs, adjectives, adverbs, or filler words—paraphrase or omit them.\n"
+        "5. Names: every proper name (person, place, brand, title), acronym and number in the caption carries the "
+        "meaning and MUST appear, even when the caption is all lowercase (auto-generated captions often are). Set "
+        "is_name=true on its token. Use the Allowed Lexicon sign if one exists (e.g. AMERICA); otherwise use "
+        "kind='fingerspell' with the full name, whatever its length. Never paraphrase, shorten or omit a name. "
+        "List every name exactly as written in the caption in the top-level 'names' array ([] if none). "
+        "For all other words, avoid fingerspelling: paraphrase into a lexicon sign or omit filler words; "
+        "is_name=false.\n"
         "6. Spatial loci: for head-level signs (HELLO, THINK, KNOW, SEE, HEAR, LISTEN, EAT, DRINK, SLEEP, UNDERSTAND), "
         "prefer locus='center' or 'addressee' (avoid 'high_center' or cross-body '*_far' which saturate arm reach).\n"
         "7. Return ONLY valid JSON matching the requested schema."

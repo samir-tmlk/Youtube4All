@@ -11,6 +11,7 @@ Enforces docs/API_CONTRACT.md invariants:
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from sign_dsl import (
     CaptionCue,
@@ -22,7 +23,7 @@ from sign_dsl import (
     SignToken,
 )
 
-from app.providers.llm_client import LlmScoreDraft, LlmTokenDraft
+from app.providers.llm_client import LlmClauseDraft, LlmScoreDraft, LlmTokenDraft
 
 _ALNUM_RE = re.compile(r"[^A-Z0-9]+")
 _FILLER_FINGERSPELL_RE = re.compile(r"^(?:UM+|UH+|HMM+)$")
@@ -49,6 +50,79 @@ _FUNCTION_SIGN_IDS: frozenset[str] = frozenset(
 )
 
 
+def name_hints(source_text: str) -> set[str]:
+    """Spelled forms of the caption's likely names: capitalised words and numbers.
+
+    A caption typed in all caps (3+ words) carries no capital hint, so only its
+    numbers count. Short all-caps captions are usually names or acronyms.
+    """
+    letters = [ch for ch in source_text if ch.isalpha()]
+    shouted = len(source_text.split()) >= 3 and sum(ch.isupper() for ch in letters) > 0.6 * len(letters)
+    hints: set[str] = set()
+    for word in re.findall(r"[a-zA-Z0-9']+", source_text):
+        if (not shouted and word[0].isupper()) or any(ch.isdigit() for ch in word):
+            text = word.replace("'", "").upper()
+            hints.update(text[i : i + 48] for i in range(0, len(text), 48))
+    return hints
+
+
+def ensure_names(draft: LlmScoreDraft, source_text: str) -> LlmScoreDraft:
+    """Flag the names the draft lists and insert any it forgot, near their place in the caption.
+
+    The LLM lists the caption's names (it recognises them even in lowercase auto
+    captions); a listed name with no token is spelled in, so it is never lost.
+    """
+    wanted: list[tuple[str, str]] = []
+    for name in draft.names:
+        spelled = sanitize_fingerspell_text(name)
+        if spelled and not _FILLER_FINGERSPELL_RE.match(spelled) and spelled not in (w for _, w in wanted):
+            wanted.append((name, spelled))
+    if not wanted:
+        return draft
+
+    def key(tok: LlmTokenDraft) -> str:
+        return sanitize_fingerspell_text(tok.text or "") if tok.kind == "fingerspell" else (tok.sign_id or "").upper()
+
+    clauses = [clause.model_copy(update={"tokens": list(clause.tokens)}) for clause in draft.clauses]
+    words = [w.lower() for w in re.findall(r"[a-zA-Z0-9']+", source_text)]
+    for name, spelled in wanted:
+        found = False
+        for clause in clauses:
+            for i, tok in enumerate(clause.tokens):
+                if tok.kind != "pause" and key(tok) == spelled:
+                    clause.tokens[i] = tok.model_copy(update={"is_name": True})
+                    found = True
+        if found:
+            continue
+        ci, ti = _insertion_point(clauses, words, name, key)
+        clauses[ci].tokens.insert(
+            ti, LlmTokenDraft(kind="fingerspell", text=spelled, locus="right_near", is_name=True)
+        )
+    return draft.model_copy(update={"clauses": clauses})
+
+
+def _insertion_point(
+    clauses: list[LlmClauseDraft], words: list[str], name: str, key: Callable[[LlmTokenDraft], str]
+) -> tuple[int, int]:
+    """Where a forgotten name goes: right after the token of the closest caption word before it."""
+    first = name.split()[0].lower() if name.split() else ""
+    at = words.index(first) if first in words else len(words)
+    if at == 0:
+        return 0, 0
+    for word in reversed(words[:at]):
+        spelled = sanitize_fingerspell_text(word)
+        for ci in range(len(clauses) - 1, -1, -1):
+            for ti in range(len(clauses[ci].tokens) - 1, -1, -1):
+                if key(clauses[ci].tokens[ti]) == spelled:
+                    return ci, ti + 1
+    # No anchor: same relative place as in the caption, rounded towards the end.
+    flat = [(ci, ti) for ci, clause in enumerate(clauses) for ti in range(len(clause.tokens))]
+    idx = -(-at * len(flat) // max(1, len(words)))
+    if idx >= len(flat):
+        return len(clauses) - 1, len(clauses[-1].tokens)
+    return flat[idx]
+
+
 def _prune_overcrowded_clauses(
     clauses: list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]],
     *,
@@ -64,16 +138,7 @@ def _prune_overcrowded_clauses(
         return clauses
 
     # Sanitized tokens are uppercase. Recover name hints from the original caption.
-    # A caption typed in all caps (3+ words) carries no name hint: only numbers
-    # stay protected. Short all-caps captions are usually names or acronyms.
-    letters = [ch for ch in source_text if ch.isalpha()]
-    shouted = len(source_text.split()) >= 3 and sum(ch.isupper() for ch in letters) > 0.6 * len(letters)
-    caps_hint = not shouted
-    protected = set()
-    for word in re.findall(r"[a-zA-Z0-9']+", source_text):
-        if (caps_hint and word[0].isupper()) or any(ch.isdigit() for ch in word):
-            text = word.replace("'", "").upper()
-            protected.update(text[i : i + 48] for i in range(0, len(text), 48))
+    protected = name_hints(source_text)
 
     # Ties are removed from the end. Reserve the overrun and compression
     # allowance for lexical signs, rather than spending it on optional spelling.
@@ -83,6 +148,8 @@ def _prune_overcrowded_clauses(
         seen = set()
         for ti, (tok, _) in enumerate(tokens):
             text = tok.text or ""
+            if tok.is_name:
+                continue
             if tok.kind == "pause":
                 rank = pause
             elif tok.kind == "fingerspell":
@@ -153,6 +220,7 @@ def _normalize_draft_token(
                 text=None,
                 locus=tok.locus,
                 dominant_hand=tok.dominant_hand,
+                is_name=tok.is_name,
             )
             natural_dur = (
                 stroke_durations_by_id.get(norm_id, entry.duration_ms)
@@ -170,6 +238,7 @@ def _normalize_draft_token(
             text=fallback_text,
             locus=tok.locus,
             dominant_hand=tok.dominant_hand,
+            is_name=tok.is_name,
         )
         return clean_tok, max(300, len(fallback_text) * _MS_PER_FINGERSPELL_CHAR)
 
@@ -183,6 +252,7 @@ def _normalize_draft_token(
             text=cleaned,
             locus=tok.locus,
             dominant_hand=tok.dominant_hand,
+            is_name=tok.is_name,
         )
         return clean_tok, max(300, len(cleaned) * _MS_PER_FINGERSPELL_CHAR)
 
@@ -310,6 +380,7 @@ def align_draft_to_cue(
                     locus=draft_tok.locus,
                     dominant_hand=draft_tok.dominant_hand,
                     speed_scale=speed_scale,
+                    is_name=True if draft_tok.is_name and draft_tok.kind != "pause" else None,
                 )
             )
             cursor_ms = min(available_end, end_ms + gap_ms)
