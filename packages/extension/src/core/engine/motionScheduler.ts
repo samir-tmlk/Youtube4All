@@ -58,6 +58,7 @@ import { fingerspellFrame, normalizeFingerspellText, relaxedHandBones } from "./
 import { palmPosition, swingArmForward, worldTransform } from "./kinematics";
 import { type ArmSeparation, type Steps, applySeparation, finish, separationSearch } from "./armContact";
 import { handSpreadSearch, spreadHands } from "./handContact";
+import { sentenceRest, SENTENCE_REST_MS } from "./pacing";
 import { offsetArm } from "./ik";
 import { nonManualEnvelope, nonManualFrame } from "./nonManual";
 import { constrainToSigningSpace, hanging, resolveTorsoContact } from "./signingSpace";
@@ -71,7 +72,7 @@ export interface ClipResolver {
 export interface SchedulerOptions {
   clips: ClipResolver;
   interpolation?: InterpolationMode;
-  /** Maximum blend-in duration at the start of each segment. */
+  /** Transition duration, using the gap before borrowing any stroke time. */
   transitionMs?: number;
   /** How long the last pose is held after a segment before relaxing. */
   holdMs?: number;
@@ -81,7 +82,7 @@ export interface SchedulerOptions {
   arcStrength?: number;
   /**
    * Gaps up to this length are bridged by a single movement-epenthesis
-   * transition that starts as soon as the previous sign ends (coarticulation)
+   * transition after any sentence hold (coarticulation)
    * instead of holding and then returning to rest.
    */
   coarticulationGapMs?: number;
@@ -128,6 +129,7 @@ export interface Segment {
   hand: DominantHand;
   /** True when a lexical sign was replaced by fingerspelling (missing clip). */
   fallback: boolean;
+  restBefore?: boolean;
   /** Lazily cached pose at `end`. */
   endPose?: Pose;
   /** Lazily cached distance-scaled durations (see `transitSpeed`). */
@@ -241,7 +243,7 @@ export class MotionScheduler {
     this.clips = options.clips;
     this.opts = {
       interpolation: options.interpolation ?? "hermite",
-      transitionMs: options.transitionMs ?? 180,
+      transitionMs: options.transitionMs ?? 240,
       holdMs: options.holdMs ?? 180,
       restReturnMs: options.restReturnMs ?? 380,
       arcStrength: options.arcStrength ?? 0.35,
@@ -291,6 +293,7 @@ export class MotionScheduler {
         clauseEnd = Math.max(clauseEnd, end);
         const base = {
           cueId: score.cue_id,
+          restBefore: sentenceRest in tok,
           start,
           end,
           locus: tok.locus,
@@ -410,7 +413,7 @@ export class MotionScheduler {
     const seg = idx >= 0 ? this.segments[idx] : undefined;
     const prev = idx > 0 ? this.segments[idx - 1] : undefined;
     if (seg && t < seg.end) {
-      if (prev && this.coarticulated(prev, seg) && t < seg.start + this.blendInMs(seg)) return this.passagePose(prev, seg, t);
+      if (prev && this.coarticulated(prev, seg) && t < seg.start + this.blendInMs(prev, seg)) return this.passagePose(prev, seg, t);
       // Otherwise the preparation already happened before `seg.start`.
       return this.segmentPose(seg, t);
     }
@@ -484,12 +487,16 @@ export class MotionScheduler {
     this.clauses.sort((a, b) => a.start - b.start);
   }
 
-  private blendInMs(seg: Segment): number {
-    return Math.min(this.opts.transitionMs, 0.35 * (seg.end - seg.start));
+  private passageStart(prev: Segment, next: Segment): number {
+    return next.restBefore ? Math.min(next.start, prev.end + SENTENCE_REST_MS) : prev.end;
+  }
+
+  private blendInMs(prev: Segment, seg: Segment): number {
+    return Math.min(Math.max(0, this.opts.transitionMs - (seg.start - this.passageStart(prev, seg))), 0.35 * (seg.end - seg.start));
   }
 
   private prepMs(prev: Segment | undefined, next: Segment): number {
-    const room = prev ? next.start - prev.end : Infinity;
+    const room = prev ? next.start - this.passageStart(prev, next) : Infinity;
     let cached = next.prepFor;
     if (!cached || cached.prev !== prev) {
       // Conservative trip length: from rest or from the previous sign's hold.
@@ -511,7 +518,7 @@ export class MotionScheduler {
   }
 
   private coarticulated(a: Segment, b: Segment): boolean {
-    return b.start - a.end <= this.opts.coarticulationGapMs;
+    return b.start - this.passageStart(a, b) <= this.opts.coarticulationGapMs;
   }
 
   /** Index of the last segment with `start <= t`, or -1. */
@@ -563,17 +570,20 @@ export class MotionScheduler {
    * led around each other.
    */
   private passagePose(prev: Segment, next: Segment, t: number): Pose {
+    const begin = this.passageStart(prev, next);
+    if (t < begin) return this.segmentPose(prev, prev.end);
     const at = this.passage(prev, next);
     if (!next.arrival || next.arrival.from !== prev) finish(this.arrivalSearch(prev, next, at));
-    return separated(at, (t - prev.end) / (next.start + this.blendInMs(next) - prev.end), next.arrival!.separation);
+    return separated(at, (t - begin) / (next.start + this.blendInMs(prev, next) - begin), next.arrival!.separation);
   }
 
   /** The movement `passagePose` follows, for s in 0..1. */
   private passage(prev: Segment, next: Segment): Movement {
-    const windowEnd = next.start + this.blendInMs(next);
+    const begin = this.passageStart(prev, next);
+    const windowEnd = next.start + this.blendInMs(prev, next);
     const route = { from: this.segmentPose(prev, prev.end), to: this.segmentPose(next, next.start) };
     return (s) => {
-      const time = prev.end + s * (windowEnd - prev.end);
+      const time = begin + s * (windowEnd - begin);
       return this.transition(route.from, this.segmentPose(next, Math.max(time, next.start)), s, route);
     };
   }

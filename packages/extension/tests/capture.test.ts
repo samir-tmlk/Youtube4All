@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { SignClip, SignScore } from "@youtube4all/sign-dsl";
 import { capture, soloScore } from "@/capture/performance";
 import { palmPosition } from "@/core/engine/kinematics";
-import { resolveStroke } from "@/core/engine/stroke";
+import { paceTrack } from "@/core/engine/pacing";
 import { vLength, vSub } from "@/core/math/quat";
 
 const PACK = join(import.meta.dirname, "../../../packs/asl-starter");
@@ -29,14 +29,14 @@ const sign = (sign_id: string, start_ms: number, end_ms: number) =>
   ({ kind: "sign", sign_id, start_ms, end_ms, locus: "center", dominant_hand: "right" }) as const;
 
 describe("avatar capture", () => {
-  it("records one sign at its natural length, from rest to rest", () => {
+  it("records one sign at the overlay pace, from rest to rest", () => {
     for (const c of clips.values()) {
-      const stroke = resolveStroke(c);
+      const paced = paceTrack([soloScore(c)], getClip)[0]!.clauses[0]!.tokens[0]!;
       const v = capture([soloScore(c)], getClip, FPS);
       const [token] = v.tokens;
       expect(v.tokens).toHaveLength(1);
       expect(token).toMatchObject({ kind: "sign", sign_id: c.sign_id });
-      expect(token!.end_ms - token!.start_ms).toBe(stroke.end - stroke.start);
+      expect(token!.end_ms - token!.start_ms).toBe(paced.end_ms - paced.start_ms);
       expect(v.durationMs).toBe(Math.round((v.frames * 1000) / FPS));
 
       const palm = (frame: number) => palmPosition("right", v.sample(frame).bones);
@@ -56,11 +56,11 @@ describe("avatar capture", () => {
       FPS,
     );
     expect(v.tokens.map((t) => [t.cue_id, t.sign_id ?? t.text, t.start_ms, t.end_ms])).toEqual([
-      ["a", "HELLO", 700, 1200],
-      ["a", "SAM", 1265, 2165],
-      ["b", "WATER", 2700, 3300],
+      ["a", "HELLO", 700, 1352],
+      ["a", "SAM", 1417, 2299],
+      ["b", "WATER", 2700, 3365],
     ]);
-    expect(v.durationMs).toBeGreaterThanOrEqual(3300 + 900);
+    expect(v.durationMs).toBeGreaterThanOrEqual(3365 + 900);
   });
 
   it("reports what the video shows: the overlay's pace, and spelling for a sign without a clip", () => {

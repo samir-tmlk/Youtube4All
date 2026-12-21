@@ -34,7 +34,7 @@ _DEFAULT_PAUSE_MS = 220
 _MS_PER_FINGERSPELL_CHAR = 300
 _MAX_OVERRUN_MS = 400
 # Comfortable signing compression ceiling before pruning redundant/overcrowded tokens
-_MAX_COMFORTABLE_SPEED = 1.35
+_MAX_COMFORTABLE_SPEED = 1.25
 # Slowest stretch allowed on long cues (matches extension pacing.ts MAX_STRETCH = 1.15, X-26)
 _MAX_STRETCH_FACTOR = 1.15
 
@@ -129,12 +129,29 @@ def _prune_overcrowded_clauses(
     budget_ms: int,
     source_text: str,
     available_ms: int,
+    fallback: bool = False,
 ) -> list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]:
     """Rank removable tokens by meaning, then emit the survivors in source order."""
     count = sum(len(tokens) for _, tokens in clauses)
-    duration = sum(ms for _, tokens in clauses for _, ms in tokens)
+    # Budget continuous signing at the player floor. Mixed cues already
+    # pay per letter and need room for the phrase around a spelled name.
+    continuous = all(tok.kind == "sign" and not tok.is_name for _, tokens in clauses for tok, _ in tokens)
+
+    def cost(ms: int) -> int:
+        return max(665, ms) if continuous else ms
+
+    duration = sum(cost(ms) for _, tokens in clauses for _, ms in tokens)
     duration += _DEFAULT_GAP_MS * max(0, count - 1)
-    if duration <= budget_ms:
+    # Match the model's one concept per second for word-by-word fallback.
+    # Give a short phrase three slots and reserve extra slots for names.
+    name_count = sum(tok.is_name for _, tokens in clauses for tok, _ in tokens)
+    # Keep the stroke budget alone below 150 words/minute or with a pause.
+    fast = len(source_text.split()) * 1000 > 2.5 * budget_ms
+    continuous_speech = available_ms - budget_ms < 100
+    limit = count
+    if fallback and fast and continuous_speech:
+        limit = max(3, round(budget_ms / 1000)) + name_count
+    if duration <= budget_ms and count <= limit:
         return clauses
 
     # Sanitized tokens are uppercase. Recover name hints from the original caption.
@@ -142,18 +159,24 @@ def _prune_overcrowded_clauses(
 
     # Ties are removed from the end. Reserve the overrun and compression
     # allowance for lexical signs, rather than spending it on optional spelling.
-    pause, function, repeat, spelling, content = range(5)
+    pause, function, repeat, spelling, context, content = range(6)
+    # Only the word-for-word fallback needs compression here. A model has
+    # already chosen its concepts. Keep mixed cues and clause boundaries intact.
+    compact = fallback and continuous and len(clauses) == 1
     candidates = []
     for ci, (_, tokens) in enumerate(clauses):
         seen = set()
+        ids = [tok.sign_id for tok, _ in tokens]
+        # Never erase the direction of a verb ("I help you" vs "you help me").
+        roles = sum(sid in {"I", "YOU", "WE", "ME", "HE", "SHE", "THEY", "HESHEIT"} for sid in ids)
         for ti, (tok, _) in enumerate(tokens):
             text = tok.text or ""
-            if tok.is_name:
+            if tok.is_name or any(ch.isdigit() for ch in tok.sign_id or ""):
                 continue
             if tok.kind == "pause":
                 rank = pause
             elif tok.kind == "fingerspell":
-                if text in protected or any(ch.isdigit() for ch in text):
+                if text in protected or text in {"NOT", "NO", "NEVER"} or any(ch.isdigit() for ch in text):
                     continue
                 rank = spelling
             elif tok.sign_id in {"NOT", "NO", "NEVER"}:
@@ -162,6 +185,12 @@ def _prune_overcrowded_clauses(
                 rank = function
             elif tok.sign_id in seen:
                 rank = repeat
+            elif compact and (
+                tok.sign_id in {"MY", "YOUR", "OUR", "MUCH"}
+                or (roles == 1 and tok.sign_id in {"I", "WE", "YOU"} and ti < len(ids) - 1)
+                or (len(ids) > 2 and tok.sign_id in {"NOW", "PLEASE", "TOGETHER"})
+            ):
+                rank = context
             else:
                 seen.add(tok.sign_id)
                 rank = content
@@ -169,9 +198,12 @@ def _prune_overcrowded_clauses(
 
     removed: set[tuple[int, int]] = set()
     for rank, length, neg_ci, neg_ti in sorted(candidates):
-        if duration <= budget_ms or count <= 1:
+        if (duration <= budget_ms and count <= limit) or count <= 1:
             break
-        if rank == content and (count <= 3 or duration <= available_ms * _MAX_COMFORTABLE_SPEED):
+        if rank == content and (
+            count - name_count <= 3
+            or (count <= limit and duration <= available_ms * _MAX_COMFORTABLE_SPEED)
+        ):
             break
         # A long unknown can carry the point of a short phrase ("I need insulin").
         if (
@@ -187,7 +219,7 @@ def _prune_overcrowded_clauses(
             continue
         ci, ti = -neg_ci, -neg_ti
         removed.add((ci, ti))
-        duration -= clauses[ci][1][ti][1] + _DEFAULT_GAP_MS
+        duration -= cost(clauses[ci][1][ti][1]) + _DEFAULT_GAP_MS
         count -= 1
 
     kept = []
@@ -277,6 +309,7 @@ def align_draft_to_cue(
     entries_by_id: dict[str, LexiconEntry],
     stroke_durations_by_id: dict[str, int] | None = None,
     next_cue_start_ms: int | None = None,
+    fallback: bool = False,
 ) -> SignScore:
     """Convert an untimed LlmScoreDraft into a contract-valid, time-aligned SignScore."""
     cue_start = cue.start_ms
@@ -321,6 +354,7 @@ def align_draft_to_cue(
         budget_ms=cue_window_ms,
         source_text=cue.text,
         available_ms=max_available_ms,
+        fallback=fallback,
     )
 
     flat_durations = [dur for _, toks in sanitized_clauses for _, dur in toks]

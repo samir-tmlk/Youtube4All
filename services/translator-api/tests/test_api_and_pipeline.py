@@ -1056,3 +1056,62 @@ def test_local_override_never_embeds_captions_online() -> None:
     client.post(url, json=request)
     embeddings.embed_query.assert_awaited_once()
     assert embeddings.embed_query.await_args.kwargs["config"].mode == "online"
+
+
+def test_dense_fallback_preserves_direction_and_does_not_sign_copula_as_morning() -> None:
+    offline = _RecordingLlmClient(error=LlmProviderError("LLM_CONNECTION_ERROR", "Offline"))
+    client = TestClient(create_app(
+        settings=Settings(PACKS_ROOT=str(WORKTREE_ROOT / "packs"), ENABLE_HEURISTIC_FALLBACK=True),
+        llm_client=offline,
+    ))
+    captions = ["i am hungry", "I help you", "you help me", "I am not hungry", "I love you Eman"]
+    response = client.post("/v1/translate/stream", json={
+        "video_id": "fast-speech",
+        "pack_id": "asl-starter",
+        "source_language": "en",
+        "target_language": "ASL",
+        "cues": [
+            {"cue_id": str(i), "start_ms": i * 800, "end_ms": (i + 1) * 800, "text": text}
+            for i, text in enumerate(captions)
+        ],
+    })
+    scores = [score for event, score in _parse_sse(response.text) if event == "score"]
+    words = [
+        [t.get("sign_id") or t.get("text") for c in s["clauses"] for t in c["tokens"]]
+        for s in scores
+    ]
+    assert words[0] == ["HUNGRY"]
+    assert words[1] == ["I", "HELP", "YOU"]
+    assert words[2] == ["YOU", "HELP", "I"]
+    assert words[3] == ["NOT", "HUNGRY"]
+    assert scores[3]["clauses"][0]["non_manual"]["negation"]
+    assert words[4] == ["I", "LOVE", "YOU", "EMAN"]
+
+
+def test_fallback_limits_continuous_fast_speech_but_keeps_short_phrases() -> None:
+    from app.pipeline.timing import _prune_overcrowded_clauses
+
+    signs = ["MOM", "HELP", "DAD", "HOME", "TODAY"]
+    tokens = [(LlmTokenDraft(kind="sign", sign_id=s), 665) for s in signs]
+
+    def kept(ms: int, gap: int = 0, fallback: bool = True) -> list[str | None]:
+        result = _prune_overcrowded_clauses(
+            [(NonManualMarkers(), tokens)],
+            budget_ms=ms,
+            available_ms=ms + gap,
+            source_text="my mom is going to help my dad come back home today",
+            fallback=fallback,
+        )
+        return [t.sign_id or t.text for _, items in result for t, _ in items]
+
+    assert kept(2000) == signs[:3]
+    assert kept(3000) == signs[:3]
+    assert kept(4000) == signs[:4]
+    assert kept(4000, gap=300) == signs
+    assert kept(4000, fallback=False) == signs
+    tokens.extend([
+        (LlmTokenDraft(kind="sign", sign_id="PARIS", is_name=True), 665),
+        (LlmTokenDraft(kind="sign", sign_id="NOT"), 665),
+        (LlmTokenDraft(kind="fingerspell", text="42"), 600),
+    ])
+    assert kept(1000) == ["MOM", "PARIS", "NOT", "42"]
