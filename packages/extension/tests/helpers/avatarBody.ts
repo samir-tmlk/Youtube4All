@@ -114,7 +114,16 @@ export class AvatarBody {
     this.chestRest.copy(this.rig.getBone("upperChest")!.matrixWorld);
   }
 
+  private posed = new Set<string>();
+
+  /**
+   * Same rule as the renderer: bones the pose leaves out go back to identity,
+   * so nothing from the previous pose lingers (an arm without a track would
+   * otherwise keep the last sign's position and skew every measurement).
+   */
   pose({ bones }: Pose): void {
+    for (const name of this.posed) if (!(name in bones)) this.rig.getBone(name)?.quaternion.identity();
+    this.posed = new Set(Object.keys(bones));
     for (const [name, q] of Object.entries(bones)) this.rig.getBone(name)?.quaternion.set(q[0], q[1], q[2], q[3]);
     this.rig.update();
   }
