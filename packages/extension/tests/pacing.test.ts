@@ -73,6 +73,28 @@ describe("pacing", () => {
     for (const t of kept) expect(speed(t)).toBeLessThanOrEqual(RUSH_SPEED + 0.01);
   });
 
+  it("leaves out short spelled words first and never names, numbers or content signs", () => {
+    const spell = (text: string): SignToken =>
+      ({ kind: "fingerspell", text, start_ms: 0, end_ms: 400, locus: "right_near", dominant_hand: "right" }) as SignToken;
+    const base = cue("c", 0, 400, ["HELLO"]);
+    const words = ["ALEXANDRA", "LET", "RECIPE", "7", "WHEN"];
+    const dense: SignScore = {
+      ...base,
+      source_text: "Hello Alexandra let recipe 7 when",
+      clauses: [{ ...base.clauses[0]!, tokens: [...tokens(base), ...words.map(spell)] }],
+    };
+    const kept = (s: SignScore) => tokens(paceScore(s, 2400, getClip).score).map((t) => (t.kind === "fingerspell" ? t.text : t.kind === "sign" ? t.sign_id : "pause"));
+    const out = kept(dense);
+    expect(out).toEqual(expect.arrayContaining(["HELLO", "ALEXANDRA", "7"]));
+    expect(out).not.toContain("LET");
+    expect(out).not.toContain("WHEN");
+    if (!out.includes("RECIPE")) expect(out).not.toContain("LET");
+    // Survivors keep the caption's order.
+    expect(out).toEqual(["HELLO", ...words].filter((w) => out.includes(w)));
+    // In an all-caps caption capitals say nothing: the long word can go too.
+    expect(kept({ ...dense, source_text: "HELLO ALEXANDRA LET RECIPE 7 WHEN" })).not.toContain("ALEXANDRA");
+  });
+
   it("gives the same timing whatever order translations arrive in, and reports what moved", () => {
     const scores = [cue("a", 0, 600, ["HELLO", "MOM"]), cue("b", 700, 1300, ["HELLO"]), cue("c", 9000, 9800, ["MOM"])];
     const pacer = new TrackPacer(getClip);

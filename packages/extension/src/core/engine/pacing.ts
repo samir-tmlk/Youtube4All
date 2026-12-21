@@ -16,7 +16,8 @@
  *   lag, reaching `MAX_SPEED` at `LAG_MS` behind;
  * - to stay within `HARD_LAG_MS`, it first leaves out what carries least
  *   (pauses, function signs such as FOR or THAT, a sign repeated right after
- *   itself, then long fingerspelled words), as interpreters do, and speeds up to
+ *   itself, then short spelled words; never content signs, numbers or names),
+ *   as interpreters do, and speeds up to
  *   at most `RUSH_SPEED`. Faster signing cannot be read, so past that the lag
  *   grows instead, until the next pause in the speech.
  *
@@ -93,7 +94,7 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
     speed = lo;
   }
   if (need(HARD_LAG_MS) > speed) {
-    for (const t of dropOrder(all)) {
+    for (const t of dropOrder(all, score.source_text)) {
       if (need(HARD_LAG_MS) <= MAX_SPEED || kept.size === 1) break;
       kept.delete(t);
     }
@@ -118,15 +119,34 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
   return { score: { ...score, cue_end_ms: Math.max(score.cue_end_ms, end), clauses }, end };
 }
 
-/** Tokens in the order they are left out when the signing falls behind; content signs never are. */
-function dropOrder(tokens: SignToken[]): SignToken[] {
+/**
+ * Tokens in the order they are left out when the signing falls behind: pauses,
+ * function signs, adjacent repeats, then spelled words, shortest first (LET
+ * before RECIPE). Content signs, numbers and spelled names are never left out,
+ * matching the translator's own pruning.
+ */
+function dropOrder(tokens: SignToken[], sourceText: string): SignToken[] {
+  const names = spelledNames(sourceText);
   const pauses = tokens.filter((t) => t.kind === "pause");
   const functions = tokens.filter((t) => t.kind === "sign" && FUNCTION_SIGNS.has(t.sign_id));
   const repeats = tokens.filter((t, i) => t.kind === "sign" && i > 0 && tokens[i - 1]!.kind === "sign" && (tokens[i - 1] as typeof t).sign_id === t.sign_id);
   const spelled = tokens
-    .filter((t) => t.kind === "fingerspell")
-    .sort((a, b) => (b.kind === "fingerspell" ? b.text.length : 0) - (a.kind === "fingerspell" ? a.text.length : 0));
+    .filter((t): t is Extract<SignToken, { kind: "fingerspell" }> => t.kind === "fingerspell")
+    .filter((t) => !/[0-9]/.test(t.text) && !names.has(t.text.toUpperCase()))
+    .sort((a, b) => a.text.length - b.text.length);
   return [...new Set([...pauses, ...functions, ...repeats, ...spelled])];
+}
+
+/**
+ * Words of the caption written with a capital (likely names), uppercased as
+ * they are spelled. A caption in all caps (3+ words) gives no such hint.
+ */
+function spelledNames(sourceText: string): Set<string> {
+  const words = sourceText.match(/[A-Za-z0-9']+/g) ?? [];
+  const letters = sourceText.replace(/[^A-Za-z]/g, "");
+  const upper = letters.replace(/[^A-Z]/g, "").length;
+  if (words.length >= 3 && upper > 0.6 * letters.length) return new Set();
+  return new Set(words.filter((w) => /^[A-Z]/.test(w)).map((w) => w.replace(/'/g, "").toUpperCase()));
 }
 
 /** Paces a whole track (any order in, video order out). */
