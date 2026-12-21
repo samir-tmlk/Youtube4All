@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SignClip, SignScore, SignToken } from "@youtube4all/sign-dsl";
 import { describe, expect, it } from "vitest";
-import { LAG_MS, MAX_LAG_MS, MAX_SPEED, TrackPacer, naturalMs, paceScore, paceTrack } from "@/core/engine/pacing";
+import { MotionScheduler } from "@/core/engine/motionScheduler";
+import { LAG_MS, MAX_LAG_MS, MAX_SPEED, SENTENCE_REST_MS, TrackPacer, naturalMs, paceScore, paceTrack } from "@/core/engine/pacing";
 
 const load = (id: string) =>
   JSON.parse(readFileSync(resolve(__dirname, `../../../packs/asl-starter/clips/${id}.signclip.json`), "utf8")) as SignClip;
@@ -36,6 +37,66 @@ const speed = (t: SignToken) => naturalMs(t, getClip) / (t.end_ms - t.start_ms);
 const hello = naturalMs(sign("HELLO", 0, 1), getClip);
 
 describe("pacing", () => {
+  const gap = (left: SignScore, right: SignScore) => tokens(right)[0]!.start_ms - tokens(left).at(-1)!.end_ms;
+
+  it("holds at sentence ends and across silence, but not at mid-sentence caption cuts", () => {
+    const first = cue("a", 0, 400, ["HELLO"]);
+    for (const [text, start, expected] of [
+      ["Hello.", 400, 365], ["Hello?", 400, 365], ["“Hello!” ", 400, 365],
+      ["to wash your hands with", 400, 65], ["hello", 699, 65], ["hello", 700, 365],
+    ] as const) {
+      const [a, b] = paceTrack([{ ...first, source_text: text }, cue("b", start, 3000, ["MOM"])], getClip);
+      expect(gap(a!, b!)).toBe(expected);
+    }
+    const [, later] = paceTrack([first, cue("b", 2000, 3000, ["MOM"])], getClip);
+    expect(tokens(later!)[0]!.start_ms).toBe(2000);
+  });
+
+  it("inserts internal rests only when the text and clause split agree", () => {
+    const s = cue("a", 0, 4000, ["HELLO", "MOM"]);
+    const clauses = tokens(s).map((token) => ({ ...s.clauses[0]!, tokens: [token] }));
+    for (const [source_text, expected] of [["Hello! Mom?", 365], ["Hello, Mom!", 65]] as const) {
+      const [a, b] = tokens(paceScore({ ...s, source_text, clauses }, null, getClip).score);
+      expect(b!.start_ms - a!.end_ms).toBe(expected);
+    }
+  });
+
+  it("drops optional words before the rest and the rest before content", () => {
+    const prev = { ...cue("a", 0, 500, ["MOM"]), source_text: "Mom!" };
+    const next = cue("b", 500, 1000, ["FOR", "HELLO"]);
+    const moderate = paceScore(next, 2200, getClip, prev);
+    expect(tokens(moderate.score)).toMatchObject([{ sign_id: "HELLO", start_ms: 2565 }]);
+    const heavy = paceScore(next, 6300, getClip, prev);
+    expect(tokens(heavy.score)).toMatchObject([{ sign_id: "HELLO", start_ms: 6365 }]);
+    expect(heavy.end).toBeLessThanOrEqual(next.cue_end_ms + MAX_LAG_MS);
+  });
+
+  it("reconstructs rests after a seek and when punctuation arrives late", () => {
+    const a = { ...cue("a", 0, 600, ["HELLO"]), source_text: "Hello." };
+    const b = cue("b", 600, 1600, ["MOM"]);
+    const c = cue("c", 2000, 3100, ["HELLO"]);
+    const pacer = new TrackPacer(getClip);
+    const expected = paceTrack([a, b, c], getClip);
+    for (const order of [[c, b, a], [b, a, c]]) {
+      pacer.clear();
+      for (const score of order) pacer.add(score);
+      expect(pacer.scores()).toEqual(expected);
+    }
+  });
+
+  it("holds the actual arms still before starting the next transition", () => {
+    const scheduler = new MotionScheduler({ clips: { getClip }, breathing: false, bodyLanguage: false });
+    const track = paceTrack([
+      { ...cue("a", 0, 600, ["HELLO"]), source_text: "Hello!" },
+      cue("b", 600, 3000, ["MOM"]),
+    ], getClip);
+    for (const s of track) scheduler.addScore(s);
+    const end = tokens(track[0]!)[0]!.end_ms;
+    const arm = (t: number) => scheduler.sample(t).bones.rightLowerArm;
+    expect(arm(end + SENTENCE_REST_MS - 1)).toEqual(arm(end));
+    expect(arm(end + SENTENCE_REST_MS + 120)).not.toEqual(arm(end));
+  });
+
   it("plays signs at their natural speed and then rests, when a caption leaves time", () => {
     const { score } = paceScore(cue("c", 7000, 7000 + 6 * hello, ["HELLO", "HELLO"]), null, getClip);
     const [a, b] = tokens(score);
@@ -175,7 +236,10 @@ describe("pacing", () => {
     const scores = [cue("a", 0, 600, ["HELLO", "MOM"]), cue("b", 700, 1300, ["HELLO"]), cue("c", 9000, 9800, ["MOM"])];
     const pacer = new TrackPacer(getClip);
     expect(pacer.add(scores[2]!).map((s) => s.cue_id)).toEqual(["c"]);
-    expect(pacer.add(scores[1]!).map((s) => s.cue_id)).toEqual(["b"]);
+    // Learning about the silence adds a hold to "c" without moving its start.
+    const changed = pacer.add(scores[1]!);
+    expect(changed.map((s) => s.cue_id)).toEqual(["b", "c"]);
+    expect(tokens(changed[1]!)[0]!.start_ms).toBe(9000);
     // "a" runs over into "b", which moves; "c" is far enough to stay put.
     expect(pacer.add(scores[0]!).map((s) => s.cue_id)).toEqual(["a", "b"]);
     expect(pacer.scores()).toEqual(paceTrack(scores, getClip));

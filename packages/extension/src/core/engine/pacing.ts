@@ -10,6 +10,9 @@
  * So the captions are paced as a chain, in video order:
  * - a caption's signs start when it is spoken, or when the previous caption's
  *   signs are done if that is later (never before the words are said);
+ * - hold the last pose after sentence punctuation or 300 ms of silence.
+ *   Drop the hold after optional words but before skipping content signs
+ *   (sentence pauses in Al-khazraji, Dingman & Huenerfauth, CHI 2020);
  * - signs play at their natural length, one after the other, and the avatar
  *   waits at rest when they are done (no slow motion);
  * - when the signing would end after its caption, it speeds up smoothly with the
@@ -52,6 +55,11 @@ const PAUSE_MS = 220;
 /** Between two signs of a caption, and between captions (ms). */
 const TOKEN_GAP_MS = 65;
 const CUE_GAP_MS = TOKEN_GAP_MS;
+export const SENTENCE_REST_MS = 300;
+// Local playback metadata only. Symbols never enter the Sign DSL JSON.
+export const sentenceRest = Symbol("sentenceRest");
+const SPEECH_BREAK_MS = 300;
+const SENTENCE_END = /[.!?]["'”’)]*\s*$/;
 
 type GetClip = (signId: string) => SignClip | undefined;
 
@@ -69,29 +77,63 @@ export function naturalMs(tok: SignToken, getClip: GetClip): number {
  * Times one caption's signs, given where the previous caption's signing ends
  * (`null` for none). Returns the paced score and where its signing ends.
  */
-export function paceScore(score: SignScore, prevEnd: number | null, getClip: GetClip): { score: SignScore; end: number } {
+export function paceScore(
+  score: SignScore,
+  prevEnd: number | null,
+  getClip: GetClip,
+  previous?: SignScore,
+): { score: SignScore; end: number } {
   const all = score.clauses.flatMap((c) => c.tokens);
   if (all.length === 0) return { score, end: prevEnd ?? score.cue_start_ms };
   const spoken = Math.min(...all.map((t) => t.start_ms));
   const spokenEnd = Math.max(score.cue_end_ms, ...all.map((t) => t.end_ms));
   const start = Math.max(spoken, prevEnd === null ? -Infinity : prevEnd + CUE_GAP_MS);
+  const boundary = previous && prevEnd !== null &&
+    (SENTENCE_END.test(previous.source_text) || spoken - previous.cue_end_ms >= SPEECH_BREAK_MS);
+  // Clauses have no text. Only infer internal boundaries when the sentence
+  // count agrees with the translator's split (it can also split conjunctions).
+  const aligned = score.clauses.length > 1 &&
+    score.source_text.trim().split(/(?<=[.!?])\s+/).length === score.clauses.length;
   const natural = new Map(all.map((t) => [t, naturalMs(t, getClip)]));
 
   const kept = new Set(all);
+  // A zero-cost hold still needs the scheduler marker when speech already
+  // left enough time. Recompute the first surviving sign after optional cuts.
+  const rests = new Map<SignToken, number>();
+  function planRests() {
+    rests.clear();
+    if (!boundary && !aligned) return;
+    let first = true;
+    for (const clause of score.clauses) {
+      const token = clause.tokens.find((t) => kept.has(t) && t.kind !== "pause");
+      if (!token) continue;
+      if (first && boundary && prevEnd !== null) {
+        rests.set(token, Math.max(0, prevEnd + CUE_GAP_MS + SENTENCE_REST_MS - start));
+      } else if (!first && aligned) {
+        rests.set(token, SENTENCE_REST_MS);
+      }
+      first = false;
+    }
+  }
+  planRests();
   const duration = (t: SignToken, speed: number) => {
     const ms = natural.get(t)!;
     if (t.is_name) return ms;
     return Math.max(t.kind === "sign" ? MIN_SIGN_MS : 1, Math.ceil(ms / speed));
   };
   const lagAt = (v: number) =>
-    start + [...kept].reduce((sum, t) => sum + duration(t, v), 0) + TOKEN_GAP_MS * (kept.size - 1) - spokenEnd;
+    start + [...kept].reduce((sum, t) => sum + duration(t, v) + (rests.get(t) ?? 0), 0)
+    + TOKEN_GAP_MS * (kept.size - 1) - spokenEnd;
   if (lagAt(1) > HARD_LAG_MS) {
     const names = spelledNames(score.source_text);
     const droppable = all.filter((t) => canDrop(t, names));
     for (const t of dropOrder(all, droppable)) {
       if (lagAt(1) <= HARD_LAG_MS || kept.size === 1) break;
       kept.delete(t);
+      planRests();
     }
+    // Keep a rest if normal catch-up can absorb it without a growing backlog.
+    if (lagAt(MAX_SPEED) > HARD_LAG_MS) rests.clear();
 
     // Work in whole milliseconds, including the gap removed with each token.
     // Reuse the previous end for a skipped cue so it adds no phantom gap.
@@ -127,10 +169,12 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
       tokens: c.tokens
         .filter((t) => kept.has(t))
         .map((t) => {
+          cursor += rests.get(t) ?? 0;
           const begin = Math.round(cursor);
           const end = begin + duration(t, speed);
           cursor = end + TOKEN_GAP_MS;
-          return { ...t, start_ms: begin, end_ms: end };
+          const token = { ...t, start_ms: begin, end_ms: end };
+          return rests.has(t) ? { ...token, [sentenceRest]: true } : token;
         }),
     }))
     .filter((c) => c.tokens.length > 0);
@@ -203,7 +247,7 @@ export class TrackPacer {
     let prevEnd = at > 0 ? this.paced.get(this.raw[at - 1]!.cue_id)!.end : null;
     for (let i = at; i < this.raw.length; i++) {
       const id = this.raw[i]!.cue_id;
-      const next = paceScore(this.raw[i]!, prevEnd, this.getClip);
+      const next = paceScore(this.raw[i]!, prevEnd, this.getClip, this.raw[i - 1]);
       const old = this.paced.get(id);
       // Later captions only move if this one's end did.
       if (i > at && old && old.end === next.end && sameTiming(old.score, next.score)) break;
@@ -227,5 +271,8 @@ export class TrackPacer {
 function sameTiming(a: SignScore, b: SignScore): boolean {
   const ta = a.clauses.flatMap((c) => c.tokens);
   const tb = b.clauses.flatMap((c) => c.tokens);
-  return ta.length === tb.length && ta.every((t, i) => t.start_ms === tb[i]!.start_ms && t.end_ms === tb[i]!.end_ms);
+  return ta.length === tb.length && ta.every((t, i) =>
+    t.start_ms === tb[i]!.start_ms && t.end_ms === tb[i]!.end_ms &&
+    (sentenceRest in t) === (sentenceRest in tb[i]!),
+  );
 }
