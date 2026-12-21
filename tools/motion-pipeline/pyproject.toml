@@ -27,6 +27,9 @@ mediapipe = [
     "opencv-python-headless>=4.10",
     "remotezip>=0.12",
 ]
+recognition = [
+    "onnxruntime>=1.18",
+]
 popsign = [
     "pyarrow>=17.0",
     "kaggle>=1.6",

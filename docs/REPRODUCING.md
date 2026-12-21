@@ -1,0 +1,183 @@
+# Reproducing Youtube4All from a clean clone
+
+This guide takes you from `git clone` to the avatar signing on YouTube, then to the recognizer
+evaluation and avatar video capture. Each step was run on a fresh clone of `main` on 2026-12-21
+(macOS on Apple silicon, Node.js 24, uv 0.13, Python 3.12). Linux should work the same way.
+Windows has only been tested for the motion pipeline (see `tools/motion-pipeline/scripts/`).
+
+Youtube4All is a student research prototype. It does not replace a qualified interpreter. Feedback from
+Deaf signers, interpreters and linguists is welcome (see the end of this page).
+
+## 1. Requirements
+
+| Tool | Version | Used for |
+| :--- | :--- | :--- |
+| Git | any recent | cloning |
+| Node.js + npm | Node 20 or later (CI uses 22) | extension build and tests |
+| [uv](https://docs.astral.sh/uv/) | 0.5 or later | Python environments; it installs Python 3.12 itself (pinned by `.python-version`) |
+| Google Chrome or Chromium | recent | running the extension, avatar video capture |
+| ffmpeg | any recent | optional: avatar video capture |
+| An LLM | optional | better translations: a Gemini API key, any OpenAI-compatible API, or [Ollama](https://ollama.com) |
+
+Without an LLM, the translator still works: it falls back to a word-by-word lexicon translation.
+
+## 2. Get the code and check it
+
+```bash
+git clone https://github.com/samir-tmlk/Youtube4All.git
+cd Youtube4All
+npm install
+npm run validate:contracts                     # shared Sign DSL schemas and fixtures
+npm --workspace packages/extension run verify  # typecheck, ~270 unit tests, extension + Sign Studio builds
+```
+
+## 3. Run the translator API
+
+```bash
+cd services/translator-api
+uv sync
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8787
+```
+
+In another terminal, `curl http://127.0.0.1:8787/health` should show `"status":"ok"` and
+`"available_packs":["asl-starter"]`.
+
+Choose how captions are translated:
+
+| Option | How | Quality |
+| :--- | :--- | :--- |
+| No LLM | nothing to do | word-by-word lexicon fallback |
+| Your own key from the extension (recommended) | In the extension popup: *Live* mode, provider preset *Google Gemini (OpenAI-compatible)* (or OpenAI, Groq), paste your key. The key is sent only to your local server, which forwards it to the provider. | best |
+| Local model | Install Ollama, run `ollama pull qwen3:8b` (the server's default local model) | good, needs a capable machine |
+| Server-side key | `cp .env.example .env` at the repo root, set `LLM_MODE=online` and the `ONLINE_LLM_*` values, restart the server | best |
+
+The *Test LLM* button in the extension side panel tells you whether your LLM answers, or whether
+the server silently fell back to the lexicon.
+
+## 4. Load the extension
+
+```bash
+npm --workspace packages/extension run build   # from the repo root; output: packages/extension/dist/chrome-mv3
+```
+
+1. Open `chrome://extensions`, turn on *Developer mode*, click *Load unpacked* and choose
+   `packages/extension/dist/chrome-mv3`.
+2. Open the extension popup: switch from *Mock* to *Live*. The backend URL defaults to
+   `http://127.0.0.1:8787`.
+3. Choose the *Language pack* in the popup (listed once the translator runs), then open a YouTube video that
+   has captions (manual or automatic). The avatar appears over the player.
+4. The popup also links to the **Playground**, where you can type your own captions and watch the
+   full pipeline on a simulated clock (no YouTube needed).
+
+## 5. Sign packs
+
+| Pack | Signs | Where | License |
+| :--- | ---: | :--- | :--- |
+| `asl-starter` | 291 | in this repo (`packs/asl-starter`) | CC BY 4.0: retargeted from PopSign ASL v1.0 (Deaf signers; Georgia Tech, NTID, DPAN, Google) plus original clips, see `ATTRIBUTION.md` |
+| `asl-citizen-local` | 2,349 | **not distributed**, rebuild it yourself (below) | derived from Microsoft Research ASL Citizen |
+
+### Rebuilding the 2,349-sign pack from ASL Citizen
+
+The ASL Citizen license (Microsoft Research License Terms) allows non-commercial research use, but it does
+not allow distributing the data or modified versions of it. So this repo ships the code that builds
+the pack, not the pack itself. If you accept the license terms, you can rebuild it on your own machine:
+
+```bash
+cd tools/motion-pipeline
+uv sync --extra mediapipe
+uv run youtube4all-fetch-asl-citizen --accept-noncommercial-license
+```
+
+- It streams only one or two short videos per sign from Microsoft's archive (about 1.5 GB instead of
+  46 GB), extracts poses with MediaPipe, retargets them to the avatar, runs the quality checks, deletes each
+  video right away, and merges the starter pack in. Expect it to take hours on a laptop CPU;
+  `--limit 50` makes a quick trial run.
+- The output goes to `datasets/packs/asl-citizen-local/`, which Git ignores. Never commit it. The translator
+  loads it automatically at the next start (`EXTRA_PACKS_ROOT`, default `../../datasets/packs`), and the
+  popup's *Language pack* list then offers it.
+- **Known limitation:** the clips evaluated in this project were then repaired in three local rounds:
+  gaps in hand tracking were filled, arms were moved out of the torso, hand contacts were re-solved,
+  and a few alternate takes were used. Those repairs are recorded but not yet reproducible from this repo,
+  so a rebuilt pack matches the *unrepaired* version.
+
+## 6. Recognizer evaluation
+
+Two sign recognizers trained on human signers (not on the avatar) are published in the
+[`models-v2.0` release](https://github.com/samir-tmlk/Youtube4All/releases/tag/models-v2.0), with their
+metrics and licenses.
+
+```bash
+mkdir -p datasets/models && cd datasets/models
+BASE=https://github.com/samir-tmlk/Youtube4All/releases/download/models-v2.0
+curl -LO $BASE/sign_recognizer_human_gislr.onnx -LO $BASE/sign_recognizer_human_gislr_labels.json
+cd ../../tools/motion-pipeline
+uv sync --extra recognition
+```
+
+**Fast check on the clip data** (forward kinematics, no rendering):
+
+```bash
+uv run python -m motion_pipeline.recognition.evaluate_pack \
+  --pack-dir ../../packs/asl-starter \
+  --model-path ../../datasets/models/sign_recognizer_human_gislr.onnx \
+  --labels-path ../../datasets/models/sign_recognizer_human_gislr_labels.json \
+  --output-md ../../datasets/eval_starter.md --output-json ../../datasets/eval_starter.json
+```
+
+Expected on `main` (2026-12-21): Top-1 55.4 %, Top-5 83.1 % on 249 in-vocabulary signs. The release notes
+give 55.8 % / 83.5 %, measured before a later clip fix (1 sign of difference).
+
+**Main metric: rendered avatar videos.** Record the avatar (section 7) with `--view webcam`, then:
+
+```bash
+uv sync --extra recognition --extra mediapipe
+curl -L -o ../../datasets/models/holistic_landmarker.task \
+  https://storage.googleapis.com/mediapipe-models/holistic_landmarker/holistic_landmarker/float16/latest/holistic_landmarker.task
+uv run python -m motion_pipeline.recognition.evaluate_videos \
+  --model-path ../../datasets/models/sign_recognizer_human_gislr.onnx \
+  --labels-path ../../datasets/models/sign_recognizer_human_gislr_labels.json \
+  --video-dir <capture folder> --holistic-model ../../datasets/models/holistic_landmarker.task \
+  --max-width 320 --frame-stride 2 --output-json ../../datasets/eval_videos.json
+```
+
+Recognizer scores are a proxy for readability, not a judgement by ASL signers.
+
+## 7. Recording avatar videos
+
+Useful for stimuli in a study with signers, or for the video evaluation above. It needs Chrome and ffmpeg.
+
+```bash
+cd packages/extension
+npm run capture -- --signs HELLO,WATER --out ~/captures/starter
+npm run capture -- --signs HELLO,WATER --view webcam --out ~/captures/webcam   # hands at rest out of frame
+npm run capture -- --score score.json --out ~/captures/sentence                # one continuous phrase
+```
+
+Each run writes one `.mp4` per sign (or one for a whole score) and a `manifest.json` with the exact sign times.
+`--pack asl-citizen-local` works once you have rebuilt that pack. See `packages/extension/README.md`
+(*Avatar capture*) for all options.
+
+## 8. Test suites
+
+```bash
+npm run validate:contracts
+npm --workspace packages/extension test
+cd services/translator-api && uv sync --dev && uv run pytest && uv run ruff check .
+cd ../../tools/motion-pipeline && uv sync --dev --extra popsign && uv run pytest
+```
+
+## Data availability
+
+| Asset | Where | License |
+| :--- | :--- | :--- |
+| Source code | this repo | MIT |
+| Starter sign pack (291 signs) | `packs/asl-starter` | CC BY 4.0 (see `ATTRIBUTION.md`) |
+| Avatar `woman-a` | `packs/asl-starter/avatars` | Apache-2.0 (Meta Momentum Human Rig, modified) |
+| Evaluation reports | `evals/` | MIT |
+| Recognizer models | [`models-v2.0` release](https://github.com/samir-tmlk/Youtube4All/releases/tag/models-v2.0) | see the release notes for each model |
+| 2,349-sign ASL Citizen pack | not distributed; rebuild with section 5 | ASL Citizen terms (non-commercial research) |
+
+## Feedback and contact
+
+Open an issue on GitHub. Reports from Deaf signers about which signs or sentences are hard to read
+are the most useful feedback for this project.

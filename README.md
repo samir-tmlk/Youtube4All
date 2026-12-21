@@ -14,6 +14,23 @@ Youtube4All is an **experimental, open-source assistive & research project**. Wh
 
 ---
 
+## Getting Started
+
+From a clean clone to the avatar signing on YouTube in four steps (Node.js 20+, [uv](https://docs.astral.sh/uv/), Chrome):
+
+```bash
+git clone https://github.com/samir-tmlk/Youtube4All.git && cd Youtube4All
+npm install && npm --workspace packages/extension run build   # load packages/extension/dist/chrome-mv3 in chrome://extensions
+cd services/translator-api && uv sync
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8787       # then switch the extension popup to Live
+```
+
+**[docs/REPRODUCING.md](docs/REPRODUCING.md)** has the full guide: choosing an LLM (your own Gemini/OpenAI key, Ollama, or none),
+rebuilding the 2,349-sign ASL Citizen pack, re-running the recognizer evaluation, recording avatar videos for studies,
+the test suites, and a data availability table.
+
+---
+
 ## Architecture Overview
 
 ```text
@@ -63,7 +80,7 @@ cp .env.example .env
 
 - **Source Code**: Licensed under the [MIT License](LICENSE).
 - **Original Starter Assets** (`packs/asl-starter/`): Original clips and manifests are released under permissive open licenses (CC0 / CC-BY-4.0).
-- **Third-Party Research Datasets**: Academic datasets such as WLASL, ASL Citizen, How2Sign, and SMPL-X weights carry non-commercial licenses and are **never committed** to this repository. Optional importer scripts in `tools/motion-pipeline/` are strictly opt-in for researchers who separately accept those licenses.
+- **Third-Party Research Datasets**: Academic datasets such as WLASL, ASL Citizen, How2Sign, and SMPL-X weights carry non-commercial licenses and are **never committed** to this repository. Optional importer scripts in `tools/motion-pipeline/` are strictly opt-in for researchers who separately accept those licenses. The ASL Citizen terms do not allow redistributing the data or modified versions of it, so the 2,349-sign pack built from it is not distributed: see [docs/REPRODUCING.md](docs/REPRODUCING.md#rebuilding-the-2349-sign-pack-from-asl-citizen) to rebuild it.
 
 ---
 
