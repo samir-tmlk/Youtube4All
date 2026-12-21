@@ -105,15 +105,19 @@ def _init_worker(model_asset_path: str, max_width: int, hand_backend: str) -> No
 
 
 def _extract_sign_worker(
-    task: tuple[str, list[bytes], str, int],
-) -> tuple[str, str | None, int, str | None]:
-    """Worker function: try candidate video bytes in order until one passes VRM 1.0 QC."""
-    sign_id, candidate_blobs, out_clip_path, min_duration_ms = task
+    task: tuple[str, list[tuple[str, bytes]], str, int],
+) -> tuple[str, str | None, int, str | None, str | None]:
+    """Worker function: try candidate videos in order until one passes VRM 1.0 QC.
+
+    Returns `(sign_id, clip_path, duration_ms, error, member)`, where `member` is the archive path
+    of the take that was kept, so repairs and evaluations can tell which take a clip came from.
+    """
+    sign_id, candidates, out_clip_path, min_duration_ms = task
     assert _WORKER_EXTRACTOR is not None
 
     last_err = "no candidates"
-    best_fallback: tuple[tuple[bool, bool, float, float], SignClip] | None = None
-    for blob in candidate_blobs:
+    best_fallback: tuple[tuple[bool, bool, float, float], SignClip, str] | None = None
+    for member, blob in candidates:
         with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf:
             tf.write(blob)
             tmp_path = Path(tf.name)
@@ -148,7 +152,7 @@ def _extract_sign_worker(
                     json.dumps(payload, separators=(",", ":")) + "\n",
                     encoding="utf-8",
                 )
-                return sign_id, out_clip_path, clip.duration_ms, None
+                return sign_id, out_clip_path, clip.duration_ms, None, member
 
             rank = (
                 250 <= stroke_dur <= 2900,
@@ -157,22 +161,39 @@ def _extract_sign_worker(
                 geom.active_hand_stroke_coverage,
             )
             if best_fallback is None or rank > best_fallback[0]:
-                best_fallback = (rank, clip)
+                best_fallback = (rank, clip, member)
         except (RuntimeError, ValueError, OSError) as exc:
             last_err = str(exc)
         finally:
             tmp_path.unlink(missing_ok=True)
 
     if best_fallback is not None:
-        chosen = best_fallback[1]
+        _, chosen, member = best_fallback
         payload = chosen.model_dump(mode="json", exclude_none=True)
         Path(out_clip_path).write_text(
             json.dumps(payload, separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
-        return sign_id, out_clip_path, chosen.duration_ms, None
+        return sign_id, out_clip_path, chosen.duration_ms, None, member
 
-    return sign_id, None, 0, last_err
+    return sign_id, None, 0, last_err, None
+
+
+PROVENANCE_FILE = "provenance.json"
+
+
+def read_provenance(pack_dir: Path) -> dict[str, dict]:
+    """Which ASL Citizen take each extracted clip came from (`provenance.json` next to the manifest)."""
+    path = pack_dir / PROVENANCE_FILE
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_provenance(pack_dir: Path, provenance: dict[str, dict]) -> None:
+    """Write the take record sorted by sign, so reruns give the same file."""
+    path = pack_dir / PROVENANCE_FILE
+    path.write_text(json.dumps(dict(sorted(provenance.items())), indent=1) + "\n", encoding="utf-8")
 
 
 def _ensure_holistic_model(model_path: Path) -> Path:
@@ -272,6 +293,7 @@ def fetch_and_build_asl_citizen_pack(
 
     extracted_ok = 0
     extracted_fail = 0
+    provenance = read_provenance(output_pack_dir)
 
     if pending_ids:
         with (
@@ -284,12 +306,12 @@ def fetch_and_build_asl_citizen_pack(
         ):
             for start in range(0, len(pending_ids), batch_size):
                 chunk = pending_ids[start : start + batch_size]
-                tasks: list[tuple[str, list[bytes], str, int]] = []
+                tasks: list[tuple[str, list[tuple[str, bytes]], str, int]] = []
                 for sid in chunk:
-                    blobs: list[bytes] = []
+                    blobs: list[tuple[str, bytes]] = []
                     for member in grouped[sid][:candidates_per_sign]:
                         try:
-                            blobs.append(zf.read(member))
+                            blobs.append((member, zf.read(member)))
                         except (OSError, KeyError, RuntimeError) as exc:
                             print(f"[ASL Citizen] Download retry skipped {member}: {exc}", flush=True)
                     if blobs:
@@ -298,13 +320,20 @@ def fetch_and_build_asl_citizen_pack(
 
                 futures = [pool.submit(_extract_sign_worker, t) for t in tasks]
                 for fut in as_completed(futures):
-                    sid, out_path, _dur_ms, err = fut.result()
+                    sid, out_path, _dur_ms, err, member = fut.result()
                     if out_path is not None:
                         extracted_ok += 1
+                        provenance[sid] = {
+                            "take": member,
+                            "take_index": grouped[sid].index(member) if member in grouped[sid] else None,
+                            "max_width": max_width,
+                            "hand_backend": hand_backend,
+                        }
                     else:
                         extracted_fail += 1
                         print(f"[ASL Citizen] Skipped {sid}: {err}", flush=True)
 
+                write_provenance(output_pack_dir, provenance)
                 done_so_far = min(start + batch_size, len(pending_ids))
                 print(
                     f"[ASL Citizen] Progress {done_so_far}/{len(pending_ids)} "

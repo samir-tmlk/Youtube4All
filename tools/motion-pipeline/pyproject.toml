@@ -43,6 +43,7 @@ youtube4all-record = "motion_pipeline.record_webcam:main"
 youtube4all-import-popsign = "motion_pipeline.importers.popsign_parquet:main"
 youtube4all-fetch-popsign = "motion_pipeline.importers.fetch_popsign:main"
 youtube4all-fetch-asl-citizen = "motion_pipeline.importers.fetch_asl_citizen:main"
+youtube4all-build-full-pack = "motion_pipeline.repairs.build:main"
 
 [tool.uv.sources]
 youtube4all-sign-dsl = { path = "../../packages/sign-dsl/python", editable = true }

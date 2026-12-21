@@ -83,22 +83,55 @@ not allow distributing the data or modified versions of it. So this repo ships t
 the pack, not the pack itself. If you accept the license terms, you can rebuild it on your own machine:
 
 ```bash
+npm install                                    # once, at the repository root (section 2)
 cd tools/motion-pipeline
-uv sync --extra mediapipe
-uv run youtube4all-fetch-asl-citizen --accept-noncommercial-license
+uv sync --extra mediapipe --extra recognition
+uv run youtube4all-build-full-pack --accept-noncommercial-license
 ```
 
-- It streams only one or two short videos per sign from Microsoft's archive (about 1.5 GB instead of
-  46 GB), extracts poses with MediaPipe, retargets them to the avatar, runs the quality checks, deletes each
-  video right away, and merges the starter pack in. Expect it to take hours on a laptop CPU;
-  `--limit 50` makes a quick trial run.
-- The output goes to `datasets/packs/asl-citizen-local/`, which Git ignores. Never commit it. The translator
-  loads it automatically at the next start (`EXTRA_PACKS_ROOT`, default `../../datasets/packs`), and the
-  popup's *Language pack* list then offers it.
-- **Known limitation:** the clips evaluated in this project were then repaired in three local rounds:
-  gaps in hand tracking were filled, arms were moved out of the torso, hand contacts were re-solved,
-  and a few alternate takes were used. Those repairs are recorded but not yet reproducible from this repo,
-  so a rebuilt pack matches the *unrepaired* version.
+This one command fetches the pack, repairs it and checks the result:
+
+1. **Fetch.** It streams only one or two short videos per sign from Microsoft's archive (about 1.5 GB
+   instead of 46 GB), extracts poses with MediaPipe, retargets them to the avatar, runs the quality checks,
+   deletes each video right away, and merges the starter pack in. It also records which take each clip
+   came from. This step takes about 3.5 hours on 4 CPU cores.
+2. **Audit.** Every clip goes through the biomechanical checks, the hand-tracking gap metric, and the
+   extension's sign check: the clip is played through the real motion engine on the realistic avatar,
+   including the movement from and back to rest, and any overlap deeper than 1 cm counts as a visible collision.
+3. **Repairs.** Each repair is a fixed rule, applied in the same order to every sign:
+   - A hand lost for at least 350 ms inside the stroke: the other reserved recordings of the sign are
+     tried. These are the first three training takes of the gloss, never the one already used. A take is
+     kept only if it passes every check, has the same dominant hand and a similar stroke length.
+   - Any other gap of 200 ms or more is reconstructed, and the measured keys are kept.
+   - A preparation or return faster than the joint speed limit is slowed down; the stroke is not changed.
+   - A palm inside the torso gets a small, local upper-arm rotation.
+   - A visible collision gets smooth, local arm rotations (at most 10° per bone) from a fixed numerical search.
+   - If a repair moved a hand away from a contact it had (head, body, other hand or forearm), or pushed it
+     inside, the contact is solved back.
+4. **Revert rule.** Both versions of each sign with a quality repair are rendered on the avatar and scored
+   by the two sign recognizers. A repair that makes a recognizer lose the sign, while no other recognizer
+   gains it, is dropped. Collision repairs are always kept.
+5. **Output.** The pack goes to `datasets/packs/asl-citizen-local/`. The command will not replace an existing
+   pack unless you pass `--overwrite`. Every decision, the configuration and the environment (tool versions,
+   hand backend, video width, git commit, model checksums) are recorded in `datasets/build-full-pack/report.json`
+   and `repairs.csv`. All of this is ignored by Git: never commit it.
+
+Notes:
+- Requirements: Node.js and the npm install for the engine checks. For the revert rule: Chrome, ffmpeg, and
+  both recognizers of the [`models-v2.0` release](https://github.com/samir-tmlk/Youtube4All/releases/tag/models-v2.0)
+  in `datasets/models/` (`sign_recognizer_human_gislr` and `sign_recognizer_human_asl_citizen_2301`, the
+  `.onnx` and `_labels.json` of each; download them as in section 6). Without them, pass `--no-recognition`
+  to skip that step.
+- If the command stops, run it again: every stage is cached in the work folder and reused while its inputs
+  are unchanged. `--base-pack DIR` repairs a pack you already fetched, and `--signs FILE` limits the
+  repairs to a few signs for a trial run. `youtube4all-fetch-asl-citizen` still builds the unrepaired pack alone.
+- `python -m motion_pipeline.repairs.compare --a PACK --b PACK --work DIR [--recognition]` compares two
+  builds sign by sign.
+- The repairs are deterministic: the same fetched clips always give the same pack. The fetch step is not
+  bit-exact across machines or MediaPipe versions, so a rebuild is close to the evaluated pack but not
+  identical to it. See *Verification* below.
+- The translator loads the pack automatically at the next start (`EXTRA_PACKS_ROOT`, default
+  `../../datasets/packs`), and the popup's *Language pack* list then offers it.
 
 ## 6. Recognizer evaluation
 
