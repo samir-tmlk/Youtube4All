@@ -141,6 +141,11 @@
           "minimum": 0.5,
           "maximum": 2.0,
           "default": 1.0
+        },
+        "is_name": {
+          "type": "boolean",
+          "default": false,
+          "description": "Optional (v1.0, additive). True for a word that carries the meaning and must not be lost: a proper name, place, brand, acronym or number. Renderers MUST NOT leave it out and SHOULD sign it at its natural speed."
         }
       },
       "allOf": [

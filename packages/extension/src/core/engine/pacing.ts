@@ -19,7 +19,10 @@
  *   itself, then short spelled words; never content signs, numbers or names),
  *   as interpreters do, and speeds up to
  *   at most `RUSH_SPEED`. Faster signing cannot be read, so past that the lag
- *   grows instead, until the next pause in the speech.
+ *   grows instead, until the next pause in the speech;
+ * - names (`is_name`: names, places, brands, acronyms, numbers) are never left
+ *   out and play at their natural speed: a name spelled fast cannot be read, so
+ *   the catch-up comes from the other signs.
  *
  * Every caption's timing depends only on the captions before it, so the result
  * is the same whatever order translations arrive in, and after any seek.
@@ -73,14 +76,16 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
   const natural = new Map(all.map((t) => [t, naturalMs(t, getClip)]));
 
   const kept = new Set(all);
-  const total = () => [...kept].reduce((a, t) => a + natural.get(t)!, 0);
-  const room = (lag: number) => spokenEnd + lag - start - TOKEN_GAP_MS * (kept.size - 1);
-  const need = (lag: number) => total() / Math.max(1, room(lag));
+  // Names keep their natural length; only the other signs speed up.
+  const fixed = () => [...kept].reduce((a, t) => a + (t.is_name ? natural.get(t)! : 0), 0);
+  const flex = () => [...kept].reduce((a, t) => a + (t.is_name ? 0 : natural.get(t)!), 0);
+  const room = (lag: number) => spokenEnd + lag - start - TOKEN_GAP_MS * (kept.size - 1) - fixed();
+  const need = (lag: number) => flex() / Math.max(1, room(lag));
 
   // Speed, as a multiple of natural, set like a spring: the further behind the
   // signing would end, the faster, up to MAX_SPEED at LAG_MS. It eases into a
   // faster pace instead of jumping when the lag reaches a threshold.
-  const lagAt = (v: number) => start + total() / v + TOKEN_GAP_MS * (kept.size - 1) - spokenEnd;
+  const lagAt = (v: number) => start + fixed() + flex() / v + TOKEN_GAP_MS * (kept.size - 1) - spokenEnd;
   const pull = (v: number) => 1 + (MAX_SPEED - 1) * Math.min(1, Math.max(0, lagAt(v) / LAG_MS)) - v;
   let speed = 1;
   if (pull(1) > 0) {
@@ -109,7 +114,7 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
         .filter((t) => kept.has(t))
         .map((t) => {
           const begin = Math.round(cursor);
-          const end = Math.max(begin + 1, Math.round(cursor + natural.get(t)! / speed));
+          const end = Math.max(begin + 1, Math.round(cursor + natural.get(t)! / (t.is_name ? 1 : speed)));
           cursor = end + TOKEN_GAP_MS;
           return { ...t, start_ms: begin, end_ms: end };
         }),
@@ -122,15 +127,17 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
 /**
  * Tokens in the order they are left out when the signing falls behind: pauses,
  * function signs, adjacent repeats, then spelled words, shortest first (LET
- * before RECIPE). Content signs, numbers and spelled names are never left out,
- * matching the translator's own pruning.
+ * before RECIPE). Content signs and names are never left out: tokens the
+ * translator flagged `is_name`, plus numbers and capitalised words as a hint
+ * when a score carries no flags (older servers, the offline fallback).
  */
 function dropOrder(tokens: SignToken[], sourceText: string): SignToken[] {
   const names = spelledNames(sourceText);
-  const pauses = tokens.filter((t) => t.kind === "pause");
-  const functions = tokens.filter((t) => t.kind === "sign" && FUNCTION_SIGNS.has(t.sign_id));
-  const repeats = tokens.filter((t, i) => t.kind === "sign" && i > 0 && tokens[i - 1]!.kind === "sign" && (tokens[i - 1] as typeof t).sign_id === t.sign_id);
-  const spelled = tokens
+  const droppable = tokens.filter((t) => !t.is_name);
+  const pauses = droppable.filter((t) => t.kind === "pause");
+  const functions = droppable.filter((t) => t.kind === "sign" && FUNCTION_SIGNS.has(t.sign_id));
+  const repeats = tokens.filter((t, i) => !t.is_name && t.kind === "sign" && i > 0 && tokens[i - 1]!.kind === "sign" && (tokens[i - 1] as typeof t).sign_id === t.sign_id);
+  const spelled = droppable
     .filter((t): t is Extract<SignToken, { kind: "fingerspell" }> => t.kind === "fingerspell")
     .filter((t) => !/[0-9]/.test(t.text) && !names.has(t.text.toUpperCase()))
     .sort((a, b) => a.text.length - b.text.length);

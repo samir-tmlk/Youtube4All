@@ -62,7 +62,8 @@
           "end_ms": 4200,
           "locus": "right_near",
           "dominant_hand": "right",
-          "speed_scale": 1.0
+          "speed_scale": 1.0,
+          "is_name": true
         }
       ]
     }

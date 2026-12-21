@@ -45,6 +45,7 @@ for (const clause of score.clauses) {
     assert(tok.end_ms > tok.start_ms, "Token end_ms must exceed start_ms");
     if (tok.kind === "sign") assert(typeof tok.sign_id === "string", "sign token requires sign_id");
     if (tok.kind === "fingerspell") assert(typeof tok.text === "string", "fingerspell token requires text");
+    if ("is_name" in tok) assert(typeof tok.is_name === "boolean", "is_name must be a boolean");
   }
 }
 
