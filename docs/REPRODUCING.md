@@ -89,12 +89,18 @@ uv sync --extra mediapipe --extra recognition
 uv run youtube4all-build-full-pack --accept-noncommercial-license
 ```
 
+> **Status (2026-12-21): not yet verified end to end.** The full repair command has not yet been run
+> against the pack evaluated in this project (revision `5e7096d8b809`). So far: the unit tests pass, the
+> engine checks reproduce that pack's contact distances on the re-solved signs, the fetch step ran in full
+> (2,349 signs), and a 27-sign trial ran up to contact solving. The revert rule and the full run are still to be
+> checked, on a faster machine. Until then, treat the output as close to the evaluated pack, not equal to it.
+
 This one command fetches the pack, repairs it and checks the result:
 
 1. **Fetch.** It streams only one or two short videos per sign from Microsoft's archive (about 1.5 GB
    instead of 46 GB), extracts poses with MediaPipe, retargets them to the avatar, runs the quality checks,
    deletes each video right away, and merges the starter pack in. It also records which take each clip
-   came from. This step takes about 3.5 hours on 4 CPU cores.
+   came from. This step took 1.5 hours on a MacBook with an 8-core Apple silicon CPU, using 4 workers.
 2. **Audit.** Every clip goes through the biomechanical checks, the hand-tracking gap metric, and the
    extension's sign check: the clip is played through the real motion engine on the realistic avatar,
    including the movement from and back to rest, and any overlap deeper than 1 cm counts as a visible collision.
@@ -116,6 +122,24 @@ This one command fetches the pack, repairs it and checks the result:
    hand backend, video width, git commit, model checksums) are recorded in `datasets/build-full-pack/report.json`
    and `repairs.csv`. All of this is ignored by Git: never commit it.
 
+Run time and cores (measured on that MacBook; the command is meant for a faster machine):
+- `--workers N` (default 4): MediaPipe processes for the fetch and the alternate takes, one core each.
+- `--engine-workers N` (default 4): Node.js processes for the engine checks and solvers, one core each.
+  On a desktop with 8 or more cores, try `--workers 6 --engine-workers 8`.
+- Engine check: about 0.2 s per sign per process, so a few minutes for all 2,349 signs.
+- Each solved sign takes about 4.5 minutes on one free core, and 7 to 16 minutes when the cores are shared.
+  In the 27-sign trial, 9 signs needed a collision solve and 3 a contact solve. The number of solved signs
+  sets most of the run time: for example, 150 solves with 8 engine workers take about 1.5 hours.
+- The revert rule renders each repaired sign twice (about 0.6 s per video, using the GPU through Chrome),
+  then scores the videos with each recognizer.
+- Expect several hours in total on a laptop, and less on a desktop.
+
+Windows: the command is the same (`uv run youtube4all-build-full-pack ...`, from `tools\motion-pipeline`).
+The code calls `node` directly, never through `npm`, and passes every path as an argument, so spaces and
+backslashes are fine. Node.js and ffmpeg must be on `PATH`. Chrome is found at its default install path;
+otherwise set `CHROME` to `chrome.exe`. Keep the repository on a local disk: the work folder holds
+thousands of small files. This has not been tested on Windows yet.
+
 Notes:
 - Requirements: Node.js and the npm install for the engine checks. For the revert rule: Chrome, ffmpeg, and
   both recognizers of the [`models-v2.0` release](https://github.com/samir-tmlk/Youtube4All/releases/tag/models-v2.0)
@@ -129,7 +153,7 @@ Notes:
   builds sign by sign.
 - The repairs are deterministic: the same fetched clips always give the same pack. The fetch step is not
   bit-exact across machines or MediaPipe versions, so a rebuild is close to the evaluated pack but not
-  identical to it. See *Verification* below.
+  identical to it (see the status note above).
 - The translator loads the pack automatically at the next start (`EXTRA_PACKS_ROOT`, default
   `../../datasets/packs`), and the popup's *Language pack* list then offers it.
 

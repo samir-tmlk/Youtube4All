@@ -24,10 +24,12 @@ def render(pack_dir: Path, signs: list[str], out_dir: Path, log: Path) -> Path:
         return out_dir
     signs_file = out_dir / "signs.txt"
     signs_file.write_text("\n".join(signs) + "\n", encoding="utf-8")
-    npm = shutil.which("npm")
-    if npm is None:
-        raise RuntimeError("npm is required to render videos")
-    cmd = [npm, "run", "capture", "--", "--pack", str(pack_dir), "--signs-file", str(signs_file)]
+    # Node directly rather than `npm run capture`: npm is a .cmd shim on Windows.
+    node = shutil.which("node")
+    if node is None:
+        raise RuntimeError("Node.js is required to render videos")
+    script = EXTENSION_DIR / "scripts" / "capture-avatar.mjs"
+    cmd = [node, str(script), "--pack", str(pack_dir), "--signs-file", str(signs_file)]
     cmd += ["--view", "webcam", "--out", str(out_dir)]
     with log.open("w", encoding="utf-8") as out:
         done = subprocess.run(

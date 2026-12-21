@@ -114,6 +114,7 @@ def solve_job(
     ref: Path | None = None,
     targets: list[dict[str, Any]] | None = None,
     window: str = "overlap",
+    max_deg: float | None = None,
 ) -> dict[str, Any]:
     """One solver job with the configured search settings."""
     job: dict[str, Any] = {
@@ -124,7 +125,7 @@ def solve_job(
         "targets": targets or [],
         "cap_m": cfg.solve_cap_m,
         "window": window,
-        "max_deg": cfg.solve_max_deg,
+        "max_deg": cfg.solve_max_deg if max_deg is None else max_deg,
         "falloff_ms": cfg.solve_falloff_ms,
         "penalty": cfg.solve_penalty,
         "iterations": cfg.solve_iterations,

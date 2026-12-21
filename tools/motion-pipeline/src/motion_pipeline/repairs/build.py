@@ -452,6 +452,37 @@ class Build:
                 continue
             d["collision_cleared"] = True
             self.current[s] = write_clip(read_clip(solved[s]), out_dir / f"{s}.signclip.json")
+        # Second chance: both arms, with a wider limit, from the clip before the first solve.
+        wide_dir = self.ensure(self.stage / "clear_wide")
+        wide_jobs = [
+            engine.solve_job(
+                s,
+                self.state(s),
+                wide_dir / f"{s}.signclip.json",
+                arm_bones(["right", "left"]),
+                cfg,
+                max_deg=cfg.retry_max_deg,
+            )
+            for s in failed
+        ]
+        if wide_jobs:
+            self.log(f"{len(wide_jobs)} collisions solved again with both arms")
+        wide_report = self.solve("clear_wide", wide_jobs)
+        wide_solved = {j["sign"]: Path(j["out"]) for j in wide_jobs}
+        wide_check = self.measured("after_clear_wide", wide_solved)
+        still = []
+        for s in failed:
+            d = self.decisions[s]
+            visible = visible_kinds(wide_check[s])
+            d["steps"].append(
+                {"step": "clear_wide", **wide_report.get(s, {}), "visible_after": visible}
+            )
+            if visible:
+                still.append(s)
+                continue
+            d["collision_cleared"] = True
+            self.current[s] = write_clip(read_clip(wide_solved[s]), wide_solved[s])
+        failed = still
         # A collision the solver cannot clear tries the alternate takes, which must play without one.
         retry = {
             s: t

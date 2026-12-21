@@ -75,6 +75,8 @@ class RepairConfig:
     """Overlaps deeper than this look like a collision (the extension's sign check)."""
     solve_cap_m: float = 0.009
     solve_max_deg: float = 10.0
+    retry_max_deg: float = 20.0
+    """A collision the first solve cannot clear is solved again with both arms and this limit."""
     solve_falloff_ms: int = 240
     solve_penalty: float = 20000.0
     solve_iterations: int = 300
