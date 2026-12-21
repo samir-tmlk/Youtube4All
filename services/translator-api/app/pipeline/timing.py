@@ -129,6 +129,7 @@ def _prune_overcrowded_clauses(
     budget_ms: int,
     source_text: str,
     available_ms: int,
+    fallback: bool = False,
 ) -> list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]:
     """Rank removable tokens by meaning, then emit the survivors in source order."""
     count = sum(len(tokens) for _, tokens in clauses)
@@ -149,10 +150,19 @@ def _prune_overcrowded_clauses(
 
     # Ties are removed from the end. Reserve the overrun and compression
     # allowance for lexical signs, rather than spending it on optional spelling.
-    pause, function, repeat, spelling, content = range(5)
+    pause, function, repeat, spelling, context, content = range(6)
+    # Only the word-for-word fallback needs compression here. A model has
+    # already chosen its concepts. Keep mixed cues and clause boundaries intact.
+    compact = fallback and continuous and len(clauses) == 1
+    # Match the prompt. A name restored by ensure_names must not displace
+    # the object in a short phrase such as "I love you Eman".
+    name_count = sum(tok.is_name for _, tokens in clauses for tok, _ in tokens)
     candidates = []
     for ci, (_, tokens) in enumerate(clauses):
         seen = set()
+        ids = [tok.sign_id for tok, _ in tokens]
+        # Never erase the direction of a verb ("I help you" vs "you help me").
+        roles = sum(sid in {"I", "YOU", "WE", "ME", "HE", "SHE", "THEY", "HESHEIT"} for sid in ids)
         for ti, (tok, _) in enumerate(tokens):
             text = tok.text or ""
             if tok.is_name or any(ch.isdigit() for ch in tok.sign_id or ""):
@@ -169,6 +179,12 @@ def _prune_overcrowded_clauses(
                 rank = function
             elif tok.sign_id in seen:
                 rank = repeat
+            elif compact and (
+                tok.sign_id in {"MY", "YOUR", "OUR", "MUCH"}
+                or (roles == 1 and tok.sign_id in {"I", "WE", "YOU"} and ti < len(ids) - 1)
+                or (len(ids) > 2 and tok.sign_id in {"NOW", "PLEASE", "TOGETHER"})
+            ):
+                rank = context
             else:
                 seen.add(tok.sign_id)
                 rank = content
@@ -178,7 +194,9 @@ def _prune_overcrowded_clauses(
     for rank, length, neg_ci, neg_ti in sorted(candidates):
         if duration <= budget_ms or count <= 1:
             break
-        if rank == content and (count <= 3 or duration <= available_ms * _MAX_COMFORTABLE_SPEED):
+        if rank == content and (
+            count - name_count <= 3 or duration <= available_ms * _MAX_COMFORTABLE_SPEED
+        ):
             break
         # A long unknown can carry the point of a short phrase ("I need insulin").
         if (
@@ -284,6 +302,7 @@ def align_draft_to_cue(
     entries_by_id: dict[str, LexiconEntry],
     stroke_durations_by_id: dict[str, int] | None = None,
     next_cue_start_ms: int | None = None,
+    fallback: bool = False,
 ) -> SignScore:
     """Convert an untimed LlmScoreDraft into a contract-valid, time-aligned SignScore."""
     cue_start = cue.start_ms
@@ -328,6 +347,7 @@ def align_draft_to_cue(
         budget_ms=cue_window_ms,
         source_text=cue.text,
         available_ms=max_available_ms,
+        fallback=fallback,
     )
 
     flat_durations = [dur for _, toks in sanitized_clauses for _, dur in toks]

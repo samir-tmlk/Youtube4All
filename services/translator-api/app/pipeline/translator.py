@@ -221,6 +221,10 @@ def heuristic_translate_draft(
 
             word = words[i]
             lower = word.lower()
+            # The lexicon also uses AM for morning. A copula adds no sign.
+            if lower == "am" and i and words[i - 1].lower() == "i":
+                i += 1
+                continue
             entry = _lookup_with_stem(retriever, pack_id, word)
             if entry is not None:
                 locus = "addressee" if entry.sign_id in ("YOU", "HELLO") else (
@@ -552,6 +556,7 @@ class TranslationPipeline:
         draft = ensure_names(draft, cleaned)
         score = align_draft_to_cue(
             draft=draft,
+            fallback=fallback_warning is not None,
             cue=cue,
             target_language=target_language,
             entries_by_id=pack.entries_by_id,

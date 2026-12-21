@@ -73,11 +73,17 @@ def _ids(tokens: list[dict]) -> list[str]:
 
 
 def test_name_the_llm_forgot_is_spelled_back_after_the_word_before_it() -> None:
-    # The user's repro: a 2.08 s line leaves the LLM 3 tokens, it emits I LOVE YOU and drops Eman.
+    # A name restored after translation must not displace YOU, even without slack.
     tokens = _translate(_StubLlm(_draft([_sign("I"), _sign("LOVE"), _sign("YOU")], ["Eman"])), "I love you Eman")
     assert _ids(tokens) == ["I", "LOVE", "YOU", "EMAN"]
     assert tokens[-1]["is_name"] is True
     assert all("is_name" not in tok for tok in tokens[:-1])
+    short = _translate(
+        _StubLlm(_draft([_sign("I"), _sign("LOVE"), _sign("YOU")], ["Eman"])),
+        "I love you Eman",
+        end=1650,
+    )
+    assert _ids(short) == ["I", "LOVE", "YOU", "EMAN"]
 
 
 def test_lowercase_caption_names_are_flagged_kept_and_ordered() -> None:
@@ -142,6 +148,7 @@ def test_prompt_and_schema_ask_for_names() -> None:
     system = messages[0]["content"]
     assert "NOT counting names" in system
     assert "AT MOST 2 tokens" in system
+    assert "keep who acts on whom" in system
     assert "Never paraphrase, shorten or omit a name" in system
     assert "at most 1 per caption" not in system
     schema = build_dynamic_response_schema(["I", "LOVE", "YOU"])["schema"]
