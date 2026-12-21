@@ -16,9 +16,10 @@
  *   lag, reaching `MAX_SPEED` at `LAG_MS` behind;
  * - to stay within `HARD_LAG_MS`, it first leaves out what carries least
  *   (pauses, function signs such as FOR or THAT, a sign repeated right after
- *   itself, then short spelled words; never content signs, numbers or names),
- *   then applies the same speed cap. Any remaining lag
- *   grows instead, until the next pause in the speech;
+ *   itself, then short spelled words);
+ * - if even the fastest readable playback would exceed MAX_LAG_MS, skip
+ *   the oldest remaining material until the rest fits. Names, numbers and
+ *   negations can exceed the ceiling and always survive;
  * - names (`is_name`: names, places, brands, acronyms, numbers) are never left
  *   out and play at their natural speed: a name spelled fast cannot be read, so
  *   the catch-up comes from the other signs.
@@ -37,6 +38,8 @@ export const LAG_MS = 1200;
 export const MAX_SPEED = 1.25;
 /** Lag the signing tries hard not to exceed (ms). */
 export const HARD_LAG_MS = 2500;
+/** Maximum backlog before skipping old content, in milliseconds. */
+export const MAX_LAG_MS = 6000;
 /** Low-information signs, left out first when the signing falls behind (as in the translator). */
 const FUNCTION_SIGNS = new Set(
   "AND FOR THE A AN TO OF IN ON AT WITH THAT THIS THESE THOSE IS ARE WAS WERE BE BEEN OR BUT SO THEN IF AS BY FROM ABOUT ALSO VERY JUST REALLY WELL OKAY MAYBE STILL EVEN ONLY TOO INTO OVER".split(" "),
@@ -83,10 +86,21 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
   const lagAt = (v: number) =>
     start + [...kept].reduce((sum, t) => sum + duration(t, v), 0) + TOKEN_GAP_MS * (kept.size - 1) - spokenEnd;
   if (lagAt(1) > HARD_LAG_MS) {
-    for (const t of dropOrder(all, score.source_text)) {
+    const names = spelledNames(score.source_text);
+    const droppable = all.filter((t) => canDrop(t, names));
+    for (const t of dropOrder(all, droppable)) {
       if (lagAt(1) <= HARD_LAG_MS || kept.size === 1) break;
       kept.delete(t);
     }
+
+    // Work in whole milliseconds, including the gap removed with each token.
+    // Reuse the previous end for a skipped cue so it adds no phantom gap.
+    let excess = lagAt(MAX_SPEED) - MAX_LAG_MS;
+    for (const t of droppable) {
+      if (excess <= 0) break;
+      if (kept.delete(t)) excess -= duration(t, MAX_SPEED) + TOKEN_GAP_MS;
+    }
+    if (!kept.size) return { score: { ...score, clauses: [] }, end: prevEnd ?? spoken - CUE_GAP_MS };
   }
 
   // Speed, as a multiple of natural, set like a spring: the further behind the
@@ -102,7 +116,8 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
       if (pull(mid) > 0) lo = mid;
       else hi = mid;
     }
-    speed = lo;
+    // Rounding up a near-maximum duration can otherwise miss the ceiling by 1 ms.
+    speed = lagAt(lo) > MAX_LAG_MS ? MAX_SPEED : lo;
   }
 
   let cursor = start;
@@ -123,28 +138,25 @@ export function paceScore(score: SignScore, prevEnd: number | null, getClip: Get
   return { score: { ...score, cue_end_ms: Math.max(score.cue_end_ms, end), clauses }, end };
 }
 
-/**
- * Tokens in the order they are left out when the signing falls behind: pauses,
- * function signs, adjacent repeats, then spelled words, shortest first (LET
- * before RECIPE). Content signs and names are never left out: tokens the
- * translator flagged `is_name`, plus numbers and capitalised words as a hint
- * when a score carries no flags (older servers, the offline fallback).
- */
-function dropOrder(tokens: SignToken[], sourceText: string): SignToken[] {
-  const names = spelledNames(sourceText);
-  const canDrop = (t: SignToken) => {
-    if (t.is_name) return false;
-    if (t.kind === "pause") return true;
-    const word = t.kind === "sign" ? t.sign_id : t.text.toUpperCase();
-    return !/^(NOT|NO|NEVER)$|[0-9]/.test(word);
-  };
-  const droppable = tokens.filter(canDrop);
+function canDrop(t: SignToken, names: Set<string>): boolean {
+  if (t.is_name) return false;
+  if (t.kind === "pause") return true;
+  const word = t.kind === "sign" ? t.sign_id : t.text.toUpperCase();
+  if (t.kind === "fingerspell" && names.has(word)) return false;
+  return !/^(NOT|NO|NEVER)$|[0-9]/.test(word);
+}
+
+/** Optional material first. The ceiling handles the remaining content in source order. */
+function dropOrder(tokens: SignToken[], droppable: SignToken[]): SignToken[] {
   const pauses = droppable.filter((t) => t.kind === "pause");
   const functions = droppable.filter((t) => t.kind === "sign" && FUNCTION_SIGNS.has(t.sign_id));
-  const repeats = tokens.filter((t, i) => canDrop(t) && t.kind === "sign" && i > 0 && tokens[i - 1]!.kind === "sign" && (tokens[i - 1] as typeof t).sign_id === t.sign_id);
+  const optional = new Set(droppable);
+  const repeats = tokens.filter((t, i) => {
+    const prev = tokens[i - 1];
+    return optional.has(t) && t.kind === "sign" && prev?.kind === "sign" && prev.sign_id === t.sign_id;
+  });
   const spelled = droppable
     .filter((t): t is Extract<SignToken, { kind: "fingerspell" }> => t.kind === "fingerspell")
-    .filter((t) => !names.has(t.text.toUpperCase()))
     .sort((a, b) => a.text.length - b.text.length);
   return [...new Set([...pauses, ...functions, ...repeats, ...spelled])];
 }
@@ -181,7 +193,9 @@ export class TrackPacer {
   add(score: SignScore): SignScore[] {
     this.raw = this.raw.filter((s) => s.cue_id !== score.cue_id);
     this.paced.delete(score.cue_id);
-    let at = this.raw.findIndex((s) => s.cue_start_ms > score.cue_start_ms);
+    let at = this.raw.findIndex((s) =>
+      s.cue_start_ms > score.cue_start_ms || (s.cue_start_ms === score.cue_start_ms && s.cue_id > score.cue_id),
+    );
     if (at < 0) at = this.raw.length;
     this.raw.splice(at, 0, score);
 

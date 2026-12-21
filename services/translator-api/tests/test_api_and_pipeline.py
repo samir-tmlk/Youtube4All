@@ -1086,3 +1086,32 @@ def test_dense_fallback_preserves_direction_and_does_not_sign_copula_as_morning(
     assert words[3] == ["NOT", "HUNGRY"]
     assert scores[3]["clauses"][0]["non_manual"]["negation"]
     assert words[4] == ["I", "LOVE", "YOU", "EMAN"]
+
+
+def test_fallback_limits_continuous_fast_speech_but_keeps_short_phrases() -> None:
+    from app.pipeline.timing import _prune_overcrowded_clauses
+
+    signs = ["MOM", "HELP", "DAD", "HOME", "TODAY"]
+    tokens = [(LlmTokenDraft(kind="sign", sign_id=s), 665) for s in signs]
+
+    def kept(ms: int, gap: int = 0, fallback: bool = True) -> list[str | None]:
+        result = _prune_overcrowded_clauses(
+            [(NonManualMarkers(), tokens)],
+            budget_ms=ms,
+            available_ms=ms + gap,
+            source_text="my mom is going to help my dad come back home today",
+            fallback=fallback,
+        )
+        return [t.sign_id or t.text for _, items in result for t, _ in items]
+
+    assert kept(2000) == signs[:3]
+    assert kept(3000) == signs[:3]
+    assert kept(4000) == signs[:4]
+    assert kept(4000, gap=300) == signs
+    assert kept(4000, fallback=False) == signs
+    tokens.extend([
+        (LlmTokenDraft(kind="sign", sign_id="PARIS", is_name=True), 665),
+        (LlmTokenDraft(kind="sign", sign_id="NOT"), 665),
+        (LlmTokenDraft(kind="fingerspell", text="42"), 600),
+    ])
+    assert kept(1000) == ["MOM", "PARIS", "NOT", "42"]

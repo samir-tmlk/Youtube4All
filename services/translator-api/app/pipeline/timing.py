@@ -142,7 +142,16 @@ def _prune_overcrowded_clauses(
 
     duration = sum(cost(ms) for _, tokens in clauses for _, ms in tokens)
     duration += _DEFAULT_GAP_MS * max(0, count - 1)
-    if duration <= budget_ms:
+    # Match the model's one concept per second for word-by-word fallback.
+    # Give a short phrase three slots and reserve extra slots for names.
+    name_count = sum(tok.is_name for _, tokens in clauses for tok, _ in tokens)
+    # Keep the stroke budget alone below 150 words/minute or with a pause.
+    fast = len(source_text.split()) * 1000 > 2.5 * budget_ms
+    continuous_speech = available_ms - budget_ms < 100
+    limit = count
+    if fallback and fast and continuous_speech:
+        limit = max(3, round(budget_ms / 1000)) + name_count
+    if duration <= budget_ms and count <= limit:
         return clauses
 
     # Sanitized tokens are uppercase. Recover name hints from the original caption.
@@ -154,9 +163,6 @@ def _prune_overcrowded_clauses(
     # Only the word-for-word fallback needs compression here. A model has
     # already chosen its concepts. Keep mixed cues and clause boundaries intact.
     compact = fallback and continuous and len(clauses) == 1
-    # Match the prompt. A name restored by ensure_names must not displace
-    # the object in a short phrase such as "I love you Eman".
-    name_count = sum(tok.is_name for _, tokens in clauses for tok, _ in tokens)
     candidates = []
     for ci, (_, tokens) in enumerate(clauses):
         seen = set()
@@ -192,10 +198,11 @@ def _prune_overcrowded_clauses(
 
     removed: set[tuple[int, int]] = set()
     for rank, length, neg_ci, neg_ti in sorted(candidates):
-        if duration <= budget_ms or count <= 1:
+        if (duration <= budget_ms and count <= limit) or count <= 1:
             break
         if rank == content and (
-            count - name_count <= 3 or duration <= available_ms * _MAX_COMFORTABLE_SPEED
+            count - name_count <= 3
+            or (count <= limit and duration <= available_ms * _MAX_COMFORTABLE_SPEED)
         ):
             break
         # A long unknown can carry the point of a short phrase ("I need insulin").

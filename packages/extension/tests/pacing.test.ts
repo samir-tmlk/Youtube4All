@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SignClip, SignScore, SignToken } from "@youtube4all/sign-dsl";
 import { describe, expect, it } from "vitest";
-import { LAG_MS, MAX_SPEED, TrackPacer, naturalMs, paceScore, paceTrack } from "@/core/engine/pacing";
+import { LAG_MS, MAX_LAG_MS, MAX_SPEED, TrackPacer, naturalMs, paceScore, paceTrack } from "@/core/engine/pacing";
 
 const load = (id: string) =>
   JSON.parse(readFileSync(resolve(__dirname, `../../../packs/asl-starter/clips/${id}.signclip.json`), "utf8")) as SignClip;
@@ -73,7 +73,7 @@ describe("pacing", () => {
     for (const t of kept) expect(speed(t)).toBeLessThanOrEqual(MAX_SPEED + 0.01);
   });
 
-  it("leaves out short spelled words first and never names, numbers or content signs", () => {
+  it("leaves out short spelled words first and keeps names, numbers and content below the ceiling", () => {
     const spell = (text: string): SignToken =>
       ({ kind: "fingerspell", text, start_ms: 0, end_ms: 400, locus: "right_near", dominant_hand: "right" }) as SignToken;
     const base = cue("c", 0, 400, ["HELLO"]);
@@ -124,8 +124,51 @@ describe("pacing", () => {
     const ids = ["HELLO", "MOM", "NO", "NO", "NEVER", "NOT", "7", "7"];
     const dense = cue("dense", 0, 500, ids);
     const kept = tokens(paceScore(dense, 5000, () => getClip("HELLO")).score);
-    expect(kept.map((t) => t.kind === "sign" && t.sign_id)).toEqual(ids);
+    expect(kept.map((t) => t.kind === "sign" && t.sign_id)).toEqual(ids.slice(2));
     for (const t of kept) expect(t.end_ms - t.start_ms).toBeGreaterThanOrEqual(600);
+  });
+
+  it("bounds dense speech and rebuilds the same schedule after a seek or late arrival", () => {
+    const raw = Array.from({ length: 60 }, (_, i) =>
+      cue(String(i), i * 850, (i + 1) * 850, ["HELLO", "MOM", "HELLO"]),
+    );
+    const paced = paceTrack(raw, getClip);
+    for (const [i, s] of paced.entries()) {
+      for (const t of tokens(s)) {
+        expect(t.end_ms).toBeLessThanOrEqual(raw[i]!.cue_end_ms + MAX_LAG_MS);
+        expect(t.end_ms - t.start_ms).toBeGreaterThanOrEqual(600);
+      }
+    }
+    expect(paced.flatMap(tokens).length).toBeLessThan(3 * raw.length);
+    const pacer = new TrackPacer(getClip);
+    for (const s of [...raw].reverse()) pacer.add(s);
+    expect(pacer.scores()).toEqual(paced);
+    pacer.clear();
+    for (const s of [...raw.slice(30), ...raw.slice(0, 30)]) pacer.add(s);
+    expect(pacer.scores()).toEqual(paced);
+  });
+
+  it("skips the oldest signs first and charges no gap for a completely skipped cue", () => {
+    const s = cue("c", 0, 500, ["MOM", "HELLO", "MOM"]);
+    const clip = () => getClip("HELLO");
+    const result = paceScore(s, 5150, clip);
+    expect(tokens(result.score).map((t) => t.kind === "sign" && t.sign_id)).toEqual(["HELLO", "MOM"]);
+    const skipped = paceScore(s, 6400, clip);
+    expect(tokens(skipped.score)).toEqual([]);
+    expect(skipped.end).toBe(6400);
+    const fresh = cue("next", 8000, 10000, ["HELLO", "MOM"]);
+    expect(tokens(paceScore(fresh, skipped.end, clip).score).map((t) => [t.start_ms, t.end_ms]))
+      .toEqual([[8000, 8665], [8730, 9395]]);
+  });
+
+  it("allows protected tokens alone to exceed the ceiling", () => {
+    const s = cue("c", 0, 500, ["HELLO", "MOM", "NOT", "NO", "NEVER", "7", "HELLO"]);
+    tokens(s)[1]!.is_name = true;
+    const result = paceScore(s, 6500, () => getClip("HELLO"));
+    const kept = tokens(result.score);
+    expect(kept.map((t) => t.kind === "sign" && t.sign_id)).toEqual(["MOM", "NOT", "NO", "NEVER", "7"]);
+    expect(kept[0]!.end_ms - kept[0]!.start_ms).toBe(665);
+    expect(result.end).toBeGreaterThan(s.cue_end_ms + MAX_LAG_MS);
   });
 
   it("gives the same timing whatever order translations arrive in, and reports what moved", () => {
