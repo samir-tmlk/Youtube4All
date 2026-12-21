@@ -65,6 +65,8 @@ class SignToken(BaseModel):
     locus: SpatialLocus = "center"
     dominant_hand: DominantHand = "right"
     speed_scale: float = Field(default=1.0, ge=0.5, le=2.0)
+    # A name, place, brand, acronym or number: never left out, signed at natural speed.
+    is_name: bool | None = None
 
     @model_validator(mode="after")
     def validate_token_constraints(self) -> SignToken:

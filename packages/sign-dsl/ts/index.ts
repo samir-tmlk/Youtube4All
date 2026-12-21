@@ -47,6 +47,8 @@ export interface SignTokenBase {
   locus: SpatialLocus;
   dominant_hand?: DominantHand;
   speed_scale?: number;
+  /** A name, place, brand, acronym or number: never left out, signed at natural speed. */
+  is_name?: boolean;
 }
 
 export interface LexicalSignToken extends SignTokenBase {

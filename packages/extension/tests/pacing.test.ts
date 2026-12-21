@@ -95,6 +95,31 @@ describe("pacing", () => {
     expect(kept({ ...dense, source_text: "HELLO ALEXANDRA LET RECIPE 7 WHEN" })).not.toContain("ALEXANDRA");
   });
 
+  it("never leaves out flagged names and plays them at natural speed, even in lowercase captions", () => {
+    const spell = (text: string, is_name = false): SignToken =>
+      ({ kind: "fingerspell", text, start_ms: 0, end_ms: 400, locus: "right_near", dominant_hand: "right", ...(is_name ? { is_name } : {}) }) as SignToken;
+    const base = cue("c", 0, 1200, ["HELLO", "MOM", "HELLO"]);
+    const flagged: SignScore = {
+      ...base,
+      source_text: "hello alexandra mom let recipe when hello",
+      clauses: [{ ...base.clauses[0]!, tokens: [...tokens(base).slice(0, 1), spell("ALEXANDRA", true), ...tokens(base).slice(1, 2), spell("LET"), spell("RECIPE"), spell("WHEN"), ...tokens(base).slice(2)] }],
+    };
+    const out = tokens(paceScore(flagged, 2400, getClip).score);
+    const name = out.find((t) => t.kind === "fingerspell" && t.text === "ALEXANDRA");
+    expect(name).toBeDefined();
+    expect(name!.end_ms - name!.start_ms).toBeCloseTo(naturalMs(name!, getClip), -1);
+    // The others caught up instead: something was left out or sped up.
+    const others = out.filter((t) => t !== name);
+    expect(others.length < 6 || others.some((t) => speed(t) > 1.05)).toBe(true);
+    // Without the flag, the same lowercase name is just a long spelled word and can go.
+    const unflagged = { ...flagged, clauses: [{ ...flagged.clauses[0]!, tokens: tokens(flagged).map((t) => ({ ...t, is_name: undefined })) }] };
+    const heavy = { ...unflagged, clauses: [{ ...unflagged.clauses[0]!, tokens: [...tokens(unflagged), ...tokens(unflagged)] }] };
+    expect(tokens(paceScore(heavy, 2400, getClip).score).filter((t) => t.kind === "fingerspell" && t.text === "ALEXANDRA").length).toBeLessThan(2);
+    // Flagged twice in a much denser caption: both survive.
+    const heavyFlagged = { ...flagged, clauses: [{ ...flagged.clauses[0]!, tokens: [...tokens(flagged), ...tokens(flagged)] }] };
+    expect(tokens(paceScore(heavyFlagged, 2400, getClip).score).filter((t) => t.kind === "fingerspell" && t.text === "ALEXANDRA")).toHaveLength(2);
+  });
+
   it("gives the same timing whatever order translations arrive in, and reports what moved", () => {
     const scores = [cue("a", 0, 600, ["HELLO", "MOM"]), cue("b", 700, 1300, ["HELLO"]), cue("c", 9000, 9800, ["MOM"])];
     const pacer = new TrackPacer(getClip);
