@@ -11,7 +11,11 @@
  * out (`weights`) so it is gone when either sign is being made.
  *
  * Only forearm-forearm and forearm-hand overlap counts. Hand-to-hand contact is
- * meaningful in ASL (MORE, FRIEND) and is left alone.
+ * meaningful in ASL (MORE, FRIEND) and is left alone. A hand resting on the
+ * other forearm or elbow is meaningful too (FRINGE, COUNTRY, ITCH, POOR): its
+ * centre line is only ~4.5 cm from the forearm's, so hand-forearm pairs have
+ * their own, closer limits. They are moved only when the hand goes into the
+ * arm, and only until it touches it.
  */
 
 import { type Quat, type Vec3, clamp, vAdd, vDot, vLength, vScale, vSub } from "../math/quat";
@@ -32,10 +36,14 @@ export function finish<T>(steps: Steps<T>): T {
   }
 }
 
-/** Center lines closer than this (m) mean the arms are visibly inside each other. */
+/** Forearm center lines closer than this (m) mean the arms are visibly inside each other. */
 export const ARM_OVERLAP_M = 0.055;
-/** Center-line distance (m) after the correction: about two forearm radii. */
+/** Forearm center-line distance (m) after the correction: about two forearm radii. */
 export const ARM_CLEARANCE_M = 0.075;
+/** Hand to forearm center lines closer than this (m): the hand is ~1.5 cm into the arm. */
+export const HAND_OVERLAP_M = 0.03;
+/** Hand to forearm center-line distance (m) after the correction: the palm just touches. */
+export const HAND_CLEARANCE_M = 0.045;
 const STEP_M = 0.01;
 const MAX_FORWARD_M = 0.2;
 /** Only used when the front arm runs out of reach (signs directed at the viewer). */
@@ -87,15 +95,26 @@ function armSegments(side: Side, bones: Bones): { forearm: Segment; hand: Segmen
   };
 }
 
-/** Closest the arms get (m), ignoring hand-to-hand contact. */
-export function armDistance(bones: Bones): number {
+/** Closest the forearms get, and closest a hand gets to the other forearm (m). Hand-to-hand is ignored. */
+export function armDistances(bones: Bones): { arms: number; hand: number } {
   const r = armSegments("right", bones);
   const l = armSegments("left", bones);
-  return Math.min(
-    segmentDistance(r.forearm, l.forearm),
-    segmentDistance(r.forearm, l.hand),
-    segmentDistance(r.hand, l.forearm),
-  );
+  return {
+    arms: segmentDistance(r.forearm, l.forearm),
+    hand: Math.min(segmentDistance(r.forearm, l.hand), segmentDistance(r.hand, l.forearm)),
+  };
+}
+
+/** How far (m) the arms are from overlapping: negative when one is inside the other. */
+export function armOverlap(bones: Bones): number {
+  const { arms, hand } = armDistances(bones);
+  return Math.min(arms - ARM_OVERLAP_M, hand - HAND_OVERLAP_M);
+}
+
+/** How far (m) the arms are past the clearance a correction aims for: >= 0 once clear. */
+function armMargin(bones: Bones): number {
+  const { arms, hand } = armDistances(bones);
+  return Math.min(arms - ARM_CLEARANCE_M, hand - HAND_CLEARANCE_M);
 }
 
 export function applySeparation(bones: Record<string, Quat>, sep: ArmSeparation, weight = 1): void {
@@ -136,25 +155,27 @@ export function* separationSearch(
     settle(moved);
     return moved;
   };
-  const overlapping = poses.map((b) => settled(b)).filter((b) => armDistance(b) < ARM_OVERLAP_M);
+  const start = poses.map((b) => settled(b));
+  const overlapping = start.filter((b) => armOverlap(b) < 0);
   if (overlapping.length === 0) return null;
   const depth = (side: Side, b: Bones) => worldTransform(armBones(side).hand, b).position[2];
   const leftLead = overlapping.reduce((sum, b) => sum + depth("left", b) - depth("right", b), 0) / overlapping.length;
   const side: Side = leftLead > LEFT_IN_FRONT_M ? "left" : "right";
 
   let best: ArmSeparation = { side, forward: 0, backward: 0 };
-  let bestDistance = 0;
+  const startMargin = Math.min(...start.map(armMargin));
+  let bestMargin = startMargin;
   /** Keeps `sep` if it is an improvement; true once the arms are clear. */
   const tryOffset = (sep: ArmSeparation): boolean => {
-    let distance = Infinity;
-    for (let i = 0; i < poses.length && distance > bestDistance; i++) {
-      distance = Math.min(distance, armDistance(settled(poses[i]!, sep, weights?.[i])));
+    let margin = Infinity;
+    for (let i = 0; i < poses.length && margin > bestMargin; i++) {
+      margin = Math.min(margin, armMargin(settled(poses[i]!, sep, weights?.[i])));
     }
-    if (distance > bestDistance + 1e-4) {
+    if (margin > bestMargin + 1e-4) {
       best = sep;
-      bestDistance = distance;
+      bestMargin = margin;
     }
-    return distance >= ARM_CLEARANCE_M;
+    return margin >= 0;
   };
   for (let cm = 1; cm * STEP_M <= MAX_FORWARD_M + 1e-9; cm++) {
     if (tryOffset({ side, forward: cm * STEP_M, backward: 0 })) return best;
@@ -182,5 +203,5 @@ export function* separationSearch(
       }
     }
   }
-  return bestDistance > 0 ? best : null;
+  return bestMargin > startMargin ? best : null;
 }

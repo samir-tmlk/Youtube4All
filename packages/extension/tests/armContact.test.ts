@@ -2,12 +2,22 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SignClip, SpatialLocus } from "@youtube4all/sign-dsl";
 import { describe, expect, it } from "vitest";
-import { ARM_OVERLAP_M, armDistance, findSeparation, segmentDistance } from "@/core/engine/armContact";
+import {
+  HAND_CLEARANCE_M,
+  HAND_OVERLAP_M,
+  applySeparation,
+  armDistances,
+  armOverlap,
+  findSeparation,
+  segmentDistance,
+} from "@/core/engine/armContact";
+import { solveArmIk } from "@/core/engine/ik";
+import { REST_POSE } from "@/core/engine/pose";
 import { handOverlap } from "@/core/engine/handContact";
-import { palmPosition } from "@/core/engine/kinematics";
+import { palmPosition, worldTransform } from "@/core/engine/kinematics";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { resolveStroke } from "@/core/engine/stroke";
-import { vLength, vSub } from "@/core/math/quat";
+import { type Quat, type Vec3, vLength, vSub } from "@/core/math/quat";
 
 const PACK = resolve(__dirname, "../../../packs/asl-starter");
 const manifest = JSON.parse(readFileSync(resolve(PACK, "manifest.json"), "utf8")) as {
@@ -71,7 +81,7 @@ describe("arms never pass through each other", () => {
     for (const id of clips.keys()) {
       const { scheduler, end } = schedule([id]);
       for (let t = 300; t < end; t += 20) {
-        expect(armDistance(scheduler.sample(t).bones), `${id}@${t}`).toBeGreaterThan(ARM_OVERLAP_M);
+        expect(armOverlap(scheduler.sample(t).bones), `${id}@${t}`).toBeGreaterThan(0);
       }
     }
   });
@@ -88,10 +98,10 @@ describe("arms never pass through each other", () => {
       let brushMs = 0;
       for (let t = 304; t < end; t += 4) {
         const { bones } = scheduler.sample(t);
-        const distance = armDistance(bones);
+        const overlap = armOverlap(bones);
         const signing = scheduler.getSegments().some((s) => t >= s.start + BLEND_IN * (s.end - s.start) && t < s.end);
-        if (signing) expect(distance, `${locus}@${t}`).toBeGreaterThan(ARM_OVERLAP_M);
-        else if (distance < ARM_OVERLAP_M) brushMs += 4;
+        if (signing) expect(overlap, `${locus}@${t}`).toBeGreaterThan(0);
+        else if (overlap < 0) brushMs += 4;
         for (const side of ["right", "left"] as const) {
           const step = vLength(vSub(palmPosition(side, bones), palmPosition(side, prev)));
           expect(step, `${locus}@${t} ${side}`).toBeLessThan(0.045); // 11 m/s; a pop is far above
@@ -111,6 +121,38 @@ describe("arms never pass through each other", () => {
       expect(deepest, id).toBeGreaterThan(-0.02);
       expect(deepest, id).toBeLessThan(0.008);
     }
+  });
+});
+
+describe("a hand on the other forearm (FRINGE, COUNTRY, ITCH, POOR)", () => {
+  /** Left forearm across the chest, right wrist placed `dx` to its right and `dy` above its middle. */
+  function handOnForearm(dx: number, dy: number): Record<string, Quat> {
+    const base = { ...REST_POSE.bones } as Record<string, Quat>;
+    const left = { ...base, ...solveArmIk("left", base, [-0.12, 1.16, 0.3]).bones };
+    const elbow = worldTransform("leftLowerArm", left).position;
+    const wrist = worldTransform("leftHand", left).position;
+    const middle = elbow.map((v, i) => (v + wrist[i]!) / 2) as Vec3;
+    return { ...left, ...solveArmIk("right", left, [middle[0] + dx, middle[1] + dy, middle[2]]).bones };
+  }
+
+  it("is left alone when the palm rests on the arm", () => {
+    const pose = handOnForearm(-0.06, 0.06);
+    const { arms, hand } = armDistances(pose);
+    expect(arms).toBeGreaterThan(0.075);
+    expect(hand).toBeLessThan(0.055); // the old single 5.5 cm limit pushed this off
+    expect(hand).toBeGreaterThan(HAND_OVERLAP_M);
+    expect(findSeparation([pose])).toBeNull();
+  });
+
+  it("is moved out only until it touches when the hand goes into the arm", () => {
+    const pose = handOnForearm(-0.035, 0.08);
+    expect(armDistances(pose).hand).toBeLessThan(HAND_OVERLAP_M);
+    const sep = findSeparation([pose]);
+    expect(sep).not.toBeNull();
+    applySeparation(pose, sep!);
+    const { hand } = armDistances(pose);
+    expect(hand).toBeGreaterThanOrEqual(HAND_CLEARANCE_M);
+    expect(hand).toBeLessThan(HAND_CLEARANCE_M + 0.015);
   });
 });
 
