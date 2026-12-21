@@ -4,6 +4,26 @@
 
 Youtube4All combines a **Chrome Extension (Manifest V3)** rendering a lightweight, swappable **VRM 1.0 3D avatar** directly on top of the YouTube player with a **FastAPI translation pipeline** that converts YouTube captions into a strictly typed **SignScore JSON DSL** via either a **local LLM** (Ollama / MLX / vLLM) or an **online API** (BYOK).
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/samir-tmlk/samir-tmlk/5f28117/assets/youtube4all.gif" width="720" alt="The avatar signing sequences generated from two English captions">
+</p>
+
+## Results
+
+How much of a sign survives the transfer from a human video to the avatar? A recognizer trained only on human videos answers that:
+
+| Same 171 signs, same recognizer | Top-1 | Top-5 |
+| :--- | :---: | :---: |
+| Human videos | **68.4%** | 91.8% |
+| Rendered avatar | **28.1%** | 64.3% |
+
+- The recognizer covers 2,301 ASL signs and reaches **65.7% top-1 / 88.2% top-5** on 32,756 videos from 11 signers it never saw in training.
+- An earlier benchmark gave 88%, but it was circular: the recognizer had been trained on avatar motion. It is kept in the report, labelled as such.
+- The avatar score is a development score, because an error audit on these 171 signs guided the retargeting fixes.
+- **No fluent signer has formally evaluated the avatar yet.** Recognizer accuracy is a proxy, not a measure of intelligibility.
+
+Full protocol, confidence intervals and the other benchmarks: [evals/avatar_intelligibility_report.md](evals/avatar_intelligibility_report.md).
+
 ---
 
 ## Important Linguistic & Accessibility Disclaimer
@@ -38,8 +58,8 @@ YouTube Captions (Extension MAIN-world hook)
         │
         ▼
 FastAPI Translator API (LLM_MODE=local | online, SSE streaming)
-  ├── Clause Segmenter (lookahead window)
-  ├── Hybrid Lexical Retriever (BM25 + FAISS / embeddings)
+  ├── Clause Segmenter (punctuation + conjunctions)
+  ├── Hybrid Lexical Retriever (BM25 + dense vectors, fused by RRF)
   └── Constrained LLM Translator -> Strict SignScore JSON DSL
         │
         ▼
