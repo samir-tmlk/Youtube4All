@@ -37,6 +37,7 @@ import {
   multiply,
   smoothstep,
   vLength,
+  vScale,
   vSub,
 } from "../math/quat";
 import {
@@ -114,6 +115,14 @@ export interface SchedulerOptions {
 
 export type SegmentKind = "clip" | "fingerspell";
 
+/** Corrections of a movement between signs, faded in and out (null: not needed). */
+export interface MovementContact {
+  /** Keeps the hands from passing through each other (see `spreadHands`). */
+  handSpread: Vec3 | null;
+  /** Keeps crossed arms apart (see `applySeparation`). */
+  separation: ArmSeparation | null;
+}
+
 export interface Segment {
   cueId: string;
   start: number;
@@ -140,8 +149,8 @@ export interface Segment {
   /** Lazily cached offset that keeps crossed arms apart (null: not needed). */
   separation?: ArmSeparation | null;
   /** Same, for the movement that leads here (`from`) and the one back to rest. */
-  arrival?: { from: Segment | undefined; separation: ArmSeparation | null };
-  departure?: { separation: ArmSeparation | null };
+  arrival?: { from: Segment | undefined } & MovementContact;
+  departure?: MovementContact;
 }
 
 export interface ClauseSpan {
@@ -181,6 +190,8 @@ const SPINE = ["spine", "chest", "upperChest"] as const;
 
 /** Poses checked per sign for crossed arms. */
 const SEPARATION_SAMPLES = 12;
+/** Hands brush past each other in a few tens of ms: movements are checked more densely for them. */
+const MOVEMENT_HAND_SAMPLES = 32;
 
 /** How far ahead contact searches are done. */
 const PREPARE_AHEAD_MS = 4000;
@@ -425,7 +436,7 @@ export class MotionScheduler {
     // Preparation: from wherever the idle motion is toward the stroke start.
     const at = this.preparation(seg, next, prep);
     if (!next.arrival || next.arrival.from !== seg) finish(this.arrivalSearch(seg, next, at));
-    return separated(at, (t - (next.start - prep)) / prep, next.arrival!.separation);
+    return separated(at, (t - (next.start - prep)) / prep, next.arrival!);
   }
 
   /**
@@ -574,7 +585,7 @@ export class MotionScheduler {
     if (t < begin) return this.segmentPose(prev, prev.end);
     const at = this.passage(prev, next);
     if (!next.arrival || next.arrival.from !== prev) finish(this.arrivalSearch(prev, next, at));
-    return separated(at, (t - begin) / (next.start + this.blendInMs(prev, next) - begin), next.arrival!.separation);
+    return separated(at, (t - begin) / (next.start + this.blendInMs(prev, next) - begin), next.arrival!);
   }
 
   /** The movement `passagePose` follows, for s in 0..1. */
@@ -621,24 +632,32 @@ export class MotionScheduler {
   }
 
   private *arrivalSearch(prev: Segment | undefined, next: Segment, at: Movement): Steps<void> {
-    next.arrival = { from: prev, separation: yield* this.movementSearch(at) };
+    next.arrival = { from: prev, ...(yield* this.movementSearch(at)) };
   }
 
   private *departureSearch(seg: Segment): Steps<void> {
-    seg.departure = { separation: yield* this.movementSearch(this.retraction(seg)) };
+    seg.departure = yield* this.movementSearch(this.retraction(seg));
   }
 
-  /** Checks a movement `at(0..1)` for arms that cross on the way. */
-  private *movementSearch(at: Movement): Steps<ArmSeparation | null> {
-    const poses: Pose["bones"][] = [];
-    const weights: number[] = [];
-    for (let i = 0; i <= SEPARATION_SAMPLES; i++) {
-      const s = i / SEPARATION_SAMPLES;
-      poses.push(at(s).bones);
-      weights.push(movementWeight(s));
-    }
+  /** Checks a movement `at(0..1)` for hands or arms that pass through each other on the way. */
+  private *movementSearch(at: Movement): Steps<MovementContact> {
+    const sample = (n: number, weight: (s: number) => number) => {
+      const poses: Pose["bones"][] = [];
+      const weights: number[] = [];
+      for (let i = 0; i <= n; i++) {
+        poses.push(at(i / n).bones);
+        weights.push(weight(i / n));
+      }
+      return { poses, weights };
+    };
+    const hands = sample(MOVEMENT_HAND_SAMPLES, handSpreadWeight);
     yield;
-    return yield* separationSearch(poses, settle, weights);
+    const handSpread = yield* handSpreadSearch(hands.poses, settle, hands.weights);
+    const arms = sample(SEPARATION_SAMPLES, movementWeight);
+    if (handSpread) arms.poses.forEach((bones, i) => spreadHands(bones, vScale(handSpread, handSpreadWeight(i / SEPARATION_SAMPLES))));
+    yield;
+    const separation = yield* separationSearch(arms.poses, settle, arms.weights);
+    return { handSpread, separation };
   }
 
   /** The sign's pose at `progress` (0..1), before arm separation. */
@@ -686,7 +705,7 @@ export class MotionScheduler {
     const s = (elapsed - this.opts.holdMs) / this.restReturnMs(prev);
     if (s >= 1) return REST_WITH_HANDS as Pose;
     if (!prev.departure) finish(this.departureSearch(prev));
-    return separated(this.retraction(prev), s, prev.departure!.separation);
+    return separated(this.retraction(prev), s, prev.departure!);
   }
 
   /** Hermite-eased SLERP between two poses, with forward arcs on the arms. */
@@ -742,8 +761,19 @@ function movementWeight(s: number): number {
   return smoothstep(Math.min(s, 1 - s) / 0.3);
 }
 
-function separated(at: Movement, s: number, separation: ArmSeparation | null): Pose {
+/**
+ * Share of the hand spread applied during a movement. It comes in faster than the arm separation:
+ * hands that meet in a sign usually brush past each other right as they leave it, and the offset
+ * is only a few centimetres.
+ */
+function handSpreadWeight(s: number): number {
+  return smoothstep(Math.min(s, 1 - s) / 0.12);
+}
+
+function separated(at: Movement, s: number, { handSpread, separation }: MovementContact): Pose {
   const pose = at(s);
+  const weight = handSpreadWeight(s);
+  if (handSpread && weight > 0) spreadHands(pose.bones, vScale(handSpread, weight));
   if (separation) applySeparation(pose.bones, separation, movementWeight(s));
   return pose;
 }
