@@ -13,7 +13,7 @@
 
 import type { SignClip } from "@youtube4all/sign-dsl";
 import { fromAxisAngle, multiply, normalize, smoothstep, type Quat, type Vec3 } from "@/core/math/quat";
-import { CHANNELS, type Channel, type Frame, OVERLAP_KINDS, type Probe, VISIBLE_M } from "./probe";
+import { AROUND_MS, CHANNELS, type Channel, type Frame, OVERLAP_KINDS, type Probe, VISIBLE_M } from "./probe";
 
 export interface ContactTarget {
   channel: Channel;
@@ -118,6 +118,11 @@ function deepest(frame: Frame): number {
 }
 
 export function solve(probe: Probe, job: SolveJob): SolveResult {
+  // Contact frames are matched by time between a playback without the way there and back and one
+  // with it: both share the same times only when the step divides AROUND_MS.
+  if (!(job.step_ms > 0) || AROUND_MS % job.step_ms !== 0) {
+    throw new Error(`${job.sign}: step_ms must divide ${AROUND_MS} ms (got ${job.step_ms})`);
+  }
   const ref = job.ref ?? job.clip;
   const refFrames = probe.play(ref, job.step_ms, 0);
   const contactTimes = new Set<number>();

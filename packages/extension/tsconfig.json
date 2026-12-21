@@ -13,5 +13,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "tests", "scripts/alphabet", ".wxt/wxt.d.ts", "wxt.config.ts", "vitest.config.ts", "vite.studio.config.ts"]
+  "include": ["src", "tests", "scripts/alphabet", "scripts/pack-engine", ".wxt/wxt.d.ts", "wxt.config.ts", "vitest.config.ts", "vite.studio.config.ts"]
 }
