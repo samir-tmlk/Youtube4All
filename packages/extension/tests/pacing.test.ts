@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SignClip, SignScore, SignToken } from "@youtube4all/sign-dsl";
 import { describe, expect, it } from "vitest";
-import { LAG_MS, MAX_SPEED, RUSH_SPEED, TrackPacer, naturalMs, paceScore, paceTrack } from "@/core/engine/pacing";
+import { LAG_MS, MAX_SPEED, TrackPacer, naturalMs, paceScore, paceTrack } from "@/core/engine/pacing";
 
 const load = (id: string) =>
   JSON.parse(readFileSync(resolve(__dirname, `../../../packs/asl-starter/clips/${id}.signclip.json`), "utf8")) as SignClip;
@@ -53,7 +53,7 @@ describe("pacing", () => {
   });
 
   it("keeps a steady speed through short, dense captions, running a little behind", () => {
-    // Back-to-back captions that need the signs about 1.23x faster than natural (with the gaps).
+    // Back-to-back captions that need the signs about 1.11x faster than natural (with the gaps).
     const scores = Array.from({ length: 16 }, (_, i) => cue(`c${i}`, i * 2 * hello, (i + 1) * 2 * hello, ["HELLO", "HELLO"]));
     const paced = paceTrack(scores, getClip);
     const speeds = paced.flatMap(tokens).map(speed);
@@ -70,7 +70,7 @@ describe("pacing", () => {
     const kept = tokens(paceScore(tight, 2400, getClip).score);
     expect(kept.map((t) => (t as { sign_id: string }).sign_id)).not.toContain("FOR");
     expect(kept.map((t) => (t as { sign_id: string }).sign_id)).toContain("HELLO");
-    for (const t of kept) expect(speed(t)).toBeLessThanOrEqual(RUSH_SPEED + 0.01);
+    for (const t of kept) expect(speed(t)).toBeLessThanOrEqual(MAX_SPEED + 0.01);
   });
 
   it("leaves out short spelled words first and never names, numbers or content signs", () => {
@@ -118,6 +118,14 @@ describe("pacing", () => {
     // Flagged twice in a much denser caption: both survive.
     const heavyFlagged = { ...flagged, clauses: [{ ...flagged.clauses[0]!, tokens: [...tokens(flagged), ...tokens(flagged)] }] };
     expect(tokens(paceScore(heavyFlagged, 2400, getClip).score).filter((t) => t.kind === "fingerspell" && t.text === "ALEXANDRA")).toHaveLength(2);
+  });
+
+  it("keeps short strokes readable under sustained lag and protects repeated negations", () => {
+    const ids = ["HELLO", "MOM", "NO", "NO", "NEVER", "NOT", "7", "7"];
+    const dense = cue("dense", 0, 500, ids);
+    const kept = tokens(paceScore(dense, 5000, () => getClip("HELLO")).score);
+    expect(kept.map((t) => t.kind === "sign" && t.sign_id)).toEqual(ids);
+    for (const t of kept) expect(t.end_ms - t.start_ms).toBeGreaterThanOrEqual(600);
   });
 
   it("gives the same timing whatever order translations arrive in, and reports what moved", () => {

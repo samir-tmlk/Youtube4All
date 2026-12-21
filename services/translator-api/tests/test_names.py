@@ -141,6 +141,7 @@ def test_prompt_and_schema_ask_for_names() -> None:
     )
     system = messages[0]["content"]
     assert "NOT counting names" in system
+    assert "AT MOST 2 tokens" in system
     assert "Never paraphrase, shorten or omit a name" in system
     assert "at most 1 per caption" not in system
     schema = build_dynamic_response_schema(["I", "LOVE", "YOU"])["schema"]

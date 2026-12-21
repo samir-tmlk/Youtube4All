@@ -34,7 +34,7 @@ _DEFAULT_PAUSE_MS = 220
 _MS_PER_FINGERSPELL_CHAR = 300
 _MAX_OVERRUN_MS = 400
 # Comfortable signing compression ceiling before pruning redundant/overcrowded tokens
-_MAX_COMFORTABLE_SPEED = 1.35
+_MAX_COMFORTABLE_SPEED = 1.25
 # Slowest stretch allowed on long cues (matches extension pacing.ts MAX_STRETCH = 1.15, X-26)
 _MAX_STRETCH_FACTOR = 1.15
 
@@ -132,7 +132,14 @@ def _prune_overcrowded_clauses(
 ) -> list[tuple[NonManualMarkers, list[tuple[LlmTokenDraft, int]]]]:
     """Rank removable tokens by meaning, then emit the survivors in source order."""
     count = sum(len(tokens) for _, tokens in clauses)
-    duration = sum(ms for _, tokens in clauses for _, ms in tokens)
+    # Budget continuous signing at the player floor. Mixed cues already
+    # pay per letter and need room for the phrase around a spelled name.
+    continuous = all(tok.kind == "sign" and not tok.is_name for _, tokens in clauses for tok, _ in tokens)
+
+    def cost(ms: int) -> int:
+        return max(665, ms) if continuous else ms
+
+    duration = sum(cost(ms) for _, tokens in clauses for _, ms in tokens)
     duration += _DEFAULT_GAP_MS * max(0, count - 1)
     if duration <= budget_ms:
         return clauses
@@ -148,12 +155,12 @@ def _prune_overcrowded_clauses(
         seen = set()
         for ti, (tok, _) in enumerate(tokens):
             text = tok.text or ""
-            if tok.is_name:
+            if tok.is_name or any(ch.isdigit() for ch in tok.sign_id or ""):
                 continue
             if tok.kind == "pause":
                 rank = pause
             elif tok.kind == "fingerspell":
-                if text in protected or any(ch.isdigit() for ch in text):
+                if text in protected or text in {"NOT", "NO", "NEVER"} or any(ch.isdigit() for ch in text):
                     continue
                 rank = spelling
             elif tok.sign_id in {"NOT", "NO", "NEVER"}:
@@ -187,7 +194,7 @@ def _prune_overcrowded_clauses(
             continue
         ci, ti = -neg_ci, -neg_ti
         removed.add((ci, ti))
-        duration -= clauses[ci][1][ti][1] + _DEFAULT_GAP_MS
+        duration -= cost(clauses[ci][1][ti][1]) + _DEFAULT_GAP_MS
         count -= 1
 
     kept = []

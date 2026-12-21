@@ -71,7 +71,7 @@ export interface ClipResolver {
 export interface SchedulerOptions {
   clips: ClipResolver;
   interpolation?: InterpolationMode;
-  /** Maximum blend-in duration at the start of each segment. */
+  /** Transition duration, using the gap before borrowing any stroke time. */
   transitionMs?: number;
   /** How long the last pose is held after a segment before relaxing. */
   holdMs?: number;
@@ -241,7 +241,7 @@ export class MotionScheduler {
     this.clips = options.clips;
     this.opts = {
       interpolation: options.interpolation ?? "hermite",
-      transitionMs: options.transitionMs ?? 180,
+      transitionMs: options.transitionMs ?? 240,
       holdMs: options.holdMs ?? 180,
       restReturnMs: options.restReturnMs ?? 380,
       arcStrength: options.arcStrength ?? 0.35,
@@ -410,7 +410,7 @@ export class MotionScheduler {
     const seg = idx >= 0 ? this.segments[idx] : undefined;
     const prev = idx > 0 ? this.segments[idx - 1] : undefined;
     if (seg && t < seg.end) {
-      if (prev && this.coarticulated(prev, seg) && t < seg.start + this.blendInMs(seg)) return this.passagePose(prev, seg, t);
+      if (prev && this.coarticulated(prev, seg) && t < seg.start + this.blendInMs(prev, seg)) return this.passagePose(prev, seg, t);
       // Otherwise the preparation already happened before `seg.start`.
       return this.segmentPose(seg, t);
     }
@@ -484,8 +484,8 @@ export class MotionScheduler {
     this.clauses.sort((a, b) => a.start - b.start);
   }
 
-  private blendInMs(seg: Segment): number {
-    return Math.min(this.opts.transitionMs, 0.35 * (seg.end - seg.start));
+  private blendInMs(prev: Segment, seg: Segment): number {
+    return Math.min(Math.max(0, this.opts.transitionMs - (seg.start - prev.end)), 0.35 * (seg.end - seg.start));
   }
 
   private prepMs(prev: Segment | undefined, next: Segment): number {
@@ -565,12 +565,12 @@ export class MotionScheduler {
   private passagePose(prev: Segment, next: Segment, t: number): Pose {
     const at = this.passage(prev, next);
     if (!next.arrival || next.arrival.from !== prev) finish(this.arrivalSearch(prev, next, at));
-    return separated(at, (t - prev.end) / (next.start + this.blendInMs(next) - prev.end), next.arrival!.separation);
+    return separated(at, (t - prev.end) / (next.start + this.blendInMs(prev, next) - prev.end), next.arrival!.separation);
   }
 
   /** The movement `passagePose` follows, for s in 0..1. */
   private passage(prev: Segment, next: Segment): Movement {
-    const windowEnd = next.start + this.blendInMs(next);
+    const windowEnd = next.start + this.blendInMs(prev, next);
     const route = { from: this.segmentPose(prev, prev.end), to: this.segmentPose(next, next.start) };
     return (s) => {
       const time = prev.end + s * (windowEnd - prev.end);

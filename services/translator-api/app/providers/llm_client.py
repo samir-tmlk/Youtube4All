@@ -206,7 +206,7 @@ def build_translation_messages(
     ]
     lexicon_block = "\n".join(lexicon_lines) if lexicon_lines else "(none available)"
     cue_seconds = max(0.5, cue_duration_ms / 1000.0)
-    max_tokens = max(2, min(8, round(cue_seconds * 1.4)))
+    max_tokens = max(1, min(8, round(cue_seconds)))
 
     system_prompt = (
         f"You are an expert {target_language} linguistic planner for a 3D avatar.\n"
@@ -216,7 +216,7 @@ def build_translation_messages(
         "use concise Topic-Comment order; place WH-words at clause end in ASL).\n"
         f"2. Pacing budget: this caption lasts {cue_seconds:.1f}s — emit AT MOST {max_tokens} tokens, NOT counting "
         "names (rule 5), so the avatar signs clearly without rushing. Paraphrase and summarize dense speech into "
-        "core ASL concepts; drop other words before a name.\n"
+        "core ASL concepts; preserve negation and drop other words before a name.\n"
         "3. Set accurate non_manual markers:\n"
         "   - Yes/No (polar) question: eyebrows='raised', head_motion='tilt_forward'.\n"
         "   - WH question (what/why/how/who/where/when): eyebrows='furrowed', head_motion='tilt_forward'.\n"
