@@ -121,6 +121,13 @@ page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0
 - **Torso contact:** a smooth push field (full inside the torso box, feathered over 10 cm
   outside it) moves palms forward through the IK. It is continuous, so hands sliding across
   the chest edge never pop.
+  The box is rounded off to the shape measured on the realistic avatar (`chestCurve`): fully for
+  forearms, which pass beside the chest when a hand touches it, and partly for hands.
+- **Contact points (trial, not in the pack):** `node scripts/contact-points.mjs --out DIR` solves signs
+  that touch the face or chest for a point on the hand and a point on a polygon of the body, for as
+  long as they touch and with the hand facing as recorded (after McDonald et al. 2002).
+  A sign is only changed when contact, depth, direction and speed are all within
+  limits. What touches where still needs a check by a fluent signer.
 - **Signing space:** after loci, palms are softly limited (a C1-continuous knee) to the ASL
   signing space. Lateral excess becomes forward reach, through the IK.
 - **Framing:** the camera distance is solved in closed form from the FOV and aspect ratio so

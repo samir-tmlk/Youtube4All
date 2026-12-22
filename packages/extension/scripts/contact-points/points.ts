@@ -18,8 +18,19 @@ export type Side = "right" | "left";
 export type HandPart = "thumb" | "index" | "middle" | "fingertips" | "index_side" | "index_knuckle" | "palm";
 export type BodyPoint = "chin" | "mouth" | "nose_tip" | "nose_side" | "under_eye" | "cheek" | "forehead" | "temple" | "ear" | "chest";
 
-/** Body vertices further than this from the hand cannot touch it (m). */
-const REACH_M = 0.2;
+/** Middle of the head in the pose the avatar was made in, and the directions told apart around it. */
+const HEAD_CENTRE = new Vector3(0, 1.6, 0.03);
+const HEAD_BINS = 90;
+const SAMPLES = 6;
+const CHEST_BIN_M = 0.01;
+
+function headBin(d: Vector3): number {
+  const tilt = Math.min(HEAD_BINS - 1, Math.floor((Math.acos(Math.max(-1, Math.min(1, d.y / (d.length() || 1)))) / Math.PI) * HEAD_BINS));
+  const turn = Math.floor(((Math.atan2(d.x, d.z) + Math.PI) / (2 * Math.PI)) * 2 * HEAD_BINS) % (2 * HEAD_BINS);
+  return tilt * 2 * HEAD_BINS + turn;
+}
+
+const chestBin = (x: number, y: number) => `${Math.round(x / CHEST_BIN_M)}:${Math.round(y / CHEST_BIN_M)}`;
 
 export interface MeshPoint {
   mesh: string;
@@ -47,6 +58,11 @@ export class ContactBody extends SkinnedMeshes {
   private readonly points = new Map<string, MeshPoint>();
   private readonly parts = new Map<string, number[]>();
   private readonly handVertices: Record<Side, number[]>;
+  private readonly headMap: Float32Array;
+  private readonly chestMap: Map<string, number>;
+  /** Placement of the head and chest bones in the pose the avatar was made in. */
+  private readonly headRest: Matrix4;
+  private readonly chestRest: Matrix4;
   private readonly internals = this as unknown as { joints: Object3D[]; inverseBind: Matrix4[] };
 
   constructor(path: string) {
@@ -60,6 +76,11 @@ export class ContactBody extends SkinnedMeshes {
       const start = (gltf.bufferViews[a.bufferView].byteOffset ?? 0) + (a.byteOffset ?? 0);
       this.triangles.set(m.name, Uint32Array.from({ length: a.count }, (_, i) => (a.componentType === 5125 ? bin.readUInt32LE(start + 4 * i) : bin.readUInt16LE(start + 2 * i))));
     }
+    this.headMap = this.mapHead();
+    this.chestMap = this.mapChest();
+    // The engine's rest pose leaves head and spine as the avatar was made.
+    this.headRest = this.rig.getBone("head")!.matrixWorld.clone();
+    this.chestRest = this.rig.getBone("upperChest")!.matrixWorld.clone();
     const skin = this.meshes.skin!;
     const ofHand = (s: string) =>
       Array.from({ length: skin.count }, (_, v) => v).filter((v) => {
@@ -89,29 +110,86 @@ export class ContactBody extends SkinnedMeshes {
     return { position, normal };
   }
 
-  /** How deep the hand is inside the face or the shirt (m, 0 when outside), from the meshes themselves. */
-  handDepth(side: Side, mesh: "face" | "outfit"): number {
-    const hand = this.handVertices[side].map((v) => this.skinVertex(this.meshes.skin!, v));
-    const centre = hand.reduce((c, p) => c.add(p), new Vector3()).divideScalar(hand.length);
-    const { position, normal } = this.skin(mesh);
-    const near: number[] = [];
-    for (let v = 0; v < position.length; v += 3) {
-      if ((position[v]! - centre.x) ** 2 + (position[v + 1]! - centre.y) ** 2 + (position[v + 2]! - centre.z) ** 2 < REACH_M ** 2) near.push(v);
-    }
-    let deepest = 0;
-    for (const p of hand) {
-      let best = Infinity;
-      let at = -1;
-      for (const v of near) {
-        const d = (position[v]! - p.x) ** 2 + (position[v + 1]! - p.y) ** 2 + (position[v + 2]! - p.z) ** 2;
-        if (d < best) [best, at] = [d, v];
+  /**
+   * How deep the hand is inside the head or the chest (m, 0 when outside) and the way out, at its
+   * deepest vertex. The head is a map of its outer surface by direction from its middle, the chest
+   * one of its front by width and height; both move with their bone. Ears give way, so they are left out.
+   */
+  handDepth(side: Side, mesh: "face" | "outfit"): { depth: number; out: Vector3; at: Vector3 } {
+    const bone = this.rig.getBone(mesh === "face" ? "head" : "upperChest")!;
+    const rest = mesh === "face" ? this.headRest : this.chestRest;
+    const toRest = bone.matrixWorld.clone().invert().premultiply(rest);
+    let best = { depth: 0, out: new Vector3(0, 0, 1), at: new Vector3() };
+    for (const v of this.handVertices[side]) {
+      const at = this.skinVertex(this.meshes.skin!, v);
+      const p = at.clone().applyMatrix4(toRest);
+      if (mesh === "face") {
+        const d = p.sub(HEAD_CENTRE);
+        const depth = (this.headMap[headBin(d)] ?? 0) - d.length();
+        if (depth > best.depth) best = { depth, out: d.normalize(), at };
+      } else {
+        const front = this.chestMap.get(chestBin(p.x, p.y));
+        // Behind the front by more than a hand is thick: beside or behind the body, not in it.
+        if (front !== undefined && front - p.z > best.depth && front - p.z < 0.08) best = { depth: front - p.z, out: new Vector3(0, 0, 1), at };
       }
-      if (at < 0) continue;
-      const out = (p.x - position[at]!) * normal[at]! + (p.y - position[at + 1]!) * normal[at + 1]! + (p.z - position[at + 2]!) * normal[at + 2]!;
-      // Where the nearest vertex is off to one side its normal says little: count only what is clearly behind it.
-      if (out < 0 && out * out > 0.5 * best) deepest = Math.max(deepest, -out);
     }
-    return deepest;
+    best.out.transformDirection(toRest.clone().invert());
+    return best;
+  }
+
+  /** Outer radius of the head by direction, without the ears, gaps filled from their neighbours. */
+  private mapHead(): Float32Array {
+    const map = new Float32Array(HEAD_BINS * HEAD_BINS * 2);
+    for (const name of ["face", "outfit"]) {
+      const { position } = this.meshes[name]!;
+      const index = this.triangles.get(name)!;
+      const corner = (v: number) => new Vector3().fromArray(position, 3 * v);
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [corner(index[i]!), corner(index[i + 1]!), corner(index[i + 2]!)];
+        if (Math.min(a.y, b.y, c.y) < 1.5) continue;
+        // Triangles can be larger than a bin: sample them.
+        for (let u = 0; u <= SAMPLES; u++) {
+          for (let w = 0; w <= SAMPLES - u; w++) {
+            const p = a.clone().multiplyScalar(1 - (u + w) / SAMPLES).addScaledVector(b, u / SAMPLES).addScaledVector(c, w / SAMPLES);
+            if (Math.abs(p.x) > 0.0695 && p.y > 1.565 && p.y < 1.66 && p.z < 0.055) continue; // ear
+            const d = p.sub(HEAD_CENTRE);
+            const bin = headBin(d);
+            map[bin] = Math.max(map[bin]!, d.length());
+          }
+        }
+      }
+    }
+    for (let pass = 0; pass < 24; pass++) {
+      const before = map.slice();
+      for (let t = 0; t < HEAD_BINS; t++) {
+        for (let a = 0; a < 2 * HEAD_BINS; a++) {
+          if (before[t * 2 * HEAD_BINS + a]) continue;
+          const near = [[t - 1, a], [t + 1, a], [t, a - 1], [t, a + 1]]
+            .filter(([y]) => y! >= 0 && y! < HEAD_BINS)
+            .map(([y, x]) => before[y! * 2 * HEAD_BINS + ((x! + 2 * HEAD_BINS) % (2 * HEAD_BINS))]!)
+            .filter((v) => v > 0);
+          if (near.length) map[t * 2 * HEAD_BINS + a] = near.reduce((x, y) => x + y, 0) / near.length;
+        }
+      }
+    }
+    return map;
+  }
+
+  /** How far forward the shirt comes, by width and height. */
+  private mapChest(): Map<string, number> {
+    const { position, count } = this.meshes.outfit!;
+    const map = new Map<string, number>();
+    for (let v = 0; v < count; v++) {
+      if (!/spine|root|clavicle|neck/.test(this.jointOf(this.meshes.outfit!, v))) continue;
+      const [x, y, z] = [position[3 * v]!, position[3 * v + 1]!, position[3 * v + 2]!];
+      if (y < 1.06 || y > 1.48 || z < 0) continue;
+      // Vertices are 1 to 2 cm apart: each stands for its surroundings.
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const bin = chestBin(x + i * CHEST_BIN_M, y + j * CHEST_BIN_M);
+        map.set(bin, Math.max(map.get(bin) ?? -1, z - (i || j ? 0.002 : 0)));
+      }
+    }
+    return map;
   }
 
   private skinVertex(mesh: MeshData, v: number): Vector3 {
@@ -206,10 +284,12 @@ export class ContactBody extends SkinnedMeshes {
   nearestOnBody(mesh: "face" | "outfit", target: Vector3): MeshPoint {
     const index = this.triangles.get(mesh)!;
     if (!this.parts.has(mesh)) {
-      // The outer side only: the shirt is folded inwards at its edges, and trousers and hair are part of it.
+      // Of the shirt only the chest: not the sleeves, the folded edges, or the trousers and hair of the same mesh.
       const all = Array.from({ length: index.length / 3 }, (_, i) => 3 * i);
       const { position, normal } = this.meshes[mesh]!;
-      this.parts.set(mesh, all.filter((i) => position[3 * index[i]! + 1]! > 1.08 && (mesh === "face" || (position[3 * index[i]! + 1]! < 1.48 && normal[3 * index[i]! + 2]! > 0.2))));
+      const chest = (v: number) =>
+        position[3 * v + 1]! > 1.1 && position[3 * v + 1]! < 1.42 && Math.abs(position[3 * v]!) < 0.12 && normal[3 * v + 2]! > 0.3 && /spine/.test(this.jointOf(this.meshes[mesh]!, v));
+      this.parts.set(mesh, mesh === "face" ? all : all.filter((i) => chest(index[i]!)));
     }
     return this.nearest(mesh, this.parts.get(mesh)!, target);
   }

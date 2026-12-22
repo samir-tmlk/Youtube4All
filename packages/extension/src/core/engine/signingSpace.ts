@@ -134,6 +134,44 @@ export function torsoPush(p: Readonly<Vec3>, margin = 0.04, feather = 0.1, torso
   return depth * wx * wy * wz;
 }
 
+/** Half width (m) of the flat front of the chest, and where its side has curved back by `SIDE_DROP_M`. */
+const FLAT_HALF_WIDTH_M = 0.08;
+const SIDE_HALF_WIDTH_M = 0.19;
+const SIDE_DROP_M = 0.13;
+/** Heights (m) between which the wide hips turn into the curved chest. */
+const CURVE_FROM_Y = 1.0;
+const CURVE_FULL_Y = 1.15;
+/** From here (m) the chest slopes back to the neck, by `SLOPE_DROP_M` at the second height. */
+const SLOPE_FROM_Y = 1.31;
+const SLOPE_TO_Y = 1.44;
+const SLOPE_DROP_M = 0.058;
+
+/**
+ * How much further back (m) the body is than at the middle of the chest. Measured on the realistic
+ * avatar's shirt, which curves away by 2, 4, 6.5 and 12 cm at 11, 13, 15 and 17 cm from the
+ * middle, and by 1.5, 3.5 and 6 cm at 1.35, 1.40 and 1.44 m of height; the curve here stays a
+ * little in front of it. The hips are as wide as the box.
+ */
+export function chestCurve([x, y]: Readonly<Vec3>): number {
+  const t = Math.max(0, (Math.abs(x) - FLAT_HALF_WIDTH_M) / (SIDE_HALF_WIDTH_M - FLAT_HALF_WIDTH_M));
+  const up = Math.max(0, y - SLOPE_FROM_Y) / (SLOPE_TO_Y - SLOPE_FROM_Y);
+  return SIDE_DROP_M * t * t * smoothstep(CURVE_FROM_Y, CURVE_FULL_Y, y) + SLOPE_DROP_M * up * up;
+}
+
+/**
+ * Distance (m) to keep in front of the chest: the skeleton used here has its shoulders 3 cm further
+ * forward than the realistic avatar, whose hand is therefore that much nearer to its chest.
+ */
+const HAND_ON_CHEST_M = 0.055;
+
+/** A hand is wide and the chin is above the slope: it follows the curve of the chest only in part. */
+const HAND_FOLLOWS = 0.3;
+
+/** Extra room for a hand on the chest, none at the hips. */
+function handMargin(p: Readonly<Vec3>, margin: number): number {
+  return margin + Math.max(0, HAND_ON_CHEST_M - margin) * smoothstep(CURVE_FROM_Y, CURVE_FULL_Y, p[1]) - HAND_FOLLOWS * chestCurve(p);
+}
+
 /** Finger joints come closer to the chest than the palm center does. */
 const FINGER_MARGIN_M = 0.025;
 /** Forearm points kept out of the torso, as a fraction of the way from elbow to wrist. */
@@ -157,14 +195,17 @@ export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04):
     const strength = 1 - hanging(palmPosition(side, bones));
     if (strength <= 0) continue;
     for (let pass = 0; pass < TORSO_PASSES; pass++) {
-      let push = torsoPush(palmPosition(side, bones), margin);
-      for (const { line } of handParts(side, bones)) push = Math.max(push, torsoPush(line[1], Math.min(margin, FINGER_MARGIN_M)));
+      const palm = palmPosition(side, bones);
+      let push = torsoPush(palm, handMargin(palm, margin));
+      for (const { line } of handParts(side, bones)) push = Math.max(push, torsoPush(line[1], handMargin(line[1], Math.min(margin, FINGER_MARGIN_M))));
       const arm = armBones(side);
       const elbow = worldTransform(arm.lowerArm, bones).position;
       const wrist = worldTransform(arm.hand, bones).position;
       for (const f of FOREARM_POINTS) {
         const p = vAdd(elbow, vScale(vSub(wrist, elbow), f));
-        push = Math.max(push, torsoPush(p, margin) / f);
+        // The forearm passes beside the chest when a hand touches the chest or the ear: a flat box
+        // would push it, and the hand with it, away from a body that is not there.
+        push = Math.max(push, torsoPush(p, margin - chestCurve(p)) / f);
       }
       push *= strength;
       if (push < 1e-5) break;

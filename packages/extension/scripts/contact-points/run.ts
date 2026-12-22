@@ -8,7 +8,8 @@
  * - picks the point of the finger's (or palm's) surface that faces the body there,
  * - gives that point a path that reaches the body at every touch and stays on it while held, and
  *   keeps the recorded movement in between,
- * - solves shoulder and elbow for that path at every key of the clip.
+ * - solves shoulder, elbow and wrist for that path at every key of the clip, with the hand facing
+ *   the way it was recorded.
  * Writes the corrected clips, a pack manifest and report.json to DIR.
  */
 
@@ -20,12 +21,15 @@ import { armBones } from "@/core/engine/bones";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import type { Pose } from "@/core/engine/pose";
 import { resolveStroke } from "@/core/engine/stroke";
-import { type Quat, type Vec3, angleBetween, conjugate, fromAxisAngle, multiply, normalize, slerp, smoothstep } from "@/core/math/quat";
+import { type Quat, type Vec3, angleBetween, conjugate, fromAxisAngle, multiply, normalize, rotateVec, slerp, smoothstep, vAdd, vLength, vScale, vSub } from "@/core/math/quat";
 import { CUE_START_MS, measure, OVERLAP_KINDS, Probe } from "../pack-engine/probe";
 import { reach } from "./armSolve";
 import { type BodyPoint, ContactBody, type HandPart, type MeshPoint, type Side } from "./points";
 
-/** What touches where. From descriptions of the signs: to be checked by a fluent signer. */
+/**
+ * What touches where. From descriptions of the signs: to be checked by a fluent signer.
+ * HEAR is left out: the recording uses both hands and stays 20 cm from the ears.
+ */
 export const CONTACTS: Record<string, [HandPart, BodyPoint]> = {
   MOM: ["thumb", "chin"],
   DAD: ["thumb", "forehead"],
@@ -41,7 +45,6 @@ export const CONTACTS: Record<string, [HandPart, BodyPoint]> = {
   CHIN: ["index", "chin"],
   CHEEK: ["index", "cheek"],
   EAR: ["index", "ear"],
-  HEAR: ["index", "ear"],
   THINK: ["index", "temple"],
   RED: ["index", "chin"],
   I: ["index", "chest"],
@@ -76,10 +79,14 @@ const SPEED_EXTRA = 0.25;
  * Passes over the clip. The head and body of the avatar move a little with the arm, and the engine
  * keeps hands off the torso, so the target is read again and the arm solved again.
  */
-const ROUNDS = 10;
-const CLOSE_M = 0.0003;
+const ROUNDS = 20;
+/** Last passes, in which the touches are no longer smoothed. */
+const SETTLE_ROUNDS = 6;
+/** Passes this much (m) worse than the best still count as as good: later ones clear the body better. */
+const CLOSE_M = 0.0005;
 /** A solution that turns the arm more than this, or makes the hand this much faster than accepted, is not used. */
 const MAX_TURN_DEG = 75;
+const GOOD = { mean: 0.003, worst: 0.008, inside: 0.01 } as const;
 const MAX_OVER_SPEED = 1.6;
 const FINE_SPEED = 1.5;
 /** Spacing of the arm keys (ms): one per frame at 60 frames per second. */
@@ -142,6 +149,8 @@ interface Plan {
   goal: Vector3[];
   surface: Vector3[];
   touching: boolean[];
+  /** How the hand faces in the recording (world rotation). */
+  facing: Quat[];
   touches: number;
 }
 
@@ -213,6 +222,10 @@ function plan(stage: Stage, samples: Sample[], side: Side, part: HandPart, targe
     goal,
     surface: track.map((t) => t.surface),
     touching,
+    facing: samples.map((s) => {
+      stage.pose(s.pose);
+      return quat(body.rig.getBone(armBones(side).hand)!.getWorldQuaternion(new Quaternion()));
+    }),
     touches: taps.length,
   };
 }
@@ -225,71 +238,94 @@ function surfaceFor(stage: Stage, hand: MeshPoint, side: Side, target: BodyPoint
 
 const share = (t: number, from: number, to: number, fade: number) => smoothstep(Math.max(0, 1 - Math.max(0, from - t, t - to) / fade));
 
-/** The turns of upper arm and forearm (in their parents' frames) that bring the hand point to `goal`. */
-function armTurns(stage: Stage, pose: Pose, side: Side, hand: MeshPoint, goal: Vector3): Record<string, Quat> {
+/**
+ * New rotations of upper arm, forearm and hand that bring the hand point to `goal` with the hand
+ * turned to `facing` (world rotation). The direction of the palm is part of a sign, so it is the
+ * hand's direction in space that is kept, not the bend of the wrist: the first case of McDonald
+ * et al. The wrist then has one place to be, and the arm is solved for it.
+ */
+function armFor(stage: Stage, pose: Pose, side: Side, hand: MeshPoint, goal: Vector3, facing: Quat): Record<string, Quat> {
   stage.pose(pose);
   const names = armBones(side);
   const bone = (name: string) => stage.body.rig.getBone(name)!;
   const position = (name: string) => vec(bone(name).getWorldPosition(new Vector3()));
   const rotation = (name: string) => quat(bone(name).getWorldQuaternion(new Quaternion()));
+  const parent = quat(bone(names.upperArm).parent!.getWorldQuaternion(new Quaternion()));
+  const wrist = position(names.hand);
+  // The hand is rigid: where its point will be, seen from the wrist, once it is turned.
+  const fromWrist = rotateVec(multiply(facing, conjugate(rotation(names.hand))), vSub(vec(stage.body.place(hand).position), wrist));
   const solved = reach(
-    {
-      shoulder: position(names.upperArm),
-      elbow: position(names.lowerArm),
-      wrist: position(names.hand),
-      parent: quat(bone(names.upperArm).parent!.getWorldQuaternion(new Quaternion())),
-      upper: rotation(names.upperArm),
-      lower: rotation(names.lowerArm),
-      hinge: side === "right" ? [0, 1, 0] : [0, -1, 0],
-    },
-    vec(stage.body.place(hand).position),
-    vec(goal),
+    { shoulder: position(names.upperArm), elbow: position(names.lowerArm), wrist, parent, upper: rotation(names.upperArm), lower: rotation(names.lowerArm), hinge: side === "right" ? [0, 1, 0] : [0, -1, 0] },
+    wrist,
+    vSub(vec(goal), fromWrist),
   );
-  const turn = (now: Quat, next: Quat) => normalize(multiply(next, conjugate(now)));
-  return {
-    [names.upperArm]: turn(quat(bone(names.upperArm).quaternion), solved.upper),
-    [names.lowerArm]: turn(quat(bone(names.lowerArm).quaternion), solved.lower),
-  };
+  const fore = multiply(parent, multiply(solved.upper, solved.lower));
+  return { [names.upperArm]: solved.upper, [names.lowerArm]: solved.lower, [names.hand]: normalize(multiply(conjugate(fore), facing)) };
+}
+
+const degrees = (a: Quat, b: Quat) => (angleBetween(a, b) * 180) / Math.PI;
+
+/** Most that the hand may face another way than recorded: the direction of the palm is part of a sign. */
+const MAX_FACING_DEG = 20;
+const NEIGHBOURS = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((c) => [a, b, c] as Vec3))).filter((n) => n.some(Boolean));
+/** Depth (m) that skin gives way, and what turning the hand, wrist and arm costs (m per degree). */
+const SOFT_M = 0.003;
+const FACING_COST = 0.00015;
+const WRIST_COST = 0.00005;
+const ARM_COST = 0.00003;
+/** Wrists bend this far from the recorded pose without looking forced (degrees). */
+const EASY_WRIST_DEG = 25;
+
+/** A turn in space given as a rotation vector in degrees. */
+function spin(v: Vec3): Quat {
+  const angle = vLength(v);
+  return angle < 1e-9 ? NONE : fromAxisAngle(vScale(v, 1 / angle), (angle * Math.PI) / 180);
+}
+
+/** What the plan needs to know about one moment. */
+interface Moment {
+  pose: Pose;
+  goal: Vector3;
+  /** How the hand faced in the recording. */
+  facing: Quat;
 }
 
 /**
- * Wrist turns to try, in degrees: towards the palm or the back, and towards the thumb or the little
- * finger. Kept small: the direction of the palm is part of a sign.
+ * The least turn of the hand that keeps the rest of it out of the body while the contact stays in
+ * place, at all the given moments of the touch. McDonald et al. leave this freedom to the animator.
  */
-const WRIST_BEND = [0, -6, 6, -12, 12, -18, 18];
-const WRIST_TILT = [0, -5, 5, -10, 10];
-/** Depth (m) that skin gives way, and what a degree of wrist turn costs in depth (m). */
-const SOFT_M = 0.002;
-const TURN_COST = 0.00012;
-const ARM_COST = 0.00003;
-const DEPTH_COST = 3;
-const GRID = WRIST_BEND.flatMap((b) => WRIST_TILT.map((t) => [b, t] as [number, number])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-
-/**
- * The wrist turn that keeps the rest of the hand out of the body while the contact stays in place:
- * the freedom McDonald et al. leave to the animator, chosen here by trying a small grid at the
- * given moments of the touch.
- */
-function wristTurn(stage: Stage, moments: { pose: Pose; goal: Vector3 }[], side: Side, hand: MeshPoint, target: BodyPoint, grid: [number, number][]): { cost: number; turn: Quat } {
+function chooseFacing(stage: Stage, moments: Moment[], side: Side, hand: MeshPoint, target: BodyPoint, search: boolean): { cost: number; turn: Vec3 } {
   const names = armBones(side);
-  let best: { cost: number; turn: Quat } = { cost: Infinity, turn: NONE };
-  for (const [bend, tilt] of grid) {
-    let cost = Math.hypot(bend, tilt) * TURN_COST;
-    const turn = multiply(fromAxisAngle([0, 0, 1], (bend * Math.PI) / 180), fromAxisAngle([0, 1, 0], (tilt * Math.PI) / 180));
-    for (const { pose, goal } of moments) {
-      if (cost >= best.cost) break;
-      const bones = { ...pose.bones, [names.hand]: normalize(multiply(turn, (pose.bones[names.hand] ?? NONE) as Quat)) };
-      for (const [bone, q] of Object.entries(armTurns(stage, { ...pose, bones }, side, hand, goal))) {
-        const before = (bones[bone] ?? NONE) as Quat;
-        bones[bone] = normalize(multiply(q, before));
-        // The shorter way for the arm, all else being equal.
-        cost += ((angleBetween(before, bones[bone] as Quat) * 180) / Math.PI) * ARM_COST;
-      }
-      stage.pose({ ...pose, bones });
-      cost += DEPTH_COST * Math.max(0, stage.body.handDepth(side, meshOf(target)) - SOFT_M);
-      cost += stage.body.place(hand).position.distanceTo(goal);
+  const cost = (turn: Vec3, limit: number): number => {
+    let sum = vLength(turn) * FACING_COST;
+    for (const { pose, goal, facing } of moments) {
+      if (sum >= limit) break;
+      const next = armFor(stage, pose, side, hand, goal, multiply(spin(turn), facing));
+      const was = (name: string) => (pose.bones[name] ?? NONE) as Quat;
+      sum += (degrees(was(names.upperArm), next[names.upperArm]!) + degrees(was(names.lowerArm), next[names.lowerArm]!)) * ARM_COST;
+      sum += Math.max(0, degrees(was(names.hand), next[names.hand]!) - EASY_WRIST_DEG) * WRIST_COST;
+      stage.pose({ ...pose, bones: { ...pose.bones, ...next } });
+      sum += Math.max(0, stage.body.handDepth(side, meshOf(target)).depth - SOFT_M);
+      sum += stage.body.place(hand).position.distanceTo(goal);
     }
-    if (cost < best.cost) best = { cost, turn };
+    return sum;
+  };
+  let best = { cost: cost([0, 0, 0], Infinity), turn: [0, 0, 0] as Vec3 };
+  if (!search) return best;
+  for (const step of [8, 4, 2]) {
+    for (let moved = true; moved; ) {
+      moved = false;
+      const from = best.turn;
+      for (const n of NEIGHBOURS) {
+        const turn = vAdd(from, vScale(n, step));
+        if (vLength(turn) > MAX_FACING_DEG) continue;
+        const c = cost(turn, best.cost);
+        if (c < best.cost - 1e-6) {
+          best = { cost: c, turn };
+          moved = true;
+        }
+      }
+    }
   }
   return best;
 }
@@ -314,45 +350,93 @@ function densify(clip: SignClip, bones: string[]): SignClip {
   return out;
 }
 
-/** Turns every key of the arm so that the hand point follows the planned path. */
-function follow(stage: Stage, clip: SignClip, p: Plan, side: Side, target: BodyPoint, sliding: boolean, wrist: Quat, fade: number): SignClip {
+/** Turns every key of the arm so that the hand point follows the planned path, facing as recorded but for `turn`. */
+function follow(stage: Stage, clip: SignClip, p: Plan, side: Side, target: BodyPoint, sliding: boolean, turn: Vec3, fade: number): SignClip {
   const names = armBones(side);
+  const arm = [names.upperArm, names.lowerArm, names.hand];
   const stroke = resolveStroke(clip);
   const scale = (stroke.end - stroke.start) / Math.max(250, stroke.end - stroke.start);
   const time = (tClip: number) => Math.min(p.goal.length - 1, Math.max(0, (tClip - stroke.start) / scale / STEP_MS));
-  let out = densify(clip, [names.upperArm, names.lowerArm, names.hand]);
-  for (const key of out.bone_tracks[names.hand] ?? []) {
-    const w = share(time(key.t_ms) * STEP_MS, p.from, p.to, fade);
-    key.q = normalize(multiply(slerp(NONE, wrist, w), key.q as Quat));
-  }
+  const recorded = densify(clip, arm);
+  let out = recorded;
   let best = { left: Infinity, clip: out };
+  /** Per key: the smallest error so far, the rotations that gave it, and how boldly to go on from there. */
+  const keys = new Map<number, { error: number; arm: Quat[]; step: number }>();
+  /** Moves the path out of the body where the hand passes through it on its way to or from a touch. */
+  const clear = p.goal.map(() => new Vector3());
   for (let round = 0; round < ROUNDS; round++) {
     const samples = play(out);
     const next = structuredClone(out);
     let left = 0;
-    const solved = new Map<number, Record<string, Quat>>();
-    for (const bone of [names.upperArm, names.lowerArm]) {
-      for (const key of next.bone_tracks[bone] ?? []) {
-        const i = Math.round(time(key.t_ms));
-        const w = share(i * STEP_MS, p.from, p.to, fade);
-        if (w <= 0) continue;
-        let turns = solved.get(i);
-        if (!turns) {
-          stage.pose(samples[i]!.pose);
-          const surface = surfaceFor(stage, p.hand, side, target, sliding);
-          const goal = p.recorded[i]!.clone().lerp(surface.add(p.goal[i]!).sub(p.surface[i]!), w);
-          turns = armTurns(stage, samples[i]!.pose, side, p.hand, goal);
-          if (p.touching[i]) left = Math.max(left, stage.body.place(p.hand).position.distanceTo(goal));
-          solved.set(i, turns);
-        }
-        key.q = normalize(multiply(turns[bone]!, key.q as Quat));
+    const [upper, lower, wrist] = arm.map((b) => new Map((next.bone_tracks[b] ?? []).map((k) => [k.t_ms, k])));
+    for (const [t, key] of upper!) {
+      const i = Math.round(time(t));
+      const w = share(i * STEP_MS, p.from, p.to, fade);
+      const own = [key, lower!.get(t), wrist!.get(t)];
+      if (w <= 0 || own.some((k) => !k)) continue;
+      const { pose } = samples[i]!;
+      stage.pose(pose);
+      if (!p.touching[i]) {
+        const { depth, out: way } = stage.body.handDepth(side, meshOf(target));
+        if (depth > SOFT_M) clear[i]!.addScaledVector(way, depth - SOFT_M / 2);
       }
+      const surface = surfaceFor(stage, p.hand, side, target, sliding);
+      const goal = p.recorded[i]!.clone().lerp(surface.add(p.goal[i]!).sub(p.surface[i]!), w).add(clear[i]!);
+      const error = stage.body.place(p.hand).position.distanceTo(goal);
+      if (p.touching[i]) left = Math.max(left, error);
+      const known = keys.get(t);
+      if (known && round > 1 && error > known.error * 1.2 + 0.001) {
+        // The engine did not let the arm go there (its limits, or the body in the way): back, and more gently.
+        known.step *= 0.5;
+        // From now on compared with what is possible here, which changes as the head follows the hand.
+        known.error = 0.5 * (known.error + error);
+        own.forEach((k, n) => (k!.q = known.arm[n]!));
+        continue;
+      }
+      // Boldly again once it works.
+      const step = !known ? 1 : error < known.error ? Math.min(1, known.step * 1.6) : known.step;
+      if (!known || error < known.error) keys.set(t, { error, arm: own.map((k) => k!.q as Quat), step });
+      const wanted = armFor(stage, pose, side, p.hand, goal, multiply(slerp(NONE, spin(turn), w), p.facing[i]!));
+      own.forEach((k, n) => {
+        // The engine adds its own corrections to the clip: change the clip by what is missing in the pose.
+        const change = multiply(wanted[arm[n]!]!, conjugate((pose.bones[arm[n]!] ?? NONE) as Quat));
+        k!.q = normalize(multiply(slerp(NONE, change, step), k!.q as Quat));
+      });
     }
-    if (left < best.left) best = { left, clip: out };
-    if (left < CLOSE_M || left > 3 * best.left) break;
+    if (round >= ROUNDS - SETTLE_ROUNDS && left <= best.left + CLOSE_M) best = { left: Math.min(left, best.left), clip: out };
+    smoothPath(clear, p.touching);
+    evenOut(next, recorded, arm, (t) => round < ROUNDS - SETTLE_ROUNDS || !p.touching[Math.round(time(t))]);
     out = next;
   }
   return best.clip;
+}
+
+/**
+ * Smooths what was added to the recording over neighbouring keys: each key is solved on its own,
+ * and small differences between them would make the arm tremble. The recording itself is not smoothed.
+ */
+function evenOut(clip: SignClip, recorded: SignClip, bones: string[], where: (t: number) => boolean): void {
+  for (const bone of bones) {
+    const track = clip.bone_tracks[bone] ?? [];
+    const base = recorded.bone_tracks[bone] ?? [];
+    const added = track.map((k, i) => multiply(k.q as Quat, conjugate(base[i]!.q as Quat)));
+    track.forEach((k, i) => {
+      if (!where(k.t_ms) || i === 0 || i === track.length - 1) return;
+      const around = slerp(added[i - 1]!, added[i + 1]!, 0.5);
+      k.q = normalize(multiply(slerp(added[i]!, around, 0.5), base[i]!.q as Quat));
+    });
+  }
+}
+
+/** Evens out the detours, which start and end at the touches. */
+function smoothPath(path: Vector3[], fixed: boolean[]): void {
+  for (let pass = 0; pass < 4; pass++) {
+    const before = path.map((v) => v.clone());
+    path.forEach((v, i) => {
+      if (fixed[i]) v.set(0, 0, 0);
+      else v.multiplyScalar(0.5).addScaledVector(before[i - 1] ?? before[i]!, 0.25).addScaledVector(before[i + 1] ?? before[i]!, 0.25);
+    });
+  }
 }
 
 interface Result {
@@ -377,7 +461,7 @@ function assess(stage: Stage, clip: SignClip, p: Plan, side: Side, target: BodyP
     if (p.touching[i]) {
       gaps.push(at.distanceTo(surfaceFor(stage, p.hand, side, target, sliding)));
     }
-    if (i % 3 === 0) inside = Math.max(inside, stage.body.handDepth(side, meshOf(target)));
+    if (i % 3 === 0) inside = Math.max(inside, stage.body.handDepth(side, meshOf(target)).depth);
     if (last) speed = Math.max(speed, (at.distanceTo(last) * 1000) / STEP_MS);
     last = at;
   });
@@ -413,20 +497,20 @@ export function main(args: string[]): void {
     // leaves the hand outside the body.
     const moments = (q: Plan) => {
       const on = q.touching.flatMap((t, i) => (t ? [i] : []));
-      return [...new Set([0, 0.25, 0.5, 0.75, 1].map((f) => on[Math.floor(f * (on.length - 1))]!))].map((i) => ({ pose: samples[i]!.pose, goal: q.goal[i]! }));
+      return [...new Set([0, 0.25, 0.5, 0.75, 1].map((f) => on[Math.floor(f * (on.length - 1))]!))].map((i) => ({ pose: samples[i]!.pose, goal: q.goal[i]!, facing: q.facing[i]! }));
     };
     stage.pose(samples[p.touching.indexOf(true)]!.pose);
     const options = [p.hand, ...stage.body.spread(side, part, CANDIDATES)].map((point) => {
       const q = plan(stage, samples, side, part, target, sliding, point);
-      return { q, cost: wristTurn(stage, moments(q), side, point, target, [[0, 0]]).cost };
+      return { q, cost: chooseFacing(stage, moments(q), side, point, target, false).cost };
     });
     const best = options
       .sort((a, b) => a.cost - b.cost)
       .slice(0, FINALISTS)
-      .map(({ q }) => ({ q, ...wristTurn(stage, moments(q), side, q.hand, target, GRID) }))
+      .map(({ q }) => ({ q, ...chooseFacing(stage, moments(q), side, q.hand, target, true) }))
       .sort((a, b) => a.cost - b.cost)[0]!;
     p = best.q;
-    const wrist = best.turn;
+    const { turn } = best;
     const on = p.touching.flatMap((t, i) => (t ? [i] : []));
     const at = samples[on[Math.floor(on.length / 2)]!]!;
     const before = assess(stage, clip, p, side, target, sliding);
@@ -434,10 +518,11 @@ export function main(args: string[]): void {
     const limit = Math.max(before.speed * SPEED_FACTOR, before.speed + SPEED_EXTRA);
     let chosen: { clip: SignClip; result: Result; fade: number } | null = null;
     for (const fade of FADES_MS) {
-      const fixed = follow(stage, clip, p, side, target, sliding, wrist, fade);
+      const fixed = follow(stage, clip, p, side, target, sliding, turn, fade);
       const result = assess(stage, fixed, p, side, target, sliding);
-      if (!chosen || result.speed < chosen.result.speed - 0.02) chosen = { clip: fixed, result, fade };
-      if (result.speed <= limit) break;
+      const good = (x: Result) => x.mean <= GOOD.mean && x.worst <= GOOD.worst && x.inside <= GOOD.inside;
+      if (!chosen || (good(result) && !good(chosen.result)) || (good(result) === good(chosen.result) && result.speed < chosen.result.speed - 0.02)) chosen = { clip: fixed, result, fade };
+      if (result.speed <= limit && good(result)) break;
     }
     const names = armBones(side);
     let { clip: fixed, result: after } = chosen!;
@@ -445,11 +530,26 @@ export function main(args: string[]): void {
     const turned = [names.upperArm, names.lowerArm, names.hand].map((b) =>
       Math.max(0, ...(clip.bone_tracks[b] ?? []).map((k) => (angleBetween(k.q as Quat, fixed.bone_tracks[b]!.find((f) => f.t_ms === k.t_ms)!.q as Quat) * 180) / Math.PI)),
     );
-    const solved = Math.max(...turned) <= MAX_TURN_DEG && after.speed <= Math.max(FINE_SPEED, limit * MAX_OVER_SPEED);
+    const problems = [
+      after.mean > GOOD.mean || after.worst > GOOD.worst ? `off by ${mm(after.mean)} (${mm(after.worst)}) mm` : "",
+      after.inside > GOOD.inside ? `${mm(after.inside)} mm inside` : "",
+      Math.max(...turned) > MAX_TURN_DEG ? `arm turned ${Math.round(Math.max(...turned))} degrees` : "",
+      after.speed > Math.max(FINE_SPEED, limit * MAX_OVER_SPEED) ? `${after.speed.toFixed(1)} m/s` : "",
+    ].filter(Boolean);
+    const solved = problems.length === 0;
     if (!solved) [fixed, after] = [clip, before];
     stage.pose(at.pose);
     const place = stage.body.at(side, target).position;
     const parts = Object.fromEntries([...new Set([part, ...PARTS])].map((h) => [h, mm(stage.body.place(stage.body.nearestOnHand(side, h, place)).position.distanceTo(place))]));
+    // How differently the hand faces while it touches.
+    const facing = Math.round(
+      Math.max(
+        ...play(fixed).map((s, i) => {
+          stage.pose(s.pose);
+          return p.touching[i] ? degrees(p.facing[i]!, quat(stage.body.rig.getBone(names.hand)!.getWorldQuaternion(new Quaternion()))) : 0;
+        }),
+      ),
+    );
     const checks = [clip, fixed].map((c) => measure(probe, c));
     const numbers = (r: Result) => ({ mean_mm: mm(r.mean), worst_mm: mm(r.worst), held: Math.round(r.held * 100) / 100, inside_mm: mm(r.inside), top_speed: Math.round(r.speed * 100) / 100 });
     const earlier = compare ? numbers(assess(stage, read(compare), p, side, target, sliding)) : undefined;
@@ -459,10 +559,12 @@ export function main(args: string[]): void {
       sliding,
       side,
       solved,
+      problems,
       touches: p.touches,
       touching_ms: p.touching.filter(Boolean).length * STEP_MS,
       at_ms: at.t,
       fade_ms: fade,
+      facing_deg: facing,
       before: numbers(before),
       ...(earlier ? { earlier } : {}),
       after: numbers(after),
@@ -472,7 +574,7 @@ export function main(args: string[]): void {
     };
     writeFileSync(join(out, entry.clip_path), `${JSON.stringify(fixed)}\n`);
     const line = (r: ReturnType<typeof numbers>) => `${String(r.mean_mm).padStart(5)} mean ${String(r.worst_mm).padStart(5)} worst ${String(Math.round(r.held * 100)).padStart(3)}% in ${r.inside_mm} v ${r.top_speed}`;
-    console.log(`${sign.padEnd(10)} x${p.touches} ${String(p.touching.filter(Boolean).length * STEP_MS).padStart(4)}ms | ${line(numbers(before))} |${earlier ? ` ${line(earlier)} |` : ""} ${line(numbers(after))} | ${solved ? "" : "NOT USED "}fade ${fade} deg ${turned.map((d) => d.toFixed(0)).join(",")}`);
+    console.log(`${sign.padEnd(10)} x${p.touches} ${String(p.touching.filter(Boolean).length * STEP_MS).padStart(4)}ms | ${line(numbers(before))} |${earlier ? ` ${line(earlier)} |` : ""} ${line(numbers(after))} | ${solved ? "" : `NOT USED: ${problems.join(", ")} `}fade ${fade} facing ${facing} deg ${turned.map((d) => d.toFixed(0)).join(",")}`);
   }
   writeFileSync(join(out, "report.json"), `${JSON.stringify(report, null, 1)}\n`);
   const signs = manifest.signs.filter((s: { sign_id: string }) => wanted.includes(s.sign_id));
