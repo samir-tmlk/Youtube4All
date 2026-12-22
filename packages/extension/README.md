@@ -154,7 +154,8 @@ page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0
 
 ### Skins
 `packs/asl-starter/avatars/skins.json` declares skins; every file in that directory is
-copied to `avatars/` in the bundle. The default procedural mannequin (CC0) needs no assets.
+copied to `avatars/` in the bundle. New installs show the realistic avatar (`woman-a`); the
+built-in procedural mannequin (CC0) needs no assets and is the fallback when a skin fails to load.
 See `packs/asl-starter/avatars/README.md` to add open-licensed VRM files.
 
 ## Sign Studio

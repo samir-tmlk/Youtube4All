@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import skinsManifest from "@avatars/skins.json";
 import { DEFAULT_SETTINGS, SETTINGS_KEY, type StorageAreaLike, loadSettings, sanitizeSettings, saveSettings } from "@/core/settings";
 
 function memoryArea(): StorageAreaLike & { data: Record<string, unknown> } {
@@ -15,6 +16,12 @@ describe("settings", () => {
     expect(sanitizeSettings(undefined)).toEqual(DEFAULT_SETTINGS);
     expect(DEFAULT_SETTINGS.mode).toBe("mock");
     expect(DEFAULT_SETTINGS.backendUrl).toBe("http://127.0.0.1:8787");
+  });
+
+  it("shows the realistic avatar by default and keeps a stored choice", () => {
+    expect(DEFAULT_SETTINGS.skinId).toBe("woman-a");
+    expect(skinsManifest.skins.some((s) => s.skin_id === DEFAULT_SETTINGS.skinId)).toBe(true);
+    expect(sanitizeSettings({ skinId: "mannequin" }).skinId).toBe("mannequin");
   });
 
   it("drops invalid or hostile stored values", () => {

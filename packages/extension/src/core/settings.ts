@@ -38,7 +38,8 @@ export const DEFAULT_SETTINGS: Readonly<ExtensionSettings> = Object.freeze<Exten
   backendUrl: DEFAULT_BACKEND_URL,
   packId: "asl-starter",
   llm: { mode: "server", baseUrl: "", model: "", apiKey: "" },
-  skinId: "mannequin",
+  // The registry falls back to the built-in mannequin if this file cannot be loaded.
+  skinId: "woman-a",
   customVrmUrl: "",
   interpolation: "hermite",
   overlayRect: null,
