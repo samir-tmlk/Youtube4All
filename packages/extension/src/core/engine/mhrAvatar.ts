@@ -162,7 +162,7 @@ export class MhrAvatar implements AvatarRig {
       if (!(o instanceof Mesh)) return;
       o.geometry.dispose();
       for (const m of [o.material].flat()) {
-        (m as { map?: Texture | null }).map?.dispose();
+        for (const value of Object.values(m) as unknown[]) if ((value as Texture | null)?.isTexture) (value as Texture).dispose();
         m.dispose();
       }
     });
@@ -292,6 +292,24 @@ function softenSkin(material: Material): void {
   material.customProgramCacheKey = () => "skin";
 }
 
+/** Loose fibres catch light at the outline of cloth, which makes it look soft instead of painted. */
+const FUZZ = 0.35;
+
+function softenCloth(material: Material): void {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <lights_fragment_end>",
+      `#include <lights_fragment_end>
+      float fuzz = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * ${FUZZ.toFixed(2)};
+      reflectedLight.indirectDiffuse += fuzz * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.5);`,
+    );
+  };
+  material.customProgramCacheKey = () => "cloth";
+}
+
+/** Too thin or too deep in the face to take part in shadows. */
+const NO_SHADOW = new Set(["eyes", "lashes", "nails"]);
+
 export const mhrSkinLoader: SkinLoader = async (entry, ctx) => {
   const url = entry.url ?? (entry.file ? ctx.resolveFile(entry.file) : null);
   if (!url) throw new Error("mhr skin has no file or url");
@@ -302,9 +320,10 @@ export const mhrSkinLoader: SkinLoader = async (entry, ctx) => {
     // Hair strands are too fine to need their back and front sides in separate passes.
     material.forceSinglePass = true;
     // Hands that throw a shadow on the chest or the face show how close they are.
-    o.castShadow = !material.transparent && material.name !== "eyes";
-    o.receiveShadow = !material.transparent;
+    o.castShadow = !material.transparent && !NO_SHADOW.has(material.name);
+    o.receiveShadow = !material.transparent && material.name !== "eyes";
     if (material.name === "skin") softenSkin(material);
+    if (material.name === "outfit") softenCloth(material);
   });
   return new MhrAvatar(entry.skin_id, gltf.scene);
 };
