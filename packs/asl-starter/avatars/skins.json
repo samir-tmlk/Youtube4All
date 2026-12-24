@@ -24,6 +24,24 @@
       "license": "Apache-2.0",
       "author": "Youtube4All contributors, body from Meta MHR",
       "source_url": "https://github.com/facebookresearch/MHR"
+    },
+    {
+      "skin_id": "woman-b",
+      "display_name": "Realistic woman B",
+      "kind": "mhr",
+      "file": "woman-b.glb",
+      "license": "Apache-2.0",
+      "author": "Youtube4All contributors, body from Meta MHR",
+      "source_url": "https://github.com/facebookresearch/MHR"
+    },
+    {
+      "skin_id": "man-a",
+      "display_name": "Realistic man",
+      "kind": "mhr",
+      "file": "man-a.glb",
+      "license": "Apache-2.0",
+      "author": "Youtube4All contributors, body from Meta MHR",
+      "source_url": "https://github.com/facebookresearch/MHR"
     }
   ]
 }
