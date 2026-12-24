@@ -1,0 +1,7 @@
+# Local steps (Python 3.12). The graphics card steps install their own versions: see run_sam3d.sh.
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pydantic==2.14.4
+remotezip==0.12.6
+scipy==1.16.3
+torch==2.8.0  # rest.py and fk.py only; newer versions cannot open the body model

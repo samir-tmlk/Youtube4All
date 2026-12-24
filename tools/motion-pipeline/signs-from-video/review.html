@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Doubtful signs</title>
+<style>body{font:16px system-ui;margin:0 auto;max-width:1100px;padding:16px;background:#f5f6f8;color:#1c2330}h1{font-size:24px;margin:0}header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}#w{margin:4px 0 0;color:#566}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}figure{margin:0}video{width:100%;aspect-ratio:1;background:#8d949c;border-radius:10px;display:block}figcaption{text-align:center;padding:5px;font-weight:600}
+#b{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;padding:13px 16px;border:2px solid #c5ccd8;border-radius:10px;background:#fff;color:inherit;cursor:pointer}#b button{flex:1 1 150px}button.on{background:#2450c8;border-color:#2450c8;color:#fff}button:focus-visible{outline:3px solid #7da0ff}[hidden]{display:none!important}
+nav{display:flex;gap:10px;margin:14px 0;align-items:center;flex-wrap:wrap}nav button{padding:8px 14px}textarea{width:100%;box-sizing:border-box;font:13px ui-monospace,monospace;height:70px}small{color:#566}</style>
+<header><h1 id="s"></h1><span id="n"></span></header><p id="w"></p>
+<div class="row"><figure><video id="signer" muted playsinline></video><figcaption>Real signer</figcaption></figure><figure><video id="new" muted playsinline></video><figcaption id="c1">New avatar</figcaption></figure><figure><video id="today" muted playsinline></video><figcaption>Today's avatar</figcaption></figure></div>
+<div class="row" id="two"><figure><video id="signer2" muted playsinline></video><figcaption>Real signer, version 2</figcaption></figure><figure><video id="new2" muted playsinline></video><figcaption>New avatar, version 2</figcaption></figure></div>
+<div id="b"><button data-v="1">1 &middot; <span id="g">Good</span></button><button data-v="2" id="b2">2 &middot; Version 2</button><button data-v="T">3 &middot; Today's is better</button><button data-v="X">4 &middot; Wrong</button><button data-v="?">5 &middot; Not sure</button></div>
+<nav><button id="p">&larr; Back</button><button id="x">Skip &rarr;</button><label>Speed <select id="r"><option value="1">Normal</option><option value=".5">Half</option><option value=".25">Quarter</option></select></label><small>Keys: 1 to 5, arrows. Local only: do not publish these recordings (ASL Citizen).</small></nav>
+<p>Your answers (paste them to Claude at any time): <button id="c">Copy</button></p><textarea id="o" readonly aria-label="Your answers"></textarea>
+<script>const L=__ITEMS__,K='doubts-1',$=i=>document.getElementById(i);let R={},i=0,timer;try{R=JSON.parse(localStorage[K]||'{}')}catch{}
+i=Math.max(0,L.findIndex(x=>!R[x.s]));const V=()=>['signer','new','today',...(L[i].two?['signer2','new2']:[])].map($);
+function play(){clearTimeout(timer);V().forEach(v=>{v.currentTime=0;v.playbackRate=+$('r').value;v.play().catch(()=>{})})}
+['signer','new','today','signer2','new2'].map($).forEach(v=>v.onended=()=>{if(V().every(x=>x.ended)){clearTimeout(timer);timer=setTimeout(play,350)}});
+function text(){$('o').value=L.filter(x=>R[x.s]).map(x=>x.s+':'+R[x.s]).join(' ');$('n').textContent=(i+1)+' of '+L.length+' · '+L.filter(x=>R[x.s]).length+' answered'}
+function show(){const x=L[i];$('s').textContent=x.s;$('w').textContent='Why it is here: '+x.why.join('; ');$('two').hidden=$('b2').hidden=!x.two;$('g').textContent=x.two?'Version 1':'Good';$('c1').textContent=x.two?'New avatar, version 1':'New avatar';
+V().forEach(v=>{v.src='v/'+x.s+'-'+v.id+'.mp4'});document.querySelectorAll('#b button').forEach(b=>b.classList.toggle('on',R[x.s]===b.dataset.v));text();Promise.all(V().map(v=>new Promise(r=>{v.oncanplay=r}))).then(()=>{if(L[i]===x)play()})}
+function go(d){i=Math.min(L.length-1,Math.max(0,i+d));show()}
+function vote(v){if(v==='2'&&!L[i].two)return;R[L[i].s]=v;try{localStorage[K]=JSON.stringify(R)}catch{}text();i<L.length-1?go(1):show()}
+document.querySelectorAll('#b button').forEach(b=>b.onclick=()=>vote(b.dataset.v));$('p').onclick=()=>go(-1);$('x').onclick=()=>go(1);$('r').onchange=play;$('c').onclick=()=>{$('o').select();navigator.clipboard.writeText($('o').value)};
+onkeydown=e=>{if(e.target.tagName==='SELECT')return;const v={1:'1',2:'2',3:'T',4:'X',5:'?'}[e.key];if(v)vote(v);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='ArrowRight')go(1)};show()</script></html>
