@@ -3,12 +3,16 @@
 Implements:
 - One-Euro Filter (Casiez et al., CHI 2012) for adaptive low-latency jitter removal
   without lagging fast signing motions.
+- Robust local quadratic fitting, which removes landmark shake without flattening the peaks
+  of a handshape or palm turn the way a low-pass filter does.
 - Quaternion hemisphere continuity enforcement so SLERP always takes the shortest arc.
 """
 
 from __future__ import annotations
 
 import math
+
+import numpy as np
 
 Quat = tuple[float, float, float, float]
 Vec3 = tuple[float, float, float]
@@ -257,4 +261,82 @@ def clamp_quaternion_track_velocity(
         else:
             out.append(target)
 
+    return enforce_quaternion_continuity(out)
+
+
+def _fit_local_quadratic(
+    values: np.ndarray,
+    timestamps_ms: list[int],
+    *,
+    window_ms: float,
+    robust_passes: int = 1,
+) -> np.ndarray:
+    """Fit a Gaussian-weighted quadratic in time around every sample and return its centre value.
+
+    A quadratic follows the top of a fast movement, so extended or closed fingers reach the pose
+    the signer reached. Samples far from the fit (single-frame tracking flips) lose their weight
+    in the second pass. More passes would also start to reject the tips of quick movements.
+    """
+    n = len(timestamps_ms)
+    if n < 4:
+        return values
+    t = np.asarray(timestamps_ms, dtype=np.float64)
+    u = (t[None, :] - t[:, None]) / window_ms
+    basis = np.stack([np.ones_like(u), u, u * u], axis=-1)  # (n, n, 3)
+    near = np.exp(-0.5 * u * u)
+    trust = np.ones(n)
+    # A light ridge keeps the slope and curvature finite next to gaps and at both ends.
+    ridge = np.diag([1e-6, 1e-3, 3e-2])
+    fitted = values
+    for _ in range(robust_passes + 1):
+        weighted = basis * (near * trust[None, :])[:, :, None]
+        gram = np.einsum("nti,ntj->nij", weighted, basis) + ridge
+        rhs = np.einsum("nti,tc->nic", weighted, values)
+        fitted = np.linalg.solve(gram, rhs)[:, 0, :]
+        error = np.linalg.norm(values - fitted, axis=1)
+        scale = max(3.0 * 1.48 * float(np.median(error)), 1e-3)
+        trust = 1.0 / (1.0 + (error / scale) ** 4)
+    return fitted
+
+
+def fit_vec3_sequence(
+    points: list[Vec3],
+    timestamps_ms: list[int],
+    *,
+    window_ms: float = 60.0,
+) -> list[Vec3]:
+    """Remove shake from a 3D trajectory while keeping the extent of fast movements."""
+    if len(points) != len(timestamps_ms):
+        raise ValueError("points and timestamps_ms must have equal length")
+    if len(points) < 4:
+        return list(points)
+    fitted = _fit_local_quadratic(
+        np.asarray(points, dtype=np.float64), timestamps_ms, window_ms=window_ms
+    )
+    return [(float(x), float(y), float(z)) for x, y, z in fitted]
+
+
+def fit_quaternion_track(
+    quats: list[Quat],
+    timestamps_ms: list[int],
+    *,
+    window_ms: float = 60.0,
+) -> list[Quat]:
+    """Remove shake from a quaternion track while keeping the extent of fast rotations."""
+    if len(quats) != len(timestamps_ms):
+        raise ValueError("quats and timestamps_ms must have equal length")
+    aligned = enforce_quaternion_continuity(quats)
+    if len(aligned) < 4:
+        return aligned
+    fitted = _fit_local_quadratic(
+        np.asarray(aligned, dtype=np.float64), timestamps_ms, window_ms=window_ms
+    )
+    out: list[Quat] = []
+    for raw, q in zip(aligned, fitted, strict=True):
+        norm = float(np.linalg.norm(q))
+        if norm < 1e-8:
+            out.append(raw)
+        else:
+            x, y, z, w = (round(float(c) / norm, 6) for c in q)
+            out.append((x, y, z, w))
     return enforce_quaternion_continuity(out)
