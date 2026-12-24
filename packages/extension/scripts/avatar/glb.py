@@ -67,6 +67,22 @@ class Glb:
         self.j["accessors"].append(a)
         return len(self.j["accessors"]) - 1
 
+    def add_sparse(self, values, kind, component, rows, normalized=False, minmax=False):
+        """An accessor that is zero except in the given rows (a mask), such as a face shape."""
+        v = np.asarray(values, TYPES[component]).reshape(-1, WIDTH[kind])
+        at = np.where(rows)[0]
+        a = {"componentType": component, "count": len(v), "type": kind}
+        if normalized:
+            a["normalized"] = True
+        if len(at):
+            index = {"bufferView": self.view(at.astype(np.uint16).tobytes()), "componentType": 5123}
+            a["sparse"] = {"count": len(at), "indices": index, "values": {"bufferView": self.view(v[at].tobytes())}}
+        if minmax:
+            used = np.where(np.asarray(rows)[:, None], v, 0)
+            a["min"], a["max"] = used.min(0).tolist(), used.max(0).tolist()
+        self.j["accessors"].append(a)
+        return len(self.j["accessors"]) - 1
+
     def mesh(self, name):
         return next(m for m in self.j["meshes"] if m["name"] == name)["primitives"][0]
 

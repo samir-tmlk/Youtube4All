@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { resolveStroke } from "@/core/engine/stroke";
 import { AvatarBody, type Overlap } from "./helpers/avatarBody";
+import { AVATARS } from "./helpers/avatars";
 
 const PACK = resolve(__dirname, "../../../packs/asl-starter");
 const STEP_MS = 30;
@@ -33,8 +34,8 @@ type Findings = Record<"hands" | "body" | "legs", Finding[]>;
 
 const signs = (JSON.parse(readFileSync(resolve(PACK, "manifest.json"), "utf8")) as { signs: { sign_id: string; clip_path: string }[] }).signs;
 
-function check(): Findings {
-  const body = new AvatarBody();
+function check(avatar: string): Findings {
+  const body = new AvatarBody(avatar);
   const found: Findings = { hands: [], body: [], legs: [] };
   for (const { sign_id: id, clip_path } of signs) {
     const clip = JSON.parse(readFileSync(resolve(PACK, clip_path), "utf8")) as SignClip;
@@ -71,12 +72,12 @@ function check(): Findings {
   return found;
 }
 
-describe("sign check on the realistic avatar", () => {
+describe.each(AVATARS)("sign check on the realistic avatar $id", ({ id, path }) => {
   it("keeps hands out of each other and out of the body", { timeout: 120_000 }, () => {
-    const found = check();
+    const found = check(path);
     if (process.env.SIGN_REPORT) {
       for (const [kind, list] of Object.entries(found)) {
-        console.log(`\n${kind}: ${list.length} of ${signs.length} signs`);
+        console.log(`\n${id}, ${kind}: ${list.length} of ${signs.length} signs`);
         for (const f of list) console.log(`  ${f.id.padEnd(14)} ${(f.depth * 100).toFixed(1)} cm, ${f.ms} ms, ${f.parts}`);
       }
     }

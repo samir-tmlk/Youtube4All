@@ -6,12 +6,13 @@ import { HAND, handOverlap, handSegments } from "@/core/engine/handModel";
 import { LETTERS } from "../scripts/alphabet/letters";
 import { goalErrors } from "../scripts/alphabet/solve";
 import { AvatarBody } from "./helpers/avatarBody";
+import { AVATARS } from "./helpers/avatars";
 
 const ALL = Object.keys(LETTERS);
 
 describe("hand model and manual alphabet", () => {
-  it("has the joints of the shipped avatar", () => {
-    const body = new AvatarBody();
+  it.each(AVATARS)("has the joints of the shipped avatar $id", ({ path }) => {
+    const body = new AvatarBody(path);
     for (const ch of ["B", "S", "Y"]) {
       const bones = letterBones(ch);
       body.pose({ bones, expressions: {} });

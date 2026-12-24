@@ -10,6 +10,7 @@ import type { SignClip } from "@youtube4all/sign-dsl";
 import { describe, expect, it } from "vitest";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { resolveStroke } from "@/core/engine/stroke";
+import { AVATARS } from "./helpers/avatars";
 import { SkinnedMeshes } from "./helpers/skinnedMeshes";
 
 const PACK = resolve(__dirname, "../../../packs/asl-starter");
@@ -47,9 +48,9 @@ function outside(skin: Float32Array, s: number, cloth: Float32Array, normal: Flo
   return d;
 }
 
-describe("sleeves on the realistic avatar", () => {
+describe.each(AVATARS)("sleeves on the realistic avatar $id", ({ path }) => {
   it("keep the skin under them in every sign", { timeout: 120_000 }, () => {
-    const body = new SkinnedMeshes();
+    const body = new SkinnedMeshes(path);
     const cover = coveredSkin(body);
     expect(cover.filter((c) => c >= 0).length, "skin near the hems").toBeGreaterThan(100);
     const worst = { depth: 0, at: "" };

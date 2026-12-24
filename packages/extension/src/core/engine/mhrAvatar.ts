@@ -147,6 +147,8 @@ export class MhrAvatar implements AvatarRig {
       this.drive(link);
     }
     this.root.updateMatrixWorld(true);
+    // `mouthClose` brings the lips back together over an open jaw. With the jaw shut it would crush them.
+    this.morph("mouthClose", Math.min(this.weights.get("mouthClose") ?? 0, this.weights.get("jawOpen") ?? 0));
     for (const side of ["Left", "Right"] as const) {
       const eye = this.proxies.get(`${side.toLowerCase()}Eye`)!.quaternion;
       const down = LID_FOLLOW_PER_RAD * 2 * Math.atan2(eye.x, eye.w);
@@ -279,6 +281,19 @@ export class MhrAvatar implements AvatarRig {
  */
 const SKIN_WRAP = "vec3(0.32, 0.12, 0.06)";
 
+/**
+ * Creases, eye sockets and the space between fingers get less light, from the main light as well, and what is
+ * left there has bounced between skin: it is red, not grey. Only for avatars that bring an occlusion map.
+ */
+const SKIN_CREASES = `
+#ifdef USE_AOMAP
+  vec3 open = pow(vec3(clamp(texture2D(aoMap, vAoMapUv).r, 0.02, 1.0)), vec3(0.78, 1.12, 1.25));
+  reflectedLight.directDiffuse *= mix(vec3(1.0), open, 0.65);
+  reflectedLight.directSpecular *= open.g;
+  reflectedLight.indirectDiffuse *= open;
+  reflectedLight.indirectSpecular *= open.g * open.g;
+#endif`;
+
 function softenSkin(material: Material): void {
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -287,7 +302,7 @@ function softenSkin(material: Material): void {
         /reflectedLight\.directDiffuse \+= irradiance \*/,
         `reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + ${SKIN_WRAP}) / (1.0 + ${SKIN_WRAP})) * directLight.color *`,
       ),
-    );
+    ).replace("#include <aomap_fragment>", SKIN_CREASES);
   };
   material.customProgramCacheKey = () => "skin";
 }

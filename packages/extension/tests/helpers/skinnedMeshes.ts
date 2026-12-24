@@ -30,7 +30,7 @@ interface Accessor {
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 } as const;
 const SIZE: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
 
-export const AVATAR_PATH = resolve(__dirname, "../../../../packs/asl-starter/avatars/woman-a.glb");
+export const AVATAR_PATH = resolve(import.meta.dirname, "../../../../packs/asl-starter/avatars/woman-a.glb");
 
 export class SkinnedMeshes {
   readonly rig: MhrAvatar;

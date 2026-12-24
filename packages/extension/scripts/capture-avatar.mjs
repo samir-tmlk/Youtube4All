@@ -21,38 +21,16 @@
  * Writes the .mp4 files and manifest.json. Needs Google Chrome (or CHROME=path) and ffmpeg.
  */
 
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createServer } from "vite";
+import { openPage, packDir, readJson, serve } from "./capture/browser.mjs";
 
 const HERE = resolve(import.meta.dirname, "..");
-const REPO = resolve(HERE, "../..");
-const AVATARS = join(REPO, "packs/asl-starter/avatars");
 const BATCH = 15;
 /** Share of the height kept by --view webcam: ends just above the resting hands. */
 const WEBCAM_HEIGHT = 0.8;
-const CHROMES = [
-  process.env.CHROME,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-  "C:/Program Files/Google/Chrome/Application/chrome.exe",
-];
-
-const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
-
-function packDir(pack) {
-  // Research packs live in the main checkout, also when this runs in a git worktree.
-  const main = resolve(REPO, execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: REPO, encoding: "utf8" }).trim(), "..");
-  const places = [resolve(pack), ...[REPO, main].flatMap((r) => [join(r, "packs", pack), join(r, "datasets/packs", pack)])];
-  const dir = places.find((d) => existsSync(join(d, "manifest.json")));
-  if (!dir) throw new Error(`no pack "${pack}" (looked in ${places.join(", ")})`);
-  return dir;
-}
 
 function options() {
   const { values: o } = parseArgs({
@@ -92,98 +70,6 @@ function options() {
   }
   const scores = o.score ? [readJson(o.score)].flat() : null;
   return { ...o, out: resolve(o.out), width: size[0], height: size[1], videoHeight, fps, manifest, clips, signs, scores };
-}
-
-/** Serves the capture page, the avatars and the clips of the pack. */
-async function serve(clips) {
-  const server = await createServer({
-    configFile: false,
-    root: join(HERE, "src/capture"),
-    publicDir: false,
-    cacheDir: join(HERE, "node_modules/.vite-capture"),
-    logLevel: "error",
-    resolve: { alias: { "@sign-dsl": join(REPO, "packages/sign-dsl"), "@avatars": AVATARS, "@": join(HERE, "src") } },
-    server: { host: "127.0.0.1", port: 0, hmr: false, watch: null, fs: { allow: [REPO] } },
-    plugins: [
-      {
-        name: "capture-files",
-        configureServer({ middlewares }) {
-          middlewares.use((req, res, next) => {
-            const [, kind, name] = /^\/(avatars|clips)\/([^/?]+)$/.exec(decodeURIComponent(req.url)) ?? [];
-            if (!kind) return next();
-            const file = kind === "clips" ? clips.get(name.replace(/\.json$/, "")) : join(AVATARS, name);
-            if (file && existsSync(file)) return void res.end(readFileSync(file));
-            res.statusCode = 404;
-            res.end();
-          });
-        },
-      },
-    ],
-  });
-  await server.listen();
-  return server;
-}
-
-/** A page in headless Chrome, driven over the DevTools protocol. */
-async function openPage(url) {
-  const binary = CHROMES.find((c) => c && existsSync(c));
-  if (!binary) throw new Error("Google Chrome not found; set CHROME to its path");
-  const profile = mkdtempSync(join(tmpdir(), "avatar-capture-"));
-  const flags = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"];
-  const chrome = spawn(binary, flags, { stdio: ["ignore", "ignore", "pipe"] });
-  const exited = once(chrome, "exit");
-  const close = async () => {
-    chrome.kill();
-    await exited;
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  };
-  try {
-    const address = await new Promise((done, failed) => {
-      let log = "";
-      chrome.stderr.on("data", (d) => {
-        const found = /ws:\/\/\S+/.exec((log += d));
-        if (found) done(found[0]);
-      });
-      exited.then(() => failed(new Error(`Chrome did not start: ${log}`)));
-    });
-    const socket = new WebSocket(address);
-    await once(socket, "open");
-    let lastId = 0;
-    const waiting = new Map();
-    socket.onmessage = ({ data }) => {
-      const { id, result, error } = JSON.parse(data);
-      if (!id) return;
-      const { done, failed } = waiting.get(id);
-      waiting.delete(id);
-      if (error) failed(new Error(error.message));
-      else done(result);
-    };
-    socket.onclose = () => {
-      for (const { failed } of waiting.values()) failed(new Error("Chrome closed"));
-    };
-    const send = (method, params, sessionId) =>
-      new Promise((done, failed) => {
-        waiting.set(++lastId, { done, failed });
-        socket.send(JSON.stringify({ id: lastId, method, params, sessionId }));
-      });
-    const { targetId } = await send("Target.createTarget", { url });
-    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const evaluate = async (expression) => {
-      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-      return r.result.value;
-    };
-    const deadline = Date.now() + 60_000;
-    while (!(await evaluate("Boolean(window.avatarCapture)").catch(() => false))) {
-      if (Date.now() > deadline) throw new Error("the capture page did not load");
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    const call = (method, ...args) => evaluate(`avatarCapture.${method}(${args.map((a) => JSON.stringify(a)).join(",")})`);
-    return { call, close };
-  } catch (e) {
-    await close();
-    throw e;
-  }
 }
 
 async function record(page, frames, { fps, width, videoHeight }, file) {

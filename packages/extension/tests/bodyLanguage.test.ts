@@ -9,6 +9,7 @@ import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { nonManualFrame } from "@/core/engine/nonManual";
 import { angleBetween, conjugate, IDENTITY, multiply, rotateVec, vLength, vSub, type Quat, type Vec3 } from "@/core/math/quat";
 import { AvatarBody } from "./helpers/avatarBody";
+import { AVATARS } from "./helpers/avatars";
 
 const load = (id: string) =>
   JSON.parse(readFileSync(resolve(__dirname, `../../../packs/asl-starter/clips/${id}.signclip.json`), "utf8")) as SignClip;
@@ -114,9 +115,9 @@ describe("body language", () => {
     expect(b.sample(1700)).toEqual(a.sample(1700));
   });
 
-  it("waits calmly in long silences: only breathing and slow weight shifts, hands clear of the legs", () => {
+  it.each(AVATARS)("waits calmly in long silences: only breathing and slow weight shifts, hands clear of the legs ($id)", ({ path }) => {
     const s = play("HELLO", { breathing: true }, "shake");
-    const body = new AvatarBody();
+    const body = new AvatarBody(path);
     const at = (bone: string) => body.rig.getBone(bone)!.getWorldPosition(new Vector3());
     const parts = ["hips", "upperChest", "head", "rightHand", "leftHand"];
     const reach = Object.fromEntries(parts.map((b) => [b, new Box3()]));
