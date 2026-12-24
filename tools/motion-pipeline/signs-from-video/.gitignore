@@ -1,5 +1,6 @@
 # Lists of recordings, votes and results stay with the data, never here.
 *.json
+!signers.asl-citizen.json
 *.pkl
 *.npz
 *.mp4

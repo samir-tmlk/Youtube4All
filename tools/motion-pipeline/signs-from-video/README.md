@@ -56,8 +56,9 @@ brought into contact, and the arm in front is the one that most signers of that 
 
 `choose_final.py` rejects a version when hands sink into the body, miss a contact, are placed wrongly, were tracked badly, or
 move much less than the other signers'. It also cuts a long wait at the start and speeds up versions much slower than the
-other signers'. Optional files in `run/` add human choices: `approved.json` (`{"SIGN": "recording"}`) and `signers.json`
-(`{"signer": preference}`). The signer codes in `body.py` and `choose.py` (which signers to
+other signers'. Among the versions left, it takes the signer the author tended to prefer in blind votes: `signers.asl-citizen.json`, one
+number per anonymous signer code. It describes one person's taste, not how well anyone signs. `run/signers.json` replaces it,
+and is needed for other videos. `run/approved.json` (`{"SIGN": "recording"}`) fixes the choice for single signs. The signer codes in `body.py` and `choose.py` (which signers to
 read first, who is left-handed) are those of ASL Citizen: change them for other videos.
 
 ## Results
@@ -72,8 +73,9 @@ What this does **not** show:
 
 - One person judged, the author, who is not a signer. It measures whether the hands copy the video, not whether signers
   understand the avatar.
-- These 40 signs had never been judged, but the choice between signers used the author's votes on other signs (`signers.json`).
-  Those votes are not in this repository. Without them the code runs and often picks another signer: that was not judged.
+- These 40 signs had never been judged, but the choice between signers used the author's votes on other signs. What those votes
+  say about signers is in `signers.asl-citizen.json`; the votes on single signs are not in this repository. Without them the
+  code picks the same recording for 163 of the 242 new signs, and for 39 of these 40. The other 79 were not judged.
 - The face is not animated yet. In ASL it carries grammar and meaning.
 - The rules for small movements and for long waits were added after this check, because of it. They have not been tested on
   new signs.

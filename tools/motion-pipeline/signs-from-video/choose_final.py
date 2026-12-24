@@ -18,7 +18,7 @@ rank = json.load(open(pack + "rank.json"))
 every = pickle.load(open(pack + "every.pkl", "rb"))
 picks = json.load(open(RUN + "picks.json"))
 approved = paths.read("approved.json")
-clear = paths.read("signers.json")
+clear = paths.read("signers.json") or json.load(open(paths.HERE + "signers.asl-citizen.json"))
 won = {}
 wrong = set()
 for r, f in (("1", "votes-pairs.json"), ("2", "votes-pairs2.json")):
