@@ -44,6 +44,26 @@ fallback: the built-in procedural mannequin (CC0), which works with zero binary 
 - Attributes are stored as small integers (`KHR_mesh_quantization`), which `GLTFLoader` reads without a decoder.
 - `MhrAvatar` (`packages/extension/src/core/engine/mhrAvatar.ts`) drives any GLB that keeps the MHR joint names.
 
+## More realistic avatars (`woman-b.glb` and `man-a.glb`, kind `mhr`)
+
+Both stand on the skeleton of `woman-a`: same joints, same places, so every sign works on them unchanged. `woman-a` stays the
+default. They were made in Blender from `woman-a.glb`; the scripts are on the branch `track-a/avatar-woman-b`
+(`packages/extension/scripts/avatar`).
+
+- **`woman-b`:** no point of face, hands, arms or body is more than 2 mm from `woman-a`. Finer arms and hands, hair combed
+  back into a puff, a plain white shirt.
+- **`man-a`:** a fictional man of about 30 with short curls and stubble. His body comes from the identity shapes of the
+  Momentum Human Rig, which move the surface and never the joints. Hands stay within 1 mm of `woman-a`; face, arms and torso
+  differ by up to 24 mm. The front of his chest and neck is kept close to hers, because hands pass close to it in many signs.
+- **Face:** the 46 face shapes of `woman-a`, some of them stronger so that they can be read when small, and `tongueOut`. Teeth, gums
+  and tongue are modelled and follow the jaw. `mouthCloseOverJaw` is ARKit's `mouthClose`: it brings the lips together over an open
+  jaw and would crush them over a shut one. The engine sets `mouthClose` with the jaw shut (mouth shape `puff`), so the
+  shape has a name of its own until the engine limits it to `jawOpen`.
+- **Light:** soft shade traced in Blender (Cycles) is part of the colour textures; the live lamps do the rest.
+- **Budget:** just under 80,000 triangles in 10 draw calls each; 7.3 MB (`woman-b`) and 7.6 MB (`man-a`).
+- **Sources:** `woman-a.glb` (see above) and, for the man, the identity shapes of MHR v1.2.2 (Apache-2.0, see `MHR-LICENSE.txt`).
+  No other model, scan or picture is used.
+
 ### Licensing rules
 - Only commit skins whose license allows redistribution (CC0, CC-BY-4.0, or a VRM
   license whose `allowRedistribution` / `modification` terms permit it).
