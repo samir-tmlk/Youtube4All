@@ -187,12 +187,12 @@ const TORSO_PASSES = 2;
 /**
  * Keeps both hands (palm and fingers) and forearms out of the torso by moving
  * them forward with the two-bone IK (hand orientation preserved). Continuous in
- * the input pose. Mutates `bones`; returns true if anything moved.
+ * the input pose. `share` applies only part of the correction. Mutates `bones`; returns true if anything moved.
  */
-export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04): boolean {
+export function resolveTorsoContact(bones: Record<string, Quat>, margin = 0.04, share = 1): boolean {
   let changed = false;
   for (const side of ["right", "left"] as Side[]) {
-    const strength = 1 - hanging(palmPosition(side, bones));
+    const strength = share * (1 - hanging(palmPosition(side, bones)));
     if (strength <= 0) continue;
     for (let pass = 0; pass < TORSO_PASSES; pass++) {
       const palm = palmPosition(side, bones);
