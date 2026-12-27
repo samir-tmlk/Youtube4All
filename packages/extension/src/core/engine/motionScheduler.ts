@@ -113,6 +113,11 @@ export interface SchedulerOptions {
   useStroke?: boolean;
 }
 
+/** `SignClip.source` of signs copied with body and hand models, whose contacts were fitted on the realistic avatar. */
+const FITTED_SOURCE = "mocap_smplerx_wilor";
+/** Time over which the generic distance to the chest comes back after such a sign (ms). */
+const FITTED_FADE_MS = 240;
+
 export type SegmentKind = "clip" | "fingerspell";
 
 /** Corrections of a movement between signs, faded in and out (null: not needed). */
@@ -384,7 +389,7 @@ export class MotionScheduler {
     const pose = clonePose(this.armsPose(t));
     const recordedTorso = SPINE.some((bone) => pose.bones[bone]);
     const lean = this.applyNonManuals(pose, t);
-    settle(pose.bones);
+    settle(pose.bones, 1 - this.fittedAt(t));
     const hangs = { right: hanging(palmPosition("right", pose.bones)), left: hanging(palmPosition("left", pose.bones)) };
     let atFace = 0;
     if (this.opts.bodyLanguage) {
@@ -412,6 +417,16 @@ export class MotionScheduler {
     const since = idx >= 0 ? t - this.segments[idx]!.end : Infinity;
     const until = (this.segments[idx + 1]?.start ?? Infinity) - t;
     return 1 - smoothstep((Math.min(since, until) - SWAY_STAYS_MS) / SWAY_FADE_MS);
+  }
+
+  /** 1 during signs fitted on the avatar's own body, fading to 0 in the movements around them. */
+  private fittedAt(t: number): number {
+    const idx = this.findSegment(t);
+    const share = (seg: Segment | undefined, away: number): number =>
+      seg?.clip?.source === FITTED_SOURCE ? 1 - smoothstep(away / FITTED_FADE_MS) : 0;
+    const now = this.segments[idx];
+    const next = this.segments[idx + 1];
+    return Math.max(share(now, Math.max(0, t - (now?.end ?? 0))), share(next, (next?.start ?? 0) - t));
   }
 
   private postureAt(t: number): Posture {
@@ -563,6 +578,13 @@ export class MotionScheduler {
 
   /** Checks poses spread over the whole sign for hands or arms that pass through each other. */
   private *contactSearch(seg: Segment): Steps<void> {
+    // These signs already touch exactly on the avatar; the generic skeleton used here has another build
+    // and would see collisions that are not there, and hold the hands apart (ON, HELICOPTER, RIDE).
+    if (seg.clip?.source === FITTED_SOURCE) {
+      seg.handSpread = null;
+      seg.separation = null;
+      return;
+    }
     const poses: Pose["bones"][] = [];
     for (let i = 0; i <= SEPARATION_SAMPLES; i++) {
       poses.push(this.rawSegmentPose(seg, i / SEPARATION_SAMPLES).bones);
@@ -750,10 +772,13 @@ export class MotionScheduler {
   }
 }
 
-/** Final corrections of every pose: inside the signing space, outside the torso. */
-function settle(bones: Pose["bones"]): void {
+/**
+ * Final corrections of every pose: inside the signing space, outside the torso. `torso` is the share of
+ * the second one: none in signs that already rest on the avatar's own chest (see `FITTED_SOURCE`).
+ */
+function settle(bones: Pose["bones"], torso = 1): void {
   constrainToSigningSpace(bones);
-  resolveTorsoContact(bones);
+  if (torso > 0) resolveTorsoContact(bones, undefined, torso);
 }
 
 /** Share of the arm separation applied during a movement: full in the middle, none at either sign. */

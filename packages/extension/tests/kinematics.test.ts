@@ -48,6 +48,18 @@ describe("canonical kinematics (VRM 1.0 normalized space, facing +Z)", () => {
     expect(torsoPenetration(palmPosition("right", bones))).toBeLessThan(before * 0.2);
   });
 
+  it("resolveTorsoContact can apply only a share of the push", () => {
+    const inside = { rightUpperArm: fromEuler(0, 0, 1.3), rightLowerArm: fromEuler(0, 0, 1.2) };
+    const forward = (share: number): number => {
+      const bones: Record<string, Quat> = { ...inside };
+      resolveTorsoContact(bones, 0.04, share);
+      return palmPosition("right", bones)[2];
+    };
+    expect(forward(0)).toBe(palmPosition("right", inside)[2]);
+    expect(forward(0.3)).toBeGreaterThan(forward(0));
+    expect(forward(1)).toBeGreaterThan(forward(0.3));
+  });
+
   it("torso push is continuous across the box edges (no pop when a hand slides off the chest)", () => {
     const T = CANONICAL_TORSO;
     let prev = torsoPush([0, 1.2, 0]);

@@ -29,8 +29,8 @@ from .smoothing import (
     Quat,
     Vec3,
     clamp_quaternion_track_velocity,
-    smooth_quaternion_track,
-    smooth_vec3_sequence,
+    fit_quaternion_track,
+    fit_vec3_sequence,
 )
 
 # MediaPipe Pose Landmark indices (subset needed for upper-body signing)
@@ -824,13 +824,6 @@ def _finger_bend_angle(p0: Vec3, p1: Vec3, p2: Vec3) -> float:
     return min(math.radians(100.0), math.acos(cos_a))
 
 
-_FINGER_REST_SPLAY_RAD: dict[str, float] = {
-    "Index": 0.06,
-    "Middle": 0.0,
-    "Ring": -0.05,
-    "Little": -0.10,
-}
-
 # Rest thumb bone direction in VRM 1.0 normalized hand space (right hand; X mirrored for left)
 _RIGHT_THUMB_REST_DIR: Vec3 = _unit((-0.6, -0.15, 0.78)) or (-0.6, -0.15, 0.78)
 _LEFT_THUMB_REST_DIR: Vec3 = _unit((0.6, -0.15, 0.78)) or (0.6, -0.15, 0.78)
@@ -840,7 +833,7 @@ def _solve_hand_fingers(
     hand_points: list[Vec3],
     side: str,
 ) -> dict[str, Quat]:
-    """Compute VRM 1.0 finger phalanx quaternions (curl + MCP splay + 3D thumb chain).
+    """Compute VRM 1.0 finger phalanx quaternions (knuckle direction + two hinges + 3D thumb chain).
 
     In VRM 1.0 normalized T-pose:
     - Right hand fingers point -X, palm faces -Y, thumb is +Z:
@@ -854,7 +847,6 @@ def _solve_hand_fingers(
     wrist = hand_points[0]
     curl_axis: Vec3 = (0.0, 0.0, 1.0) if side == "right" else (0.0, 0.0, -1.0)
     thumb_axis: Vec3 = (0.0, -1.0, 0.0) if side == "right" else (0.0, 1.0, 0.0)
-    splay_sign = 1.0 if side == "right" else -1.0
 
     # Local palm orthonormal basis matching _solve_arm_chain:
     # x_h (+X in hand T-pose), y_h (dorsal +Y), radial (thumb side +Z).
@@ -925,40 +917,50 @@ def _solve_hand_fingers(
                 out[f"{side}ThumbMetacarpal"] = (0.0, 0.0, 0.0, 1.0)
                 out[f"{side}ThumbProximal"] = _quat_from_axis_angle(thumb_axis, prox_angle * 0.85)
                 out[f"{side}ThumbDistal"] = _quat_from_axis_angle(thumb_axis, dist_angle * 0.85)
+        elif x_h is not None and y_h is not None and radial is not None:
+            # Point the knuckle bone exactly where the signer's points, then bend the two outer
+            # joints as hinges inside the plane that bone carries with it. Measuring each hinge
+            # from the bones already placed keeps errors from adding up towards the fingertip.
+            rest: Vec3 = TPOSE_RIGHT_ARM if side == "right" else TPOSE_LEFT_ARM
+
+            def _in_hand(
+                a: Vec3,
+                b: Vec3,
+                bx: Vec3 = x_h,
+                by: Vec3 = y_h,
+                bz: Vec3 = radial,
+            ) -> Vec3 | None:
+                u = _unit(_sub(b, a))
+                return None if u is None else (_dot(u, bx), _dot(u, by), _dot(u, bz))
+
+            def _hinge(q_parent: Quat, bone: Vec3 | None, limit: float, rx: float = rest[0]) -> float:
+                if bone is None:
+                    return 0.0
+                local = _quat_rotate_vec(quat_conjugate(q_parent), bone)
+                angle = math.atan2(-local[1], local[0] * rx)
+                # A bone folded far past the limit reads as a large negative angle.
+                if angle < -math.pi / 2:
+                    angle += 2.0 * math.pi
+                return max(-0.15, min(limit, angle))
+
+            d_prox = _in_hand(p0, p1)
+            q_prox = quat_from_two_vectors(rest, d_prox) if d_prox is not None else (0.0, 0.0, 0.0, 1.0)
+            q_mid = _quat_from_axis_angle(
+                curl_axis, _hinge(q_prox, _in_hand(p1, p2), math.radians(110.0))
+            )
+            q_tip = _quat_from_axis_angle(
+                curl_axis, _hinge(quat_mul(q_prox, q_mid), _in_hand(p2, p3), math.radians(95.0))
+            )
+            out[f"{side}{finger}Proximal"] = q_prox
+            out[f"{side}{finger}Intermediate"] = q_mid
+            out[f"{side}{finger}Distal"] = q_tip
         else:
-            v_prox = _unit(_sub(p1, p0))
-            if v_prox is not None and hand_dir is not None and y_h is not None:
-                # Measure signed MCP flexion strictly in the (hand_dir, palmar) sagittal plane
-                # so lateral splay (V/W/5) and Index/Little MCP fan-out do not induce fake curl.
-                palmar: Vec3 = (-y_h[0], -y_h[1], -y_h[2])
-                c_fwd = _dot(v_prox, hand_dir)
-                c_palm = _dot(v_prox, palmar)
-                prox_angle = max(-0.15, min(math.radians(105.0), math.atan2(c_palm, c_fwd)))
-            else:
-                prox_angle = _finger_bend_angle(wrist, p0, p1)
-
-            mid_angle = min(math.radians(110.0), _finger_bend_angle(p0, p1, p2))
-            dist_angle = min(math.radians(95.0), _finger_bend_angle(p1, p2, p3))
-            q_curl = _quat_from_axis_angle(curl_axis, prox_angle)
-
-            # MCP lateral abduction / splay (e.g., distinguishes V vs U, open 5 vs flat B)
-            if v_prox is not None and hand_dir is not None and radial is not None:
-                comp_fwd = _dot(v_prox, hand_dir)
-                comp_rad = _dot(v_prox, radial)
-                raw_splay = math.atan2(comp_rad, max(0.18, comp_fwd))
-                rel_splay = raw_splay - _FINGER_REST_SPLAY_RAD.get(finger, 0.0)
-                # Anatomically, MCP splay narrows as the finger flexes toward a closed fist
-                flex_atten = max(0.0, 1.0 - max(0.0, prox_angle - 0.55) / 0.90)
-                clamped_splay = (
-                    max(-math.radians(22.0), min(math.radians(22.0), rel_splay)) * flex_atten
-                )
-                q_splay = _quat_from_axis_angle((0.0, 1.0, 0.0), splay_sign * clamped_splay)
-                out[f"{side}{finger}Proximal"] = quat_mul(q_splay, q_curl)
-            else:
-                out[f"{side}{finger}Proximal"] = q_curl
-
-            out[f"{side}{finger}Intermediate"] = _quat_from_axis_angle(curl_axis, mid_angle)
-            out[f"{side}{finger}Distal"] = _quat_from_axis_angle(curl_axis, dist_angle)
+            for suffix, angle in (
+                ("Proximal", _finger_bend_angle(wrist, p0, p1)),
+                ("Intermediate", _finger_bend_angle(p0, p1, p2)),
+                ("Distal", _finger_bend_angle(p1, p2, p3)),
+            ):
+                out[f"{side}{finger}{suffix}"] = _quat_from_axis_angle(curl_axis, angle)
     return out
 
 
@@ -1418,12 +1420,25 @@ def _enforce_post_smoothing_head_clearance(
                 ]
 
 
+# Just under the limit of the biomechanical QC and of Sign Studio (18 rad/s): a joint that turns
+# faster is nearly always a tracking flip that lasted several frames.
+_MAX_BONE_SPEED_RAD_S = 17.0
+
+
+def _steady(quats: list[Quat], timestamps_ms: list[int], window_ms: float) -> list[Quat]:
+    """Remove landmark shake, then limit what is left of a tracking flip."""
+    return clamp_quaternion_track_velocity(
+        fit_quaternion_track(quats, timestamps_ms, window_ms=window_ms),
+        timestamps_ms,
+        max_rad_per_sec=_MAX_BONE_SPEED_RAD_S,
+    )
+
+
 def retarget_pose_sequence_to_vrm(
     sequence: PoseSequence,
     *,
     smooth: bool = True,
-    min_cutoff: float = 1.8,
-    beta: float = 0.05,
+    smoothing_window_ms: float = 60.0,
     expression_threshold: float = 0.05,
 ) -> SignClip:
     """Retarget a PoseSequence into a smoothed, VRM 1.0 normalized SignClip."""
@@ -1446,11 +1461,8 @@ def retarget_pose_sequence_to_vrm(
         present_pts = [frames[i].pose_joints[name] for i in present_idx]
         present_ts = [rel_times[i] for i in present_idx]
         if smooth and len(present_pts) > 2:
-            present_pts = smooth_vec3_sequence(
-                present_pts,
-                present_ts,
-                min_cutoff=min_cutoff,
-                beta=beta,
+            present_pts = fit_vec3_sequence(
+                present_pts, present_ts, window_ms=smoothing_window_ms
             )
         series: list[Vec3 | None] = [None] * len(frames)
         for idx, pt in zip(present_idx, present_pts, strict=True):
@@ -1576,7 +1588,7 @@ def retarget_pose_sequence_to_vrm(
         raw_tracks["head"] = _remove_head_neutral_pitch(raw_tracks["head"])
 
     # Apply quaternion hemisphere continuity + smoothing + geodesic angular-velocity clamping.
-    # Arm tracks are smoothed first; world-space hand orientation is smoothed at a matched cutoff
+    # Arm tracks are smoothed first; world-space hand orientation is smoothed over the same window
     # before deriving `q_hand_local = q_lower_world^-1 * q_hand_world` to eliminate causal
     # wrist-vs-forearm phase-lag twist.
     bone_tracks: dict[str, list[QuaternionKeyframe]] = {}
@@ -1587,19 +1599,8 @@ def retarget_pose_sequence_to_vrm(
             dedup[t_ms] = q
         ts = sorted(dedup.keys())
         qs = [dedup[t] for t in ts]
-        if smooth and len(qs) >= 2:
-            if bone_name in ("rightHand", "leftHand"):
-                if len(qs) > 2:
-                    qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.4, beta=beta)
-                qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=16.5)
-            elif bone_name in ("rightUpperArm", "leftUpperArm", "rightLowerArm", "leftLowerArm"):
-                if len(qs) > 2:
-                    qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.5, beta=beta)
-                qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=13.5)
-            else:
-                if len(qs) > 2:
-                    qs = smooth_quaternion_track(qs, ts, min_cutoff=min_cutoff + 0.5, beta=beta)
-                qs = clamp_quaternion_track_velocity(qs, ts, max_rad_per_sec=16.5)
+        if smooth:
+            qs = _steady(qs, ts, smoothing_window_ms)
         bone_tracks[bone_name] = [
             QuaternionKeyframe(t_ms=t, q=q) for t, q in zip(ts, qs, strict=True)
         ]
@@ -1612,19 +1613,8 @@ def retarget_pose_sequence_to_vrm(
             dedup_h[t_ms] = q
         ts_h = sorted(dedup_h.keys())
         qs_hw = [dedup_h[t] for t in ts_h]
-        if smooth and len(qs_hw) >= 2:
-            qs_hw = clamp_quaternion_track_velocity(qs_hw, ts_h, max_rad_per_sec=14.0)
-            if len(qs_hw) > 2:
-                # World-space hand orientation comes directly from raw 21-point hand landmarks
-                # (unlike pose joints which are pre-smoothed), so use a slightly lower cutoff
-                # to suppress high-frequency wrist shake while preserving palm-orientation turns.
-                hand_cutoff = max(0.6, min_cutoff * 0.55)
-                qs_hw = smooth_quaternion_track(
-                    qs_hw,
-                    ts_h,
-                    min_cutoff=hand_cutoff,
-                    beta=beta * 0.5,
-                )
+        if smooth:
+            qs_hw = _steady(qs_hw, ts_h, smoothing_window_ms)
         u_map = smoothed_arm_map.get(f"{side}UpperArm", {})
         l_map = smoothed_arm_map.get(f"{side}LowerArm", {})
         local_qs: list[Quat] = []
@@ -1635,9 +1625,9 @@ def retarget_pose_sequence_to_vrm(
                 local_qs.append(quat_mul(quat_conjugate(q_lw), q_hw))
                 valid_ts.append(t_ms)
         if local_qs:
-            if smooth and len(local_qs) >= 2:
+            if smooth:
                 local_qs = clamp_quaternion_track_velocity(
-                    local_qs, valid_ts, max_rad_per_sec=16.5
+                    local_qs, valid_ts, max_rad_per_sec=_MAX_BONE_SPEED_RAD_S
                 )
             bone_tracks[f"{side}Hand"] = [
                 QuaternionKeyframe(t_ms=t, q=q) for t, q in zip(valid_ts, local_qs, strict=True)

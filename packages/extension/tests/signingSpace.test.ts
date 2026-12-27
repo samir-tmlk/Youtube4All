@@ -6,7 +6,7 @@ import type { SignClip, SignScore, SpatialLocus } from "@youtube4all/sign-dsl";
 import { palmPosition, worldTransform } from "@/core/engine/kinematics";
 import { MannequinAvatar } from "@/core/engine/mannequinAvatar";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
-import { FRAMING_BOX, PALM_LIMITS, constrainPalm, fitSigningSpace, softLimit } from "@/core/engine/signingSpace";
+import { chestCurve, FRAMING_BOX, PALM_LIMITS, constrainPalm, fitSigningSpace, softLimit } from "@/core/engine/signingSpace";
 import { angleBetween } from "@/core/math/quat";
 import type { Vec3 } from "@/core/math/quat";
 
@@ -225,5 +225,33 @@ describe("every starter-pack clip stays inside the signing space and the camera 
       }
     }
     rig.dispose();
+  });
+});
+
+describe("the chest rule follows the body's shape", () => {
+  // Front of the realistic avatar's shirt (m) at breast height, by distance from its middle.
+  const SHIRT: [number, number][] = [[0, 0.13], [0.09, 0.124], [0.11, 0.111], [0.13, 0.091], [0.15, 0.065], [0.17, 0.009]];
+
+  it("curves back at the sides, but never behind the shirt", () => {
+    let last = -1;
+    for (const [x, front] of SHIRT) {
+      const drop = chestCurve([x, 1.25, 0]);
+      expect(drop, `at ${x}`).toBeLessThanOrEqual(0.13 - front + 0.002);
+      expect(drop).toBeGreaterThanOrEqual(last);
+      expect(chestCurve([-x, 1.25, 0])).toBe(drop);
+      last = drop;
+    }
+    expect(last).toBeGreaterThan(0.05);
+  });
+
+  it("slopes back towards the neck, but never behind the shirt", () => {
+    for (const [y, front] of [[1.3, 0.13], [1.35, 0.118], [1.4, 0.095], [1.44, 0.066]] as const) {
+      expect(chestCurve([0, y, 0]), `at ${y}`).toBeLessThanOrEqual(0.13 - front + 0.002);
+    }
+    expect(chestCurve([0, 1.44, 0])).toBeGreaterThan(0.05);
+  });
+
+  it("leaves the hips as wide as they are", () => {
+    expect(chestCurve([0.2, 0.95, 0])).toBe(0);
   });
 });

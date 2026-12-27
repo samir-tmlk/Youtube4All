@@ -1,0 +1,9 @@
+extend = "../pyproject.toml"
+
+[lint]
+# Short numeric scripts: one-letter names and small lambdas read like the formulas, helpers are used inside the loop that
+# defines them, files are read once and closed at exit, and one broken recording must not stop the others.
+extend-ignore = ["B023", "BLE001", "E402", "E731", "E741", "PLC0206", "PLW1510", "RUF046", "RUF059", "SIM114", "SIM115"]
+
+[lint.per-file-ignores]
+"body.py" = ["I001"]  # Runs on the graphics card: keep the import order that was tested there.

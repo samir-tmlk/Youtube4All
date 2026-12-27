@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Which sign is this?</title>
+<style>
+body{font:17px/1.5 system-ui,sans-serif;margin:0;background:#f4f5f6;color:#1b2126}main{max-width:560px;margin:auto;padding:20px}h1{font-size:27px;line-height:1.2;margin:6px 0 10px}.muted{color:#56616a}
+video{width:100%;display:block;aspect-ratio:1;object-fit:cover;border-radius:12px;background:#9098a0}label,legend{font-weight:600;display:block}fieldset{border:0;padding:0;margin:16px 0}
+input[type=text]{font:inherit;width:100%;box-sizing:border-box;padding:11px;border:1px solid #aeb8bf;border-radius:9px;margin-top:4px}button{font:inherit;padding:11px 17px;border:1px solid #aeb8bf;border-radius:9px;background:#fff;color:inherit;cursor:pointer}
+button.main{background:#1f5fbf;border-color:#1f5fbf;color:#fff}button[aria-pressed=true]{background:#1f5fbf;border-color:#1f5fbf;color:#fff}button:focus-visible,input:focus-visible{outline:3px solid #2a6fdb;outline-offset:1px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.ends{justify-content:space-between;margin-top:18px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+textarea{width:100%;box-sizing:border-box;min-height:170px;font:14px ui-monospace,monospace}</style>
+<main id="m"></main>
+<script>
+const C=__CLIPS__,F=__FACES__,K='signers-1',m=document.getElementById('m');let d={},i=-1;try{d=JSON.parse(localStorage.getItem(K))||{}}catch{}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(d))}catch{}},esc=s=>(s||'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),last=C.length+F.length;
+const film=s=>`<video src="${s}" muted loop autoplay playsinline controls></video>`,pick=(k,o)=>`<div class="row" data-k="${k}">${o.map(([v,t])=>`<button data-v="${v}" aria-pressed="${d[k]===v}">${t}</button>`).join('')}</div>`;
+const nav=(b,n)=>`<div class="row ends">${b?'<button id="b">Back</button>':'<span></span>'}<button class="main" id="n">${n}</button></div>`,text=(k,l)=>`<fieldset><label>${l}<input type="text" data-t="${k}" value="${esc(d[k])}" autocomplete="off"></label></fieldset>`;
+function out(){const L=['ASL: '+(d.level||'-')];C.forEach((_,j)=>L.push(`${j+1}. ${d['s'+j]||(d['c'+j]==='0'?"can't tell":'-')} | clear ${d['c'+j]||'-'}${d['w'+j]?' | '+d['w'+j]:''}`));F.forEach((_,j)=>L.push(`face ${j+1}: ${d['f'+j]||'-'}`));if(d.end)L.push('Comment: '+d.end);return L.join('\n')}
+function show(){
+ if(i<0)m.innerHTML=`<h1>Which sign is this?</h1><p>You will see ${C.length} short clips of a signing avatar. Each one shows a single ASL sign. Write which sign you see. It takes about 5 minutes.</p><p>There are no wrong answers: if you cannot tell, that is useful, because it means the avatar is not clear enough.</p><fieldset><legend>How well do you know ASL?</legend>${pick('level',[['native','Native signer'],['fluent','Fluent'],['learning','Learning'],['none','I do not sign']])}</fieldset><p class="muted">No name is asked. Nothing is sent: at the end, you copy your answers and send them yourself.</p>${nav(0,'Start')}`;
+ else if(i<C.length)m.innerHTML=`<p class="muted">${i+1} of ${last}</p>${film(C[i])}${text('s'+i,'Which sign is this?')}<fieldset><legend>How clear is it?</legend>${pick('c'+i,[['0',"Can't tell"],['1','Hard to read'],['2','Readable'],['3','Clear']])}</fieldset>${text('w'+i,'What looks wrong? (optional)')}${nav(1,'Next')}`;
+ else if(i<last){const j=i-C.length;m.innerHTML=`<p class="muted">${i+1} of ${last}</p><h1>Which one is clearer?</h1><p>Both show the sign ${esc(F[j].sign)}.</p><div class="pair">${film(F[j].a)}${film(F[j].b)}</div>${pick('f'+j,[['left','Left'],['same','The same'],['right','Right']])}${nav(1,'Next')}`}
+ else m.innerHTML=`<h1>Thank you!</h1>${text('end','Anything else we should know? (optional)')}<label for="o">Your answers</label><textarea id="o" readonly>${esc(out())}</textarea><p class="muted" id="g" role="status">Copy them and send them back by email.</p>${nav(1,'Copy my answers')}`;
+ scrollTo(0,0)}
+m.onclick=e=>{const b=e.target.closest('button');if(!b)return;const r=b.closest('[data-k]');if(r){d[r.dataset.k]=b.dataset.v;save();r.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));return}
+ if(b.id==='b'){i--;show()}else if(i<last){i++;show()}else{const o=document.getElementById('o');(navigator.clipboard?navigator.clipboard.writeText(o.value):Promise.reject()).then(()=>g.textContent='Copied. You can paste it into your email.',()=>{o.select();g.textContent='Press Ctrl+C or Cmd+C to copy.'})}};
+m.oninput=e=>{const k=e.target.dataset.t;if(k){d[k]=e.target.value.trim();save();const o=document.getElementById('o');if(o)o.value=out()}};show();
+</script></html>

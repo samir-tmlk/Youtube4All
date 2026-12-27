@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Which avatar signs better?</title>
+<style>
+body{font:16px/1.45 system-ui,sans-serif;margin:0;background:#f4f5f6;color:#1b2126}main{max-width:1180px;margin:auto;padding:18px}
+h1{font-size:28px;margin:6px 0}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.muted{color:#5b666f}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}figure{margin:0;background:#fff;border-radius:10px;overflow:hidden}figcaption{padding:8px 12px;font-weight:600}video{width:100%;display:block;aspect-ratio:1;object-fit:cover;background:#ccd}
+button{font:inherit;padding:11px 15px;border:1px solid #b9c2c9;border-radius:9px;background:#fff;color:inherit;cursor:pointer}button:focus-visible{outline:3px solid #2a6fdb}button.on{background:#1f5fbf;border-color:#1f5fbf;color:#fff}.votes{display:flex;gap:9px;flex-wrap:wrap}
+textarea{width:100%;box-sizing:border-box;font:14px ui-monospace,monospace;min-height:80px}
+@media(max-width:700px){.row{grid-template-columns:1fr 1fr}.row figure:first-child{grid-column:1/-1}}
+</style><main><div class="top"><h1 id="sign"></h1><span class="muted" id="n"></span></div>
+<div class="muted">Which avatar would be easier to recognize as this sign? The person is a different signer, so small differences in style are normal.</div>
+<div class="row"><figure><figcaption>Real signer</figcaption><video id="real" muted loop autoplay playsinline></video></figure><figure><figcaption>Avatar A</figcaption><video id="a" muted loop autoplay playsinline></video></figure><figure><figcaption>Avatar B</figcaption><video id="b" muted loop autoplay playsinline></video></figure></div>
+<div class="votes" id="votes"><button data-v="A">1 &middot; A is better</button><button data-v="B">2 &middot; B is better</button><button data-v="=">3 &middot; Both are fine</button><button data-v="X">4 &middot; Both are wrong</button><button data-v="?">5 &middot; Not sure</button></div>
+<p><label>What looks wrong? Optional, type it before voting.<br><input id="why" style="font:inherit;width:100%;box-sizing:border-box;padding:9px;border:1px solid #b9c2c9;border-radius:9px"></label></p>
+<p class="top"><span><button id="prev">&larr; Back</button> <button id="next">Next &rarr;</button></span><label>Speed <select id="speed"><option value="1">normal</option><option value="0.5">half</option></select></label></p>
+<h2 style="font-size:18px">Your answers</h2><textarea id="out" readonly aria-label="Your answers"></textarea><p><button id="copy">Copy my answers</button> <span class="muted" id="msg" role="status"></span></p></main>
+<script>
+const L=__SIGNS__,K='pairs-1',N=K+'-notes',$=x=>document.getElementById(x);let v={},w={},i=0;try{w=JSON.parse(localStorage.getItem(N))||{}}catch{}try{v=JSON.parse(localStorage.getItem(K))||{}}catch{}
+i=Math.max(0,L.findIndex(s=>!v[s]));
+function text(){const t=L.filter(s=>w[s]).map(s=>s+': '+w[s]).join('\n');return L.filter(s=>v[s]).map(s=>s+':'+v[s]).join(' ')+(t?'\n\nNotes\n'+t:'')}
+function show(films=true){$('sign').textContent=L[i];$('why').value=w[L[i]]||'';$('n').textContent=(i+1)+' of '+L.length+' \u00b7 '+Object.keys(v).length+' answered';if(films)for(const k of['real','a','b']){$(k).src='v/'+i+'-'+k+'.mp4';$(k).playbackRate=$(k).defaultPlaybackRate=+$('speed').value}
+document.querySelectorAll('#votes button').forEach(b=>{b.classList.toggle('on',v[L[i]]===b.dataset.v);b.setAttribute('aria-pressed',v[L[i]]===b.dataset.v)});$('out').value=text()}
+function go(d){i=Math.min(L.length-1,Math.max(0,i+d));show()}
+function vote(x){v[L[i]]=x;try{localStorage.setItem(K,JSON.stringify(v))}catch{}if(i<L.length-1)go(1);else show(false)}
+$('why').oninput=e=>{w[L[i]]=e.target.value.trim();try{localStorage.setItem(N,JSON.stringify(w))}catch{}$('out').value=text()};
+$('votes').onclick=e=>{const b=e.target.closest('button');if(b)vote(b.dataset.v)};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);$('speed').onchange=()=>show();
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(text());$('msg').textContent='Copied.'}catch{$('out').select();$('msg').textContent='Press Cmd+C to copy.'}};
+onkeydown=e=>{if(e.target.matches('textarea,select,input')||e.metaKey||e.ctrlKey)return;const x={1:'A',2:'B',3:'=',4:'X',5:'?'}[e.key];if(x)vote(x);if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)};show();
+</script></html>
