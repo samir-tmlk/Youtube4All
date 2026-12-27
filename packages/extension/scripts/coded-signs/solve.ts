@@ -27,6 +27,11 @@ const STEP_MS = 50;
 const LEAD_MS = 250;
 /** Deepest that hands which touch may sink into each other: skin gives way a little. */
 const TOUCH_M = 0.003;
+/**
+ * Least distance of the elbow to the side of the body's middle. Closer in, the upper arm goes behind the body and the
+ * hand looks cut off. In signs copied from videos, about 95% of frames with a raised hand keep to it or come within 2 cm.
+ */
+const ELBOW_OUT_M = 0.2;
 const START = [25.9, 51.3, 44.5, 105.5];
 const FINGERS = ["index", "middle", "ring", "pinky"] as const;
 
@@ -102,6 +107,7 @@ export class Solver {
         over(x[3]! - 75, 65) / 3,
         Math.max(0, at[1] - elbow) * 60,
         Math.max(0, 0 - at[2]) * 60,
+        Math.max(0, ELBOW_OUT_M + at[0]) * 120,
         ...x.map((v, i) => (v - start[i]!) / loose),
       ];
     }).x;

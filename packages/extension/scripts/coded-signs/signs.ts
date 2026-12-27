@@ -85,7 +85,7 @@ const KNOW: Hold = { shape: "bent", fingers: [0.35, 0.92, 0.12], palm: [0.42, 0.
 const HOOK_DOWN: Hold = { shape: "X", fingers: [0.86, 0.05, 0.5], palm: [0.05, -1, 0], point: "hook", at: [0.0, 1.25, 0.3] };
 const HOOK_UP: Hold = { shape: "X", fingers: [-0.86, 0.05, 0.5], palm: [0.05, 1, -0.1], point: "hook", at: [0, 0, 0], clear: [0, -1, 0] };
 const flip = (h: Hold): Hold => ({ ...h, fingers: [-h.fingers[0], h.fingers[1], h.fingers[2]], palm: [-h.palm[0], h.palm[1], h.palm[2]], at: [-h.at[0], h.at[1], h.at[2]] });
-const FIST: Hold = { shape: "S", fingers: [-0.78, 0, 0.62], palm: [0, -1, 0.05], at: [0.03, 1.19, 0.29] };
+const FIST: Hold = { shape: "S", fingers: [-0.78, 0, 0.62], palm: [0, -1, 0.05], at: [0.03, 1.21, 0.29] };
 const Y_HAND = { shape: "Y", fingers: [0.18, 0.92, 0.35] } as const;
 const world = (right: Vec3, left: Vec3): Pick<Key, "right" | "left"> => ({
   right: { shape: "W", fingers: [0.62, 0.25, 0.75], palm: [0.72, -0.2, -0.62], at: right, clear: OUT },
