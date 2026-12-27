@@ -5,6 +5,7 @@ No sign, no signer and no human vote is used here, so the votes can test it. A v
   place    a hand is not where the video shows it, relative to the other hand or to the head, in signs whose signers touch there
   apart    hands that should touch do not
   inside   a hand goes into the body or the other hand, in the player
+  arm      a forearm goes deep into the shirt; finish.py repairs the first centimetres
   hidden   fingers the camera could not see behind the other hand or arm, so the tracking guessed them; recorded, but worth no points until votes show that it helps
   shaky, leaving"""
 
@@ -141,6 +142,7 @@ def points(r, u, e):
         "place": 0.6 * over(hands, 1.0) + 0.2 * over(body, 3.0),
         "apart": 0.7 * over(r["touch_gap"], 0.5),
         "inside": 0.7 * deep,
+        "arm": 0.7 * over(r["arm"], 3.0),
         "shaky": 0.5 * over(r["shake"], 1.0),
         "leaving": 0.8 * over(r["leaving"], 1.0),
     }

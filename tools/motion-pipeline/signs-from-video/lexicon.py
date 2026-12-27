@@ -137,6 +137,22 @@ def clean(words):
     return out
 
 
+def handshapes(v):
+    """shape: of the main hand when it stays the same during the whole sign, else None. base: of the other hand when it only waits for
+    the main one, so that it stays the same too ("" when ASL-LEX does not name it), else None."""
+    shapes = {v("Handshape")} | {v(f"HandshapeM{i}") for i in range(2, 7)} - {"NA", ""}
+    changes = {v("FlexionChange"), v("SpreadChange")} | {
+        v(f"{k}ChangeM{i}") for k in ("Flexion", "Spread") for i in range(2, 7)
+    }
+    fixed = len(shapes) == 1 and v("FlexionChange") == "0" and "1" not in changes
+    waits = v("SignType") == "OneHanded" or v("SignType").startswith("Asymmetrical")
+    base = v("NonDominantHandshape")
+    return {
+        "shape": v("Handshape") if fixed else None,
+        "base": ("" if base in ("NA", "Lax") else base) if waits else None,
+    }
+
+
 def facts(citizen, lex):
     by = {r["Code"]: r for r in lex}
     out = {}
@@ -145,7 +161,7 @@ def facts(citizen, lex):
         r = by.get(row["ASL-LEX Code"])
         if g in out or r is None:  # Six signs have no code: nothing is known about them.
             continue
-        v = lambda k: r[k + ".2.0"]
+        v = lambda k: r.get(k + ".2.0", "NA")
         out[g] = {
             "words": clean(r["SignBankEnglishTranslations"] + "," + r["DominantTranslation"]),
             "often": float(r["SignFrequency(M)"]),  # How common, 1 to 7, rated by signers
@@ -156,6 +172,7 @@ def facts(citizen, lex):
             "again": v("RepeatedMovement") == "1",
             "hands": 1 if v("SignType") == "OneHanded" else 2,
             "same": v("SignType") == "SymmetricalOrAlternating",  # Both hands do the same
+            **handshapes(v),
         }
     return out
 

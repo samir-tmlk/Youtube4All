@@ -83,7 +83,8 @@ for s, q in picks.items():
         def bad(r):
             return (
                 r["key"] in wrong
-                or sum(r["why"].get(x, 0) for x in ("inside", "apart", "place", "leaving")) > 0.7
+                or sum(r["why"].get(x, 0) for x in ("inside", "arm", "apart", "place", "leaving"))
+                > 0.7
                 or r["why"].get("misread", 0) > 1.6
                 or any("missing" in h for h in r["hands"])
                 or r["points"] > 1.8 * least

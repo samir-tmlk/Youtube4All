@@ -125,3 +125,159 @@ def test_facts_come_from_the_code_and_not_from_the_name(lexicon):
     assert set(facts) == {"MOTHER"}
     assert facts["MOTHER"]["words"] == ["mom", "mother"]
     assert facts["MOTHER"]["contact"] and facts["MOTHER"]["again"] and not facts["MOTHER"]["leaves"]
+
+
+def test_a_handshape_is_fixed_only_when_nothing_in_the_code_changes_it(lexicon):
+    row = {
+        "FlexionChange.2.0": "0",
+        "SpreadChange.2.0": "0",
+        "Handshape.2.0": "d",
+        "HandshapeM2.2.0": "NA",
+        "NonDominantHandshape.2.0": "open_b",
+        "SignType.2.0": "AsymmetricalDifferentHandshape",
+    }
+    shape = lambda **k: lexicon.handshapes(
+        lambda c: {**row, **{f"{a}.2.0": b for a, b in k.items()}}.get(f"{c}.2.0", "NA")
+    )
+    assert shape() == {"shape": "d", "base": "open_b"}
+    assert shape(HandshapeM2="d")["shape"] == "d"
+    assert shape(HandshapeM2="p")["shape"] is None
+    assert shape(FlexionChange="1")["shape"] is None
+    assert shape(FlexionChange="NA")["shape"] is None
+    assert shape(SpreadChange="1")["shape"] is None
+    assert shape(SignType="SymmetricalOrAlternating")["base"] is None
+
+
+def finger_bones(degrees):
+    return {
+        "rightHand": track(np.zeros(len(degrees))),
+        **{
+            f"right{f}{p}": track(degrees)
+            for f in ("Index", "Middle", "Ring", "Little")
+            for p in ("Proximal", "Intermediate", "Distal")
+        },
+    }
+
+
+def size(keys):
+    from scipy.spatial.transform import Rotation as R
+
+    return np.degrees(R.from_quat([k["q"] for k in keys]).magnitude())
+
+
+def test_a_finger_misread_as_bending_stays_straight():
+    pytest.importorskip("scipy", reason="only in signs-from-video/requirements.txt")
+    import still
+
+    # The index is read as straight half of the time, then bent by 60 degrees.
+    bones = finger_bones(np.tile([5.0] * 5 + [60.0] * 5, 3))
+    fact = {"shape": "d", "base": None, "same": False}
+    new = still.still(bones, fact, "right", (0, 29))
+    assert size(new["rightIndexProximal"]).max() < 15
+    assert np.ptp(size(new["rightIndexProximal"])) < 7
+    assert size(bones["rightIndexProximal"]).max() > 59  # The input is not changed.
+    assert new["rightHand"] == bones["rightHand"]
+
+
+def test_fingers_of_a_changing_handshape_are_left_alone():
+    pytest.importorskip("scipy", reason="only in signs-from-video/requirements.txt")
+    import still
+
+    bones = finger_bones(np.linspace(0, 80, 20))
+    assert (
+        still.still(bones, {"shape": None, "base": None, "same": True}, "right", (0, 19)) == bones
+    )
+    assert still.still(bones, None, "right", (0, 19)) == bones
+    loose = {"shape": "spread_open_e", "base": "", "same": False}
+    assert still.still(bones, loose, "right", (0, 19)) == bones
+
+
+def test_the_knuckle_of_a_straight_finger_may_bend_slowly():
+    pytest.importorskip("scipy", reason="only in signs-from-video/requirements.txt")
+    import still
+
+    # STAND-UP: the two fingers bend down at the knuckle and stay there, straight.
+    bones = finger_bones(np.full(40, 8.0))
+    bones["rightIndexProximal"] = track(np.repeat([10.0, 50.0], 20))
+    new = still.still(bones, {"shape": "v", "base": None, "same": False}, "right", (0, 39))
+    assert size(new["rightIndexProximal"])[0] < 15
+    assert size(new["rightIndexProximal"])[-1] > 45
+
+
+def test_a_signer_with_another_handshape_wins_over_the_dictionary():
+    pytest.importorskip("scipy", reason="only in signs-from-video/requirements.txt")
+    import still
+
+    # MEMBER: ASL-LEX says straight fingers, this signer keeps them bent.
+    bones = finger_bones(np.linspace(45, 70, 30))
+    fact = {"shape": "flat_b", "base": None, "same": False}
+    assert still.still(bones, fact, "right", (0, 29)) == bones
+
+
+UPPER, LOWER = np.array([0.0, -0.3, 0.0]), np.array([0.0, -0.25, 0.0])
+
+
+@pytest.fixture
+def simple_body(monkeypatch):
+    """A right arm with its shoulder at the origin, and a flat shirt 8 cm in front of it."""
+    pytest.importorskip("scipy", reason="only in signs-from-video/requirements.txt")
+    import sys
+    from types import SimpleNamespace
+
+    from scipy.ndimage import gaussian_filter1d
+    from scipy.spatial.transform import Rotation as R
+
+    def pose(bones):
+        upper, lower = (
+            R.from_quat([k["q"] for k in bones[b]]) for b in ("rightUpperArm", "rightLowerArm")
+        )
+        elbow = upper.apply(UPPER)
+        wrist = elbow + (upper * lower).apply(LOWER)
+        return {"right": np.stack([np.zeros_like(elbow), elbow, wrist], 1)}
+
+    measure = SimpleNamespace(
+        pose=pose, gaussian=lambda v, s: gaussian_filter1d(v, s, axis=0, mode="nearest")
+    )
+    onbody = SimpleNamespace(GLB="", sleeve=lambda p, bones: p[:, 1:, 2].min(1) - 0.08)
+    monkeypatch.setitem(sys.modules, "measure", measure)
+    monkeypatch.setitem(sys.modules, "onbody", onbody)
+    return measure, onbody
+
+
+def arm(finish, elbow, wrist, frames=20):
+    """A still arm that goes through these two points, given as directions from the shoulder and from the elbow."""
+    upper = finish.turn(UPPER, np.array(elbow))
+    lower = upper.inv() * finish.turn(LOWER, np.array(wrist))
+    keys = lambda r: [{"t_ms": 33 * i, "q": [float(x) for x in r.as_quat()]} for i in range(frames)]
+    return {
+        "rightUpperArm": keys(upper),
+        "rightLowerArm": keys(lower),
+        "rightHand": keys(upper * upper.inv()),
+    }
+
+
+def test_a_forearm_inside_the_shirt_comes_out_and_the_hand_stays(finish, simple_body):
+    measure, onbody = simple_body
+    bones = arm(finish, [-0.1, -0.27, 0.06], [0.1, 0.2, 0.15])
+    before = measure.pose(bones)["right"]
+    assert onbody.sleeve(before, {}).min() < -0.01
+    new, done = finish.arms(bones, {"contact": True, "place": "Head"})
+    after = measure.pose(new)["right"]
+    assert onbody.sleeve(after, {}).min() > 0
+    assert np.abs(after[:, 2] - before[:, 2]).max() < 0.001
+    assert set(done) == {"right"}
+
+
+def test_the_hand_comes_forward_only_when_it_touches_no_body(finish, simple_body):
+    measure, _ = simple_body
+    bones = arm(finish, [-0.1, -0.28, 0.0], [0.1, 0.2, 0.07])  # Too deep for the elbow alone.
+    before = measure.pose(bones)["right"]
+    free, _ = finish.arms(bones, {"contact": False, "place": "Neutral"})
+    held, _ = finish.arms(bones, {"contact": True, "place": "Body"})
+    assert (measure.pose(free)["right"][:, 2, 2] - before[:, 2, 2]).min() > 0.01
+    assert np.abs(measure.pose(held)["right"][:, 2] - before[:, 2]).max() < 0.001
+
+
+def test_an_arm_in_front_of_the_shirt_is_untouched(finish, simple_body):
+    bones = arm(finish, [-0.1, -0.2, 0.2], [0.1, 0.2, 0.1])
+    assert finish.arms(bones, {}) == (bones, {})

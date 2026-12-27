@@ -268,6 +268,15 @@ def gap(skinpoints, radii, bones, chest=False):
     return best
 
 
+def sleeve(p, bones):
+    """Per frame, how far in front of the shirt a forearm is (metres; negative: inside; 0.5 when it is beside the body)."""
+    import contact as K
+
+    points, radii = K.surface(p)[1]
+    g = gap(points, radii, bones, True)
+    return np.where(np.isfinite(g), g, 0.5)
+
+
 def armmarks(p):
     return p[:, 1:2] + np.linspace(0, 0.9, 7)[None, :, None] * (p[:, 2:3] - p[:, 1:2])
 

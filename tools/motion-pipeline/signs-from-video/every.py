@@ -48,6 +48,7 @@ def job(a):
         placed.built = {key: (long, span, gap)}
         r["hands"] = placed.job(key)[1]
         r["body"] = onbody.job((out.rstrip("/"), key, pick, span, row["active"]))[1]
+        r["arm"] = 100 * max(0.0, *(-float(onbody.sleeve(p[s], {}).min()) for s in p))
         r["feat"] = {s: [x.astype(np.float32) for x in M.features(q)] for s, q in p.items()}
         return key, r
     except Exception as e:

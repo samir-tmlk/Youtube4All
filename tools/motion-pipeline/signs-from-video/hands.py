@@ -79,6 +79,19 @@ def match(name):
 
 
 PALM = [0, 5, 9, 13, 17]
+TURN = np.radians(25)  # A larger difference is a misread hand
+
+
+def turned(points, seen, trust):
+    """Rotations in the plane of the picture that make the hand point where it does in the video. points: the avatar's knuckles
+    from the wrist; seen: WiLoR's points in the picture. A hand that points at the camera has no direction there: it is left alone."""
+    there = (seen[:, PALM[1:]].mean(1) - seen[:, 0]) * [1, -1]
+    angle = np.arctan2(there[:, 1], there[:, 0]) - np.arctan2(points[:, 1], points[:, 0])
+    angle = (angle + np.pi) % (2 * np.pi) - np.pi
+    flat = np.linalg.norm(points[:, :2], axis=1) / np.linalg.norm(points, axis=1)
+    w = np.clip((flat - 0.35) / 0.3, 0, 1) * trust[:, 0]
+    angle = gaussian_filter1d(np.clip(angle, -TURN, TURN) * w, 1.5)
+    return np.outer(angle, [0, 0, 1])
 
 
 def correct(name, P, turn, N, P0):
@@ -106,6 +119,8 @@ def correct(name, P, turn, N, P0):
         tilt = R.from_rotvec(unit(axis) * np.arcsin(np.linalg.norm(axis, axis=1, keepdims=True)))
         ours = palm(P0[w], b("index1"), b("pinky1"), b("middle1"))
         want = tilt * palm(p[:, 0], p[:, 5], p[:, 17], p[:, 9]) * ours.inv()
+        knuckles = np.mean([b(k + "1") for k in KEYS[1:]], 0) - P0[w]
+        want = R.from_rotvec(turned(want.apply(knuckles), seen2, trust)) * want
         sam = turn[s + "_wrist"]
         turn[s + "_wrist"] = R.from_rotvec((want * sam.inv()).as_rotvec() * trust) * sam
         gap = (

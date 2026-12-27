@@ -71,8 +71,14 @@ SIGNS=all TAKES=5 SHARD=0/4 bash tools/motion-pipeline/signs-from-video/run_sam3
 
 Take five signers if you can: with one, a bad recording cannot be replaced, and nothing shows that a signer used another sign.
 
-**What was tested.** The build ran from the start on 279 recordings of 44 signs under their ASL Citizen names, 37 of which are not in
-the starter pack. **All 2,300 signs were never built**: the figures above are calculated, and nobody has watched most of these
+**What was tested.** The 30 signs of `colab_30_signs.ipynb` went through every step, from Google Colab to the avatar: all 155 recordings
+could be used, all 30 signs were built, and steps 2 and 3 took 3 min 35 s on an Apple M2. The author, who is not a signer, compared
+them with the videos: 28 were good, the fingers of STAND_UP did not reach the palm, and the index of DOCTOR moved while the signer
+held it still. The rules for fingers and for hands on hands below come from these two signs, and apply to every sign. A first
+version of them took DOCTOR from a signer who sits turned to the side, and the avatar's arm went through its body; the rule for arms
+comes from there. The 30 signs were built again with all the rules, and the author has not judged that build yet.
+
+**All 2,300 signs were never built**: the figures above are calculated, and nobody has watched most of these
 signs. Expect wrong ones: of 40 signs drawn at random from the first 242, 37 were good ([Results](#results)). `lexicon.py` finds
 no words for MARIONETTE, MEACULPA, PROXIMALIZATION, UDDER and VLOG, which keep a still mouth.
 
@@ -81,12 +87,12 @@ no words for MARIONETTE, MEACULPA, PROXIMALIZATION, UDDER and VLOG, which keep a
 | Part | Files |
 |---|---|
 | Read videos on the graphics card | `run_sam3d.sh`, `body.py`, `wilor_worker.py`, `colab_shutdown.py` |
-| Turn poses into avatar clips | `intake.py`, `rest.py`, `fk.py`, `convert.py`, `hands.py`, `build.py` |
+| Turn poses into avatar clips | `intake.py`, `rest.py`, `fk.py`, `convert.py`, `hands.py`, `still.py` (fingers that keep their shape), `build.py` |
 | Measure tracking and compare signers | `measure.py`, `choose.py`, `variant.py`, `pick.py` |
 | Contact and order in depth | `contact.py` (hands that touch), `face.py`, `onbody.py` (head and chest), `front.py` (which arm is in front) |
 | Clear collisions in the real player | `collide.sh`, `clear.py` |
 | Every signer's version, and the choice | `every.py`, `rank.py`, `choose_final.py`, `slot.py`, `fill.py` |
-| What is known about a sign before any video | `lexicon.py` (ASL-LEX: contact, place, number of hands, words) |
+| What is known about a sign before any video | `lexicon.py` (ASL-LEX: contact, place, number of hands, handshape, words) |
 | Last repairs | `finish.sh`, `finish.py` |
 | Checks | `placed.py`, `spaced.py`, `shake.py`, `ends.py`, `speeds.py`, `faithful.py` |
 | Films and pages for voting | `shoot.sh`, `fetch.py`, `sample.py`, `pairs.py`, `pairs.sh`, `signers.py`, `fixed.py`, `review.py`, `look.py`, `sheet.py`, `sheets.py`, `cuts.py` |
@@ -95,13 +101,21 @@ no words for MARIONETTE, MEACULPA, PROXIMALIZATION, UDDER and VLOG, which keep a
 One camera sees left, right, up and down well, but guesses depth. So depth is not trusted: hands that meet in the picture are
 brought into contact, and the arm in front is the one that most signers of that sign put in front.
 
+**Fingers.** A finger that points at the camera is often misread: it seems to bend and stretch while the signer holds it still. Where
+ASL-LEX says that the handshape does not change during the sign, `still.py` keeps one shape, averaged from the signer's own fingers.
+A straight finger is read when its two outer joints are straight, and its knuckle may still bend slowly. The signer's own fingers are
+kept as they are when the handshape changes, when it is a curved or loose one, or when the signer uses another one than ASL-LEX.
+`hands.py` also turns each hand so that it points where it does in the video.
+
 **Last repairs.** `finish.py` applies the same rules to every sign:
 
 - A joint that jumps between two frames (tracking lost behind the other hand) is bridged smoothly.
 - Where ASL-LEX says that the sign touches the head or the body, the hand goes to the skin, in depth only. It touches once, taps or
   stays, as ASL-LEX says.
+- Where ASL-LEX says that the hand touches the other hand, which waits, and it stops less than 3 cm away, it goes all the way.
 - A hand that belongs on the chest is lowered if it landed on the avatar's neck, which is longer than it looks on a seated signer.
-- The elbow turns out, by 25 degrees at most, when the forearm would enter the shirt.
+- The elbow turns out, by 25 degrees at most, when the forearm would enter the shirt. When that is not enough, both hands come forward
+  together, by 5 cm at most, unless the sign touches the head or the body.
 - A repair is taken back when the collision check finds the hand inside something it was not in before.
 
 `run/finish.json` lists what was done, and the contacts it could not make: look at those signs first.
@@ -109,7 +123,13 @@ brought into contact, and the arm in front is the one that most signers of that 
 On the 242 signs of the first build, it bridged jumps in 44 signs and put hands on the skin in 16. It took back 6 other repairs and
 could not make 9 contacts. No sign collided more than before. 13 of the most changed signs were compared with their videos, not by a signer.
 
-`choose_final.py` rejects a version when hands sink into the body, miss a contact, are placed wrongly, were tracked badly, or
+The rules for fingers and hand directions came later. On the same 242 signs they moved the fingers of 69 signs by more than 5 degrees.
+Visible overlaps of hands went from 12 to 11. 19 of the changed signs were compared with their videos, again not by a signer.
+
+The collision check only looks at hands, so forearms are measured apart. On the same 242 signs, 22 forearms went more than 5 mm into the
+shirt; after the rule for arms, 3 do: WATER (20 mm), MANY (13 mm) and BROWN (6 mm). 12 of these signs were compared with their videos.
+
+`choose_final.py` rejects a version when hands or forearms sink into the body, miss a contact, are placed wrongly, were tracked badly, or
 move much less than the other signers'. It also cuts a long wait at the start, or a hand still on its way up from the lap, and speeds up versions much slower than the
 other signers'. Among the versions left, it takes the signer the author tended to prefer in blind votes: `signers.asl-citizen.json`, one
 number per anonymous signer code. It describes one person's taste, not how well anyone signs. `run/signers.json` replaces it,

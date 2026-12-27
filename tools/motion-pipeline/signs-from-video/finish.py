@@ -1,7 +1,10 @@
 """Last repairs on a finished pack, the same rules for every sign: python finish.py PACK (after slot.py, before fill.py)
 jumps    a joint that turns too far between two frames (tracking lost behind the other hand) is bridged smoothly
 contact  where ASL-LEX says that the sign touches the head or the body, the hand goes to the skin, in depth: the camera saw the
-         rest. A hand that belongs on the chest does not stay on the neck, and the elbow turns out when the forearm meets the shirt
+         rest. A hand that belongs on the chest does not stay on the neck, and the elbow turns out when the forearm meets the shirt.
+         Where it says that the hand touches the other hand, and the other hand waits, it goes all the way to it
+
+arms     a forearm that sinks into the shirt comes out: the elbow turns out, then the hands come forward together
 
 python finish.py check PACK measure.json EVERY_PACK/engine.json    takes a repair back where a hand now enters the
     body or the other hand; stops with an error code when it did, to be checked again"""
@@ -21,12 +24,20 @@ import paths
 LARGE, FAST, AROUND = 38, 19, 3  # Degrees in one step, rad/s, frames bridged on each side
 # A hand farther from the skin was misread, or touches somewhere this cannot see (metres)
 FARTHEST = 0.10
+HOVER = (
+    0.003,
+    0.03,
+)  # Room between two hands that ASL-LEX says touch: less is a contact, more is another movement
 CHEST = (
     1.41  # Highest middle of a hand on the chest: her shoulders. On signers the neck looks shorter.
 )
 LEAST, MOST = 0.015, 0.06  # How far a hand is lowered for that; less is not worth a change
 CLOTHES = 0.004  # Room between the forearm and the shirt
+AHEAD = 0.05  # How far the hands come forward when that is not enough
 OUT = np.radians(25)  # How far the elbow turns for that; then the hand stays a little off the skin
+
+
+STEPS = ("jumps", "contact", "arms")  # In this order; each can be taken back
 
 
 def same_signs(keys):
@@ -207,6 +218,103 @@ def contact(bones, fact, side="right", down=None):
     return new, f"{how}: {1000 * v:.0f} -> {1000 * left:.0f} mm{more}", down
 
 
+def on_hand(bones, fact, side="right"):
+    """The same for a hand that touches the other one, which waits (the palm of STAND-UP): it goes there by the shortest way."""
+    other = {"right": "left", "left": "right"}[side]
+    names = [s + k for s in (side, other) for k in ("UpperArm", "LowerArm", "Hand")]
+    if not fact.get("contact") or fact["place"] != "Hand" or fact.get("base") is None:
+        return bones, None
+    if any(k not in bones for k in names) or len(bones[names[0]]) < 8:
+        return bones, None
+    if any([x["t_ms"] for x in bones[k]] != [x["t_ms"] for x in bones[names[0]]] for k in names):
+        return bones, "not on one clock"
+    import contact as K
+    import measure as M
+
+    there, wide = K.surface(M.pose(bones)[other])[0]
+    if fact["spot"].startswith(("Palm", "Heel")):  # The thumb beside the palm does not count.
+        part = (K.TO < 1) | (K.TO > 4)
+        there, wide = there[:, part], wide[part]
+
+    def gap(b):
+        """The room between the hands, and the way across it."""
+        points, radii = K.surface(M.pose(b)[side])[0]
+        v = there[:, None] - points[:, :, None]
+        far = np.linalg.norm(v, axis=-1)
+        room = (far - radii[:, None] - wide).reshape(len(v), -1)
+        k = room.argmin(1)
+        i = np.arange(len(v))
+        way = (
+            v.reshape(len(v), -1, 3)[i, k]
+            / np.maximum(far.reshape(len(v), -1)[i, k], 1e-6)[:, None]
+        )
+        return room[i, k], way
+
+    g, _ = gap(bones)
+    v = float(g.min())
+    # The hands may touch with other parts first: what counts is where they stay, or each time they come close.
+    low = minimum_filter1d(g, 17)
+    w = np.clip((low + 0.02 - g) / 0.015, 0, 1) * (low < HOVER[1])
+    w = w * w * (3 - 2 * w)
+    on = w > 0.9
+    v = (
+        float(g[on].min() if fact["leaves"] or fact["again"] else np.median(g[on]))
+        if on.any()
+        else 1.0
+    )
+    if not HOVER[0] < v < HOVER[1]:
+        return bones, None
+    d, new = np.zeros((len(g), 3)), bones
+    for _ in range(5):
+        x, way = gap(new)
+        d += M.gaussian((w * np.clip(x, 0, HOVER[1]))[:, None] * way, 1.5)
+        new = move(bones, side, d)
+    x = gap(new)[0][on]
+    left = float(x.min() if fact["leaves"] or fact["again"] else np.median(x))
+    return new, f"on the other hand: {1000 * v:.0f} -> {1000 * left:.0f} mm"
+
+
+def arms(bones, fact):
+    """Bones with the forearms in front of the shirt, and what was done. Hands that touch the head or the body stay where they are."""
+    import measure as M
+    import onbody as B
+
+    B.GLB = paths.REPO + "packs/asl-starter/avatars/woman-b.glb"  # The avatar people see
+    parts = ("UpperArm", "LowerArm", "Hand")
+    sides = [s for s in ("right", "left") if all(s + k in bones for k in parts)]
+    clocks = {tuple(x["t_ms"] for x in bones[s + k]) for s in sides for k in parts}
+    if len(clocks) != 1 or len(next(iter(clocks))) < 8:
+        return bones, {}
+    n = len(next(iter(clocks)))
+    was = {s: B.sleeve(M.pose(bones)[s], {}) for s in sides}
+    if min(g.min() for g in was.values()) > -CLOTHES:
+        return bones, {}
+    new, d, lift = bones, np.zeros((n, 3)), {s: np.zeros(n) for s in sides}
+    free = not (fact.get("contact") and fact.get("place") in ("Head", "Body"))
+    for _ in range(16):
+        p = M.pose(new)
+        short = {s: np.clip(CLOTHES - B.sleeve(p[s], {}), 0, 0.03) for s in sides}
+        if max(x.max() for x in short.values()) < 0.001:
+            break
+        ahead = np.zeros(n)
+        for s in sides:
+            x = M.gaussian(maximum_filter1d(short[s], 7), 2.0)
+            ahead = np.maximum(ahead, np.where(lift[s] >= OUT, x, 0))
+            lift[s] = np.minimum(lift[s] + x / 0.10, OUT)
+        if free:
+            d[:, 2] = np.minimum(d[:, 2] + M.gaussian(ahead, 1.0), AHEAD)
+        new = bones
+        for s in sides:
+            new = move(new, s, d, lift[s])
+    now = {s: B.sleeve(M.pose(new)[s], {}) for s in sides}
+    return new, {
+        s: f"{1000 * was[s].min():.0f} -> {1000 * now[s].min():.0f} mm, elbow {np.degrees(lift[s].max()):.0f} degrees out"
+        + (f", hands {1000 * d[:, 2].max():.0f} mm forward" if d.any() else "")
+        for s in sides
+        if was[s].min() < -CLOTHES
+    }
+
+
 def kept(pack, step):
     """Where the clips from before a step wait until the collision check has passed."""
     return f"{pack}/before-{step}/"
@@ -216,9 +324,9 @@ def run(pack):
     facts, final = paths.read("lexicon.json"), paths.read("final.json")
     if not facts:
         sys.exit("run/lexicon.json is missing: run lexicon.py first.")
-    for step in ("jumps", "contact"):
+    for step in STEPS:
         os.makedirs(kept(pack, step), exist_ok=True)
-    bridged, moved, not_done = {}, {}, {}
+    bridged, moved, not_done, out = {}, {}, {}, {}
     for sign, v in final.items():
         path = f"{pack}/clips/{sign}.signclip.json"
         with open(path) as f:
@@ -237,6 +345,8 @@ def run(pack):
         if len({round(r[2], 3) for r in found.values()}) > 1:  # Both hands go down together.
             down = min(r[2] for r in found.values())
             found = {x: contact(old, fact, x, down) for x in sides}
+        if fact.get("place") == "Hand" and "right" in found:
+            found = {"right": (*on_hand(old, fact), 0.0)}
         failed = {x: r[1] for x, r in found.items() if r[1] and "->" not in r[1]}
         new = old
         if failed:  # Hands that do the same: both or none.
@@ -245,11 +355,17 @@ def run(pack):
             for x, r in found.items():
                 new = {**new, **{k: q for k, q in r[0].items() if k.startswith(x)}}
             moved[sign] = {x: r[1] for x, r in found.items() if r[1]}
+        with open(kept(pack, "arms") + sign + ".json", "w") as f:
+            json.dump({**clip, "bone_tracks": new}, f)
+        new, done = arms(new, fact)
+        if done:
+            out[sign] = done
         with open(path, "w") as f:
             json.dump({**clip, "bone_tracks": new}, f)
-    write({"jumps": bridged, "contact": moved, "contact not made": not_done})
+    write({"jumps": bridged, "contact": moved, "arms": out, "contact not made": not_done})
     print(len(bridged), "signs had a jump:", *bridged)
     print(len(moved), "signs with a hand put on the skin:", moved)
+    print(len(out), "signs with an arm taken out of the shirt:", out)
     print(len(not_done), "contacts to look at:", not_done)
 
 
@@ -274,9 +390,9 @@ def check(pack, now, then):
     with open(now) as f, open(then) as g:
         now, then = json.load(f), json.load(g)
     final, done, back = paths.read("final.json"), paths.read("finish.json"), {}
-    for sign in sorted({*done["jumps"], *done["contact"]}):
+    for sign in sorted({s for step in STEPS for s in done[step]}):
         if sign in now and worse(now[sign], then[final[sign]["key"]]):
-            step = "contact" if sign in done["contact"] else "jumps"
+            step = next(x for x in STEPS[::-1] if sign in done[x])  # The last one first
             os.replace(kept(pack, step) + sign + ".json", f"{pack}/clips/{sign}.signclip.json")
             del done[step][sign]
             back[sign] = step

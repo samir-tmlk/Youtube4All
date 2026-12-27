@@ -13,6 +13,7 @@ import contact
 import measure as M
 import onbody
 import paths
+import still
 
 C, RUN = M.C, M.RUN
 NOW = paths.BASE
@@ -21,6 +22,7 @@ SWAP = {"right": "left", "left": "right"}
 
 RULES = paths.read("contacts.json", {"rule": {}, "seen": {}})
 FRONT = paths.read("front.json") if os.environ.get("FRONT", "1") == "1" else {}
+FACTS = paths.read("lexicon.json")
 
 
 def touches(pick):
@@ -97,7 +99,8 @@ def sign_only(p, active, span):
             w = M.gaussian(p[s][:, 2], 1.0)
             d = np.linalg.norm(w[lo : hi + 1] - w[:3].mean(0), axis=1)
             up = int(np.argmax(d > 0.7 * d.max()))
-            if d[0] < 0.05 and d.max() > 0.15 and up > 10:
+            # A hand that rests for more than a second may lie less still. A short rise can be the sign itself (MORNING).
+            if d[0] < (0.08 if up > 30 else 0.05) and d.max() > 0.15 and up > 10:
                 lo += up
     cuts = [last_movement(p[s][:, 2], hi) for s in ("right", "left") if active[s]]
     cut = min(cuts) if min(cuts) < hi else max(cuts)
@@ -157,12 +160,18 @@ def build(a):
         if os.environ.get("ONTO", "1") == "1"
         else None
     )
+    fact = FACTS.get(pick["name"].split("~")[1])
+
+    def convert(push, moves):
+        bones, *rest = C.convert(f, push, moves)
+        return still.still(bones, fact, "left" if pick["mirror"] else "right", span), *rest
+
     if (
         active["right"] and active["left"]
     ):  # Keep the hands apart by the collision check's distance through the contact rule itself.
         free = {k: v for k, v in push.items() if k != "hands"}
         bones, t, joints, _ = contact.steady(
-            lambda m: C.convert(f, free, m),
+            lambda m: convert(free, m),
             kinds,
             push.get("hands", 0) * 0.7,
             contact.spacing(pick["name"]) if os.environ.get("BESIDE", "1") == "1" else None,
@@ -171,7 +180,7 @@ def build(a):
         )
     else:
         contact.SMOOTH = 2.0
-        bones, t, joints, _ = contact.solve(lambda m: C.convert(f, push, m), [], 0.0, None, onto)
+        bones, t, joints, _ = contact.solve(lambda m: convert(push, m), [], 0.0, None, onto)
     p = M.pose(bones)
     gap = contact.gaps(p, kinds, span)
     if pick["mirror"]:
