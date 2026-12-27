@@ -1,7 +1,7 @@
 # packs/asl-starter/avatars — VRM 1.0 Skins (Track A)
 
 `skins.json` declares the avatar skins offered by the extension's `SkinRegistry`.
-New installs of the extension show the realistic avatar (`woman-a`). `default_skin_id` is the
+New installs of the extension show the realistic avatar (`woman-b`). `default_skin_id` is the
 fallback: the built-in procedural mannequin (CC0), which works with zero binary assets.
 
 ## Adding an open-licensed VRM skin
@@ -46,8 +46,8 @@ fallback: the built-in procedural mannequin (CC0), which works with zero binary 
 
 ## More realistic avatars (`woman-b.glb` and `man-a.glb`, kind `mhr`)
 
-Both stand on the skeleton of `woman-a`: same joints, same places, so every sign works on them unchanged. `woman-a` stays the
-default. They were made in Blender from `woman-a.glb`; the scripts are on the branch `track-a/avatar-woman-b`
+Both stand on the skeleton of `woman-a`: same joints, same places, so every sign works on them unchanged. `woman-b` is the
+default for new installs. They were made in Blender from `woman-a.glb`; the scripts are on the branch `track-a/avatar-woman-b`
 (`packages/extension/scripts/avatar`).
 
 - **`woman-b`:** no point of face, hands, arms or body is more than 2 mm from `woman-a`. Finer arms and hands, hair combed
@@ -59,8 +59,15 @@ default. They were made in Blender from `woman-a.glb`; the scripts are on the br
   and tongue are modelled and follow the jaw. `mouthCloseOverJaw` is ARKit's `mouthClose`: it brings the lips together over an open
   jaw and would crush them over a shut one. The engine sets `mouthClose` with the jaw shut (mouth shape `puff`), so the
   shape has a name of its own until the engine limits it to `jawOpen`.
+- **Mouth of `woman-b`:** teeth, gums, palate, cavity and tongue are made by `packages/extension/scripts/avatar/mouth.py`, which
+  works on the finished file and needs no Blender. Every crown is modelled on its own. How much light gets past the lips is
+  computed for some 50 mouth shapes and stored as vertex colours that change with the face shapes (`COLOR_0` morph targets),
+  so teeth are in shade behind lips that barely part and brighten as the mouth opens. Lower teeth and tongue follow
+  86% of `jawOpen`, or the lower lip would hide them. `man-a` still has the older mouth.
+- **Lips of `woman-b`:** `packages/extension/scripts/avatar/lips.py` rebuilds `mouthPucker` (a U: a small bud with a gap in the middle)
+  and `mouthFunnel` (an O: a round, open ring), so that the two can be told apart. Run it before `mouth.py`.
 - **Light:** soft shade traced in Blender (Cycles) is part of the colour textures; the live lamps do the rest.
-- **Budget:** just under 80,000 triangles in 10 draw calls each; 7.3 MB (`woman-b`) and 7.6 MB (`man-a`).
+- **Budget:** just under 80,000 triangles in 10 draw calls each; 7.6 MB each.
 - **Sources:** `woman-a.glb` (see above) and, for the man, the identity shapes of MHR v1.2.2 (Apache-2.0, see `MHR-LICENSE.txt`).
   No other model, scan or picture is used.
 

@@ -67,6 +67,42 @@ class Glb:
         self.j["accessors"].append(a)
         return len(self.j["accessors"]) - 1
 
+    def add_sparse(self, values, kind, component, rows, normalized=False, minmax=False):
+        """An accessor that is zero except in the given rows (a mask), such as a face shape."""
+        v = np.asarray(values, TYPES[component]).reshape(-1, WIDTH[kind])
+        at = np.where(rows)[0]
+        a = {"componentType": component, "count": len(v), "type": kind}
+        if normalized:
+            a["normalized"] = True
+        if len(at):
+            index = {"bufferView": self.view(at.astype(np.uint16).tobytes()), "componentType": 5123}
+            a["sparse"] = {"count": len(at), "indices": index, "values": {"bufferView": self.view(v[at].tobytes())}}
+        if minmax:
+            used = np.where(np.asarray(rows)[:, None], v, 0)
+            a["min"], a["max"] = used.min(0).tolist(), used.max(0).tolist()
+        self.j["accessors"].append(a)
+        return len(self.j["accessors"]) - 1
+
+    def prune(self):
+        """Drops accessors and data that nothing uses any more, and keeps the order of the rest."""
+        users = [(s, "inverseBindMatrices") for s in self.j["skins"]]
+        for m in self.j["meshes"]:
+            for p in m["primitives"]:
+                users.append((p, "indices"))
+                users += [(d, k) for d in (p["attributes"], *p.get("targets", [])) for k in d]
+        self._renumber("accessors", users)
+        users = [(i, "bufferView") for i in self.j["images"]] + [(a, "bufferView") for a in self.j["accessors"] if "bufferView" in a]
+        users += [(a["sparse"][k], "bufferView") for a in self.j["accessors"] if "sparse" in a for k in ("indices", "values")]
+        self.views = [self.views[i] for i in self._renumber("bufferViews", users)]
+
+    def _renumber(self, kind, users):
+        kept = sorted({d[k] for d, k in users})
+        new = {old: i for i, old in enumerate(kept)}
+        self.j[kind] = [self.j[kind][i] for i in kept]
+        for d, k in users:
+            d[k] = new[d[k]]
+        return kept
+
     def mesh(self, name):
         return next(m for m in self.j["meshes"] if m["name"] == name)["primitives"][0]
 

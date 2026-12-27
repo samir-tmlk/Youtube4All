@@ -19,7 +19,7 @@ describe("settings", () => {
   });
 
   it("shows the realistic avatar by default and keeps a stored choice", () => {
-    expect(DEFAULT_SETTINGS.skinId).toBe("woman-a");
+    expect(DEFAULT_SETTINGS.skinId).toBe("woman-b");
     expect(skinsManifest.skins.some((s) => s.skin_id === DEFAULT_SETTINGS.skinId)).toBe(true);
     expect(sanitizeSettings({ skinId: "mannequin" }).skinId).toBe("mannequin");
   });
