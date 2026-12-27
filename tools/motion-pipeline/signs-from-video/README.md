@@ -19,6 +19,8 @@ You need a graphics card (about 5 hours on an A100 for 1,492 recordings, estimat
 # 1. On the graphics card machine (SSPCloud, Colab...), in a clone of this repository
 TAKES=5 bash tools/motion-pipeline/signs-from-video/run_sam3d.sh   # up to five signers per sign; run again to resume
 
+#    or open colab_missing_signs.ipynb in Google Colab: it reads 35 signs that ASL Citizen lists under another name
+
 # 2. On your computer, from the repository root
 npm ci
 uv venv --python 3.12 datasets/signs/env
@@ -32,6 +34,9 @@ $PYTHON rest.py && $PYTHON fk.py                                   # the avatar'
 # 3. Build
 ./all.sh   ../../../datasets/signs/packs/first /tmp/signs          # measures everything, one signer per sign
 ./every.sh ../../../datasets/signs/packs/asl-every ../../../datasets/signs/packs/final /tmp/signs   # every signer, then the choice
+
+# 4. Make the avatar say the word of each sign (generated, not copied from the signer: see ../README.md#mouthing)
+(cd .. && uv run youtube4all-add-mouthing ../../datasets/signs/packs/final --out ../../datasets/signs/packs/final-mouthing)
 ```
 
 The result, `packs/final`, is a normal pack: signs without a usable video keep their clip from `packs/asl-starter`
@@ -76,7 +81,7 @@ What this does **not** show:
 - These 40 signs had never been judged, but the choice between signers used the author's votes on other signs. What those votes
   say about signers is in `signers.asl-citizen.json`; the votes on single signs are not in this repository. Without them the
   code picks the same recording for 163 of the 242 new signs, and for 39 of these 40. The other 79 were not judged.
-- The face is not animated yet. In ASL it carries grammar and meaning.
+- The signer's face is not copied yet: only a generated mouthing of the word can be added. In ASL the face carries grammar and meaning.
 - The rules for small movements and for long waits were added after this check, because of it. They have not been tested on
   new signs.
 - 49 of the 291 signs had no usable video and keep their old clip.

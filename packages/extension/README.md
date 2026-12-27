@@ -128,6 +128,12 @@ page-origin CORS and Local Network Access prompts when YouTube talks to `127.0.0
   long as they touch and with the hand facing as recorded (after McDonald et al. 2002).
   A sign is only changed when contact, depth, direction and speed are all within
   limits. What touches where still needs a check by a fluent signer.
+- **Signs written in code:** `node scripts/coded-signs.mjs [--signs I,YOU]` writes 40 of the 42 `procedural`
+  signs of the pack (not CODE and LOVE). `scripts/coded-signs/signs.ts` describes each one: handshape,
+  where the fingers point, where the palm faces, and which point of the hand goes where. The solver finds
+  the arms on the realistic avatar and stops hands where they touch. It prints how far each hand is from
+  its target, the wrist bend and any overlap. It writes clips without mouthing: run `youtube4all-add-mouthing`
+  on them afterwards (`tools/motion-pipeline`). No fluent signer has checked these signs yet.
 - **Signing space:** after loci, palms are softly limited (a C1-continuous knee) to the ASL
   signing space. Lateral excess becomes forward reach, through the IK.
 - **Framing:** the camera distance is solved in closed form from the FOV and aspect ratio so

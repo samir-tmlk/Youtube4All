@@ -79,6 +79,8 @@ It moves the same way, but the differences are not significant.
 These results are **not** those of `packs/asl-starter`, the pack in this repository. Of its 291 signs, 249 were made from
 phone videos (PopSign) with the MediaPipe pipeline and 42 were written in code. On the same 65 signs, with the same
 avatar and recognizer, it reaches 5 of 65 (7.7%) top-1 and 16 of 65 (24.6%) top-5. That is not a comparison of pipelines, because the recordings differ too.
+It was measured before 40 of the 42 signs written in code were redone (`packages/extension/scripts/coded-signs`) and before
+generated mouthing was added to all of them (`youtube4all-add-mouthing`).
 
 The new signs are copied from ASL Citizen, whose terms do not allow sharing them. To build them yourself, see
 [`tools/motion-pipeline/signs-from-video`](../tools/motion-pipeline/signs-from-video/README.md). The per-sign results and

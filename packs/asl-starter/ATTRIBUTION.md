@@ -11,4 +11,5 @@ MediaPipe Holistic landmark sequences in the **PopSign ASL v1.0** dataset
 - **Modifications Made:** Automated candidate quality filtering, shoulder-width
   coordinate normalization to VRM 1.0 Y-up meters, One-Euro temporal smoothing,
   quaternion hemisphere continuity enforcement, and biomechanical quality validation
-  via `youtube4all-motion-pipeline`.
+  via `youtube4all-motion-pipeline`. Mouth movements were added: they are generated from
+  the English word (`youtube4all-add-mouthing`) and do not come from the signers.
