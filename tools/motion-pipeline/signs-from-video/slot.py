@@ -1,15 +1,20 @@
-"""A small pack with chosen versions under their plain sign names, which is what the player looks up: python slot.py EVERY_PACK OUT KEY,KEY...
-KEY@900 plays that version in 900 ms, KEY@900@1200 only from 1200 ms on."""
+"""A small pack with chosen versions under their plain sign names, which is what the player looks up: python slot.py EVERY_PACK OUT [KEY,KEY...]
+Without keys: the versions of run/final.json. KEY@900 plays that version in 900 ms, KEY@900@1200 only from 1200 ms on."""
 
 import json
 import os
 import sys
 
-src, out, keys = (
-    os.path.abspath(sys.argv[1]) + "/",
-    os.path.abspath(sys.argv[2]) + "/",
-    sys.argv[3].split(","),
-)
+import paths
+
+src, out = (os.path.abspath(p) + "/" for p in sys.argv[1:3])
+if len(sys.argv) > 3:
+    keys = sys.argv[3].split(",")
+else:
+    keys = [
+        f"{v['key']}@{v['ms']}@{v['from']}" if v["ms"] != v["natural"] or v["from"] else v["key"]
+        for v in paths.read("final.json").values()
+    ]
 os.makedirs(out + "clips", exist_ok=True)
 m = json.load(open(src + "manifest.json"))
 rows = {s["sign_id"]: s for s in m["signs"]}

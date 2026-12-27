@@ -29,6 +29,8 @@ for r, f in (("1", "votes-pairs.json"), ("2", "votes-pairs2.json")):
             wrong |= {a, b}
         if a != b and v[p["sign"]] in "AB":
             won[p["sign"]] = a if v[p["sign"]] == "A" else b
+facts = paths.read("lexicon.json")
+LOW = {"Head": 1.30, "Body": 1.26}  # Wrist height in metres; her shoulders are at 1.42
 out = {}
 checked = paths.read("votes-check1.json", {"votes": {}})["votes"]
 
@@ -42,15 +44,30 @@ def size(k):
     return max(r, key=lambda x: x[:2].max())[:2]
 
 
+def clip_pose(k):
+    return M.pose(json.load(open(f"{pack}clips/{k}.signclip.json"))["bone_tracks"])
+
+
 def start(k):
     """Frame where the sign begins when the hand waits low first (TV); 0 when it does not wait for long."""
     best = None
-    for q in M.pose(json.load(open(f"{pack}clips/{k}.signclip.json"))["bone_tracks"]).values():
+    for q in clip_pose(k).values():
         y = M.gaussian(q[:, 2], 1.0)[:, 1]
         top = np.percentile(y, 85)
         u = int(np.argmax(y > (y.min() + top) / 2)) if top - y[0] > 0.12 else 0
         best = u if best is None else min(best, u)
     return best - 7 if best > 25 else 0
+
+
+def rise(k, first):
+    """Frame where the main hand has done most of its way up, when it is still far below the place of the sign at frame `first`. Signs
+    that go up themselves (UP, HIGH) begin in front of the chest, so only a hand that starts low is on its way. 0: nothing to cut."""
+    y = M.gaussian(clip_pose(k)["right"][:, 2], 1.0)[first:, 1]
+    top = np.median(y)
+    low = LOW.get(facts.get(k.split("__")[1], {}).get("place"), 1.20)
+    if top - y[0] < 0.12 or y[0] > low:
+        return 0
+    return first + int(np.argmax(y > y[0] + 0.65 * (top - y[0])))
 
 
 for s, q in picks.items():
@@ -86,6 +103,7 @@ for s, q in picks.items():
     if checked.get(s) == "1":
         key, how = json.load(open(RUN + "checked.json"))[s], "approved"
     cut = start(key) if s not in approved else 0
+    cut = max(cut, rise(key, cut)) if s not in approved else 0
     full = every[key]["ms"]
     ms = full - round(cut * 1000 / 30)
     usual = float(np.median([every[r["key"]]["ms"] for r in rank[key.rsplit("__", 1)[0]]]))

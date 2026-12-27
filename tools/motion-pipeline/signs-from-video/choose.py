@@ -4,11 +4,11 @@ import collections
 import itertools
 import json
 import pickle
-import re
 
 import numpy as np
 
 import paths
+from lexicon import sign_id
 
 RUN = paths.RUN
 R = {k: v for k, v in pickle.load(open(RUN + "measure.pkl", "rb")).items() if "error" not in v}
@@ -119,9 +119,7 @@ for n in R:
 
 
 def glosses(sign):
-    g = {n.split("~")[1] for n in base.get(sign, [])} | {
-        g for g in groups if re.sub(r"\d+$", "", g) == sign
-    }
+    g = {n.split("~")[1] for n in base.get(sign, [])} | {g for g in groups if sign_id(g) == sign}
     return sorted(g)
 
 

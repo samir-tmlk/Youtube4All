@@ -1,4 +1,5 @@
-"""Which version of a sign (ARM1, ARM2...) the pack means: the one closest to the clip in the pack today."""
+"""Which version of a sign (ARM1, ARM2...) the pack means: the one closest to the clip in the pack today. A new sign has no clip to
+compare with: it gets the version that signers know best (ASL-LEX, see lexicon.py)."""
 
 import json
 
@@ -15,6 +16,8 @@ clips = {s["sign_id"]: s["clip_path"] for s in json.load(open(PACK + "manifest.j
 def today(sign):
     c = json.load(open(PACK + clips[sign]))
     b = c["bone_tracks"]
+    if not b:
+        return None
     end, st = c["duration_ms"], c.get("stroke") or {}
     t = np.linspace(st.get("start_ms", 0), st.get("end_ms", end), 24)
     p = M.pose(b, t)
@@ -50,9 +53,13 @@ def gap(a, b):
 
 if __name__ == "__main__":
     choice = json.load(open(M.RUN + "choice.json"))
+    facts = paths.read("lexicon.json")
     out = {}
     for sign, versions in choice.items():
         now = today(sign)
+        if now is None:  # 0 for a version that everyone uses, 1 for one that is unknown
+            out[sign] = {g: round(1 - facts.get(g, {}).get("often", 1.0) / 7, 2) for g in versions}
+            continue
         near = {}
         for g, rows in versions.items():
             d = sorted(

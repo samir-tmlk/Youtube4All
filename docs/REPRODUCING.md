@@ -76,6 +76,13 @@ npm --workspace packages/extension run build   # from the repo root; output: pac
 | `asl-starter` | 291 | in this repo (`packs/asl-starter`) | CC BY 4.0: retargeted from PopSign ASL v1.0 (Deaf signers; Georgia Tech, NTID, DPAN, Google) plus original clips, see `ATTRIBUTION.md` |
 | `asl-citizen-local` | 2,349 | **not distributed**, rebuild it yourself (below) | derived from Microsoft Research ASL Citizen |
 
+### Better signs from video, for all of ASL Citizen or the signs you need
+
+The newer process reads the videos with SAM 3D Body and WiLoR on a graphics card, compares several signers, and keeps one per
+sign. Its guide has every step, the expected hours and disk space, and what has not been tested yet:
+[`signs-from-video`](../tools/motion-pipeline/signs-from-video/README.md#all-2300-signs-of-asl-citizen-or-only-the-ones-you-need).
+The section below describes the older process, which needs no graphics card.
+
 ### Rebuilding the 2,349-sign pack from ASL Citizen
 
 The ASL Citizen license (Microsoft Research License Terms) allows non-commercial research use, but it does
