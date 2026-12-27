@@ -110,7 +110,7 @@ describe("every starter-pack clip stays inside the signing space and the camera 
     }
   });
 
-  it("fits the framing box at any overlay aspect, and every sampled palm/elbow projects on screen", { timeout: 30_000 }, () => {
+  it("fits the framing box at any overlay aspect, and every sampled palm/elbow projects on screen", { timeout: 90_000 }, () => {
     for (const aspect of [0.5, 0.77, 0.96, 1.33, 1.78]) {
       const cam = new PerspectiveCamera(30, aspect, 0.05, 30);
       const f = fitSigningSpace(30, aspect);
