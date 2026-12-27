@@ -46,7 +46,7 @@ const DEG = 180 / Math.PI;
 const q = (v: readonly number[]) => fromEuler(v[0]! / DEG, v[1]! / DEG, v[2]! / DEG);
 
 /** Turns the resting hand (fingers -X, palm -Y, thumb side +Z) to face as asked. */
-function handRotation({ fingers, palm }: ArmGoal): Quat {
+export function handRotation({ fingers, palm }: ArmGoal): Quat {
   const x = vScale(vNormalize(fingers), -1);
   const y = vNormalize(vSub(vScale(palm, -1), vScale(x, vDot(x, vScale(palm, -1)))));
   const z = vCross(x, y);
@@ -63,7 +63,7 @@ function handRotation({ fingers, palm }: ArmGoal): Quat {
 }
 
 /** Splits the hand's rotation into the forearm's turn (0: thumb on top of a bent elbow) and the wrist's bend. */
-function strain(hand: Quat): { turn: number; bend: number } {
+export function strain(hand: Quat): { turn: number; bend: number } {
   const turn = 2 * Math.atan2(hand[0], hand[3]);
   return { turn: Math.atan2(Math.sin(turn), Math.cos(turn)) * DEG, bend: Math.acos(Math.min(1, -rotateVec(hand, [-1, 0, 0])[0])) * DEG };
 }

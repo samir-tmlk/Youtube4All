@@ -132,11 +132,11 @@ export class AvatarBody {
     return FINGERS.map((f) => this.joint(`${side[0]}_${f}_null`).getWorldPosition(new Vector3()));
   }
 
-  /** Deepest overlap between the two hands. */
-  handsOverlap(): Overlap {
+  /** Deepest overlap between the two hands. With `least` -Infinity, hands apart give the gap as a negative depth. */
+  handsOverlap(least = 0): Overlap {
     const right = this.segments("right");
     const left = this.segments("left");
-    let worst: Overlap = { depth: 0, parts: "" };
+    let worst: Overlap = { depth: least, parts: "" };
     for (const a of right) {
       for (const b of left) {
         const depth = a.radius + b.radius - segmentDistance(a.line, b.line);
@@ -187,7 +187,7 @@ export class AvatarBody {
     return worst;
   }
 
-  private joint(name: string): Object3D {
+  joint(name: string): Object3D {
     return this.model.getObjectByName(name)!;
   }
 

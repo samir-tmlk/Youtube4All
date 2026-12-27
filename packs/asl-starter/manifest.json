@@ -136,7 +136,7 @@
         "discourse",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 900,
       "clip_path": "clips/ANSWER.signclip.json"
     },
     {
@@ -595,7 +595,7 @@
         "tech",
         "core"
       ],
-      "duration_ms": 800,
+      "duration_ms": 1280,
       "clip_path": "clips/BUILD.signclip.json"
     },
     {
@@ -932,7 +932,7 @@
         "tech",
         "core"
       ],
-      "duration_ms": 750,
+      "duration_ms": 1100,
       "clip_path": "clips/COMPUTER.signclip.json"
     },
     {
@@ -1267,7 +1267,7 @@
         "adjective",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 1100,
       "clip_path": "clips/EASY.signclip.json"
     },
     {
@@ -1426,7 +1426,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 1240,
       "clip_path": "clips/FEEL.signclip.json"
     },
     {
@@ -1686,7 +1686,7 @@
         "social",
         "core"
       ],
-      "duration_ms": 700,
+      "duration_ms": 1300,
       "clip_path": "clips/FRIEND.signclip.json"
     },
     {
@@ -1869,7 +1869,7 @@
         "adjective",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 1020,
       "clip_path": "clips/GOOD.signclip.json"
     },
     {
@@ -1885,7 +1885,7 @@
         "greeting",
         "core"
       ],
-      "duration_ms": 750,
+      "duration_ms": 1180,
       "clip_path": "clips/GOODBYE.signclip.json"
     },
     {
@@ -2045,7 +2045,7 @@
         "adjective",
         "core"
       ],
-      "duration_ms": 700,
+      "duration_ms": 840,
       "clip_path": "clips/HARD.signclip.json"
     },
     {
@@ -2211,7 +2211,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 700,
+      "duration_ms": 1020,
       "clip_path": "clips/HELP.signclip.json"
     },
     {
@@ -2241,7 +2241,7 @@
         "location",
         "core"
       ],
-      "duration_ms": 600,
+      "duration_ms": 1160,
       "clip_path": "clips/HERE.signclip.json"
     },
     {
@@ -2374,7 +2374,7 @@
         "question",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 1020,
       "clip_path": "clips/HOW.signclip.json"
     },
     {
@@ -2407,7 +2407,7 @@
         "pronoun",
         "core"
       ],
-      "duration_ms": 450,
+      "duration_ms": 880,
       "clip_path": "clips/I.signclip.json"
     },
     {
@@ -2472,7 +2472,7 @@
         "adjective",
         "core"
       ],
-      "duration_ms": 750,
+      "duration_ms": 1060,
       "clip_path": "clips/IMPORTANT.signclip.json"
     },
     {
@@ -2592,7 +2592,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 550,
+      "duration_ms": 920,
       "clip_path": "clips/KNOW.signclip.json"
     },
     {
@@ -2655,7 +2655,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 800,
+      "duration_ms": 1100,
       "clip_path": "clips/LEARN.signclip.json"
     },
     {
@@ -2976,7 +2976,7 @@
         "quantifier",
         "core"
       ],
-      "duration_ms": 600,
+      "duration_ms": 1020,
       "clip_path": "clips/MORE.signclip.json"
     },
     {
@@ -3050,7 +3050,7 @@
         "media",
         "core"
       ],
-      "duration_ms": 800,
+      "duration_ms": 1340,
       "clip_path": "clips/MUSIC.signclip.json"
     },
     {
@@ -3101,7 +3101,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 600,
+      "duration_ms": 1010,
       "clip_path": "clips/NEED.signclip.json"
     },
     {
@@ -3122,7 +3122,7 @@
         "adjective",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 960,
       "clip_path": "clips/NEW.signclip.json"
     },
     {
@@ -3473,7 +3473,7 @@
         "noun",
         "core"
       ],
-      "duration_ms": 750,
+      "duration_ms": 1160,
       "clip_path": "clips/PEOPLE.signclip.json"
     },
     {
@@ -3551,7 +3551,7 @@
         "media",
         "core"
       ],
-      "duration_ms": 700,
+      "duration_ms": 1020,
       "clip_path": "clips/PLAY.signclip.json"
     },
     {
@@ -3706,7 +3706,7 @@
         "discourse",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 1040,
       "clip_path": "clips/QUESTION.signclip.json"
     },
     {
@@ -4119,7 +4119,7 @@
         "social",
         "core"
       ],
-      "duration_ms": 800,
+      "duration_ms": 1300,
       "clip_path": "clips/SORRY.signclip.json"
     },
     {
@@ -4145,7 +4145,7 @@
         "communication",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 1040,
       "clip_path": "clips/SPEAK.signclip.json"
     },
     {
@@ -4180,7 +4180,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 1000,
       "clip_path": "clips/START.signclip.json"
     },
     {
@@ -4230,7 +4230,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 550,
+      "duration_ms": 860,
       "clip_path": "clips/STOP.signclip.json"
     },
     {
@@ -4427,7 +4427,7 @@
         "pronoun",
         "core"
       ],
-      "duration_ms": 600,
+      "duration_ms": 920,
       "clip_path": "clips/THEY.signclip.json"
     },
     {
@@ -4535,7 +4535,7 @@
         "time",
         "core"
       ],
-      "duration_ms": 600,
+      "duration_ms": 980,
       "clip_path": "clips/TODAY.signclip.json"
     },
     {
@@ -4700,7 +4700,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 600,
+      "duration_ms": 920,
       "clip_path": "clips/UNDERSTAND.signclip.json"
     },
     {
@@ -4771,7 +4771,7 @@
         "youtube",
         "core"
       ],
-      "duration_ms": 700,
+      "duration_ms": 1060,
       "clip_path": "clips/VIDEO.signclip.json"
     },
     {
@@ -4831,7 +4831,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 940,
       "clip_path": "clips/WANT.signclip.json"
     },
     {
@@ -4851,7 +4851,7 @@
         "media",
         "core"
       ],
-      "duration_ms": 600,
+      "duration_ms": 940,
       "clip_path": "clips/WATCH.signclip.json"
     },
     {
@@ -4887,7 +4887,7 @@
         "pronoun",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 980,
       "clip_path": "clips/WE.signclip.json"
     },
     {
@@ -4903,7 +4903,7 @@
         "greeting",
         "core"
       ],
-      "duration_ms": 850,
+      "duration_ms": 1020,
       "clip_path": "clips/WELCOME.signclip.json"
     },
     {
@@ -4949,7 +4949,7 @@
         "question",
         "core"
       ],
-      "duration_ms": 650,
+      "duration_ms": 1020,
       "clip_path": "clips/WHAT.signclip.json"
     },
     {
@@ -5058,7 +5058,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 700,
+      "duration_ms": 920,
       "clip_path": "clips/WORK.signclip.json"
     },
     {
@@ -5081,7 +5081,7 @@
         "noun",
         "core"
       ],
-      "duration_ms": 800,
+      "duration_ms": 1180,
       "clip_path": "clips/WORLD.signclip.json"
     },
     {
@@ -5108,7 +5108,7 @@
         "verb",
         "core"
       ],
-      "duration_ms": 750,
+      "duration_ms": 1040,
       "clip_path": "clips/WRITE.signclip.json"
     },
     {
@@ -5181,7 +5181,7 @@
         "pronoun",
         "core"
       ],
-      "duration_ms": 450,
+      "duration_ms": 880,
       "clip_path": "clips/YOU.signclip.json"
     },
     {

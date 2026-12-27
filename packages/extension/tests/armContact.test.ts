@@ -13,11 +13,11 @@ import {
 } from "@/core/engine/armContact";
 import { solveArmIk } from "@/core/engine/ik";
 import { REST_POSE } from "@/core/engine/pose";
-import { handOverlap } from "@/core/engine/handContact";
 import { palmPosition, worldTransform } from "@/core/engine/kinematics";
 import { MotionScheduler } from "@/core/engine/motionScheduler";
 import { resolveStroke } from "@/core/engine/stroke";
 import { type Quat, type Vec3, vLength, vSub } from "@/core/math/quat";
+import { AvatarBody } from "./helpers/avatarBody";
 
 const PACK = resolve(__dirname, "../../../packs/asl-starter");
 const manifest = JSON.parse(readFileSync(resolve(PACK, "manifest.json"), "utf8")) as {
@@ -113,12 +113,17 @@ describe("arms never pass through each other", () => {
   });
 
   it("lets hands touch in signs that are made with contact", () => {
+    // Measured on the avatar these signs were solved on; the generic skeleton has longer hands.
+    const body = new AvatarBody();
     for (const id of ["FRIEND", "MORE"]) {
       const { scheduler } = schedule([id]);
       const { end } = scheduler.getSegments()[0]!;
       let deepest = -Infinity;
-      for (let t = 1000; t < end; t += 10) deepest = Math.max(deepest, handOverlap(scheduler.sample(t).bones));
-      expect(deepest, id).toBeGreaterThan(-0.02);
+      for (let t = 1000; t < end; t += 10) {
+        body.pose(scheduler.sample(t));
+        deepest = Math.max(deepest, body.handsOverlap(-Infinity).depth);
+      }
+      expect(deepest, id).toBeGreaterThan(-0.005);
       expect(deepest, id).toBeLessThan(0.008);
     }
   });

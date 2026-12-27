@@ -115,6 +115,8 @@ export interface SchedulerOptions {
 
 /** `SignClip.source` of signs copied with body and hand models, whose contacts were fitted on the realistic avatar. */
 const FITTED_SOURCE = "mocap_smplerx_wilor";
+/** Signs written by `scripts/coded-signs`: their hands touch exactly on the avatar too, but crossed arms (LOVE) still need room. */
+const HANDS_FITTED_SOURCE = "procedural";
 /** Time over which the generic distance to the chest comes back after such a sign (ms). */
 const FITTED_FADE_MS = 240;
 
@@ -590,7 +592,7 @@ export class MotionScheduler {
       poses.push(this.rawSegmentPose(seg, i / SEPARATION_SAMPLES).bones);
     }
     yield;
-    const handSpread = yield* handSpreadSearch(poses, settle);
+    const handSpread = seg.clip?.source === HANDS_FITTED_SOURCE ? null : yield* handSpreadSearch(poses, settle);
     if (handSpread) for (const bones of poses) spreadHands(bones, handSpread);
     const separation = yield* separationSearch(poses, settle);
     seg.handSpread = handSpread;

@@ -28,6 +28,25 @@ def starter_clip(sign: str) -> SignClip:
     return SignClip.model_validate_json((STARTER / "clips" / f"{sign}.signclip.json").read_text())
 
 
+def hurried(clip: SignClip, lead_ms: int) -> SignClip:
+    """The same sign with only `lead_ms` to get from rest to the stroke, and to get back."""
+    start, end = clip.stroke.start_ms, clip.stroke.end_ms
+    tail = clip.duration_ms - end
+
+    def at(t: int) -> int:
+        if t < start:
+            return round(t * lead_ms / start)
+        return t - start + lead_ms if t <= end else end - start + lead_ms + round((t - end) * lead_ms / tail)
+
+    data = clip.model_dump(mode="json")
+    data["duration_ms"], data["stroke"] = at(clip.duration_ms), {"start_ms": at(start), "end_ms": at(end)}
+    for tracks in (data["bone_tracks"], data["expression_tracks"]):
+        for track in tracks.values():
+            for key in track:
+                key["t_ms"] = at(key["t_ms"])
+    return SignClip.model_validate(data)
+
+
 def keys(track: list[tuple[int, tuple[float, float, float, float]]]) -> list[dict]:
     return [{"t_ms": t, "q": list(q)} for t, q in track]
 
@@ -122,7 +141,7 @@ def test_reconstruction_on_a_starter_clip():
 
 
 def test_slows_a_too_fast_preparation_and_return_but_not_the_stroke():
-    clip = starter_clip("STOP")
+    clip = hurried(starter_clip("STOP"), 70)
     assert max(transition_peaks(clip).values()) > CFG.max_angular_velocity_rad_s
     fixed, record = ease_fast_transitions(clip, CFG)
     assert record and record["applied"]
