@@ -229,10 +229,11 @@ cd ../../tools/motion-pipeline && uv sync --dev --extra popsign && uv run pytest
 | :--- | :--- | :--- |
 | Source code | this repo | MIT |
 | Starter sign pack (291 signs) | `packs/asl-starter` | CC BY 4.0 (see `ATTRIBUTION.md`) |
-| Avatar `woman-a` | `packs/asl-starter/avatars` | Apache-2.0 (Meta Momentum Human Rig, modified) |
+| Avatars `woman-b` (default), `woman-a`, `man-a` | `packs/asl-starter/avatars` | Apache-2.0 (Meta Momentum Human Rig, modified) |
 | Evaluation reports | `evals/` | MIT |
 | Recognizer models | [`models-v2.0` release](https://github.com/samir-tmlk/Youtube4All/releases/tag/models-v2.0) | see the release notes for each model |
 | 2,349-sign ASL Citizen pack | not distributed; rebuild with section 5 | ASL Citizen terms (non-commercial research) |
+| Signs made with SAM 3D Body and WiLoR | not distributed; rebuild with [`signs-from-video`](../tools/motion-pipeline/signs-from-video/README.md) | ASL Citizen terms, and the terms of WiLoR and MANO (non-commercial) |
 
 ## Feedback and contact
 

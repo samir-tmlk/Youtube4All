@@ -5,24 +5,52 @@
 Youtube4All combines a **Chrome Extension (Manifest V3)** rendering a lightweight, swappable **VRM 1.0 3D avatar** directly on top of the YouTube player with a **FastAPI translation pipeline** that converts YouTube captions into a strictly typed **SignScore JSON DSL** via either a **local LLM** (Ollama / MLX / vLLM) or an **online API** (BYOK).
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/samir-tmlk/samir-tmlk/5f28117/assets/youtube4all.gif" width="720" alt="The avatar signing sequences generated from two English captions">
+  <img src="docs/images/avatar.gif" width="720" alt="The avatar signing a short question">
 </p>
+<p align="center"><sub>Real output of the engine with the signs included in this repository. Not yet reviewed by a fluent signer.</sub></p>
 
 ## Results
 
-How much of a sign survives the transfer from a human video to the avatar? A recognizer trained only on human videos answers that:
+How much of a sign survives the transfer from a human video to the avatar? A recognizer trained only on videos of people watches both.
+The avatar's signs were copied from 65 recordings it had not been trained on, once with each motion capture pipeline:
 
-| Same 171 signs, same recognizer | Top-1 | Top-5 |
+| Same 65 recordings, same avatar, same recognizer | Top-1 | Top-5 |
 | :--- | :---: | :---: |
-| Human videos | **68.4%** | 91.8% |
-| Rendered avatar | **28.1%** | 64.3% |
+| Avatar, first pipeline (MediaPipe) | 47.7% | 73.8% |
+| **Avatar, new pipeline (SAM 3D Body + WiLoR)** | **61.5%** | **92.3%** |
+| Original human videos | 72.3% | 96.9% |
 
+- The top-5 gain is significant (exact McNemar, p = 0.002). The top-1 gain is not (p = 0.06).
+- Two of the four signers appear in the recognizer's training set, in other videos. On the 22 signs by the two others, top-5 goes from 73% to 95%.
+- **These are not the signs you download.** The new signs are copied from ASL Citizen, whose terms do not allow sharing them. The included signs were made with the first pipeline from phone videos, or written in code, and score lower: 8% top-1 and 25% top-5 on the same 65 signs. [What is included](#what-is-included) says what you get and how to build the rest.
 - The recognizer covers 2,301 ASL signs and reaches **65.7% top-1 / 88.2% top-5** on 32,756 videos from 11 signers it never saw in training.
-- An earlier benchmark gave 88%, but it was circular: the recognizer had been trained on avatar motion. It is kept in the report, labelled as such.
-- The avatar score is a development score, because an error audit on these 171 signs guided the retargeting fixes.
+- On another set of 171 signs, the first pipeline reached 28.1% top-1 against 68.4% for the human videos. The new pipeline has not been run on that set.
 - **No fluent signer has formally evaluated the avatar yet.** Recognizer accuracy is a proxy, not a measure of intelligibility.
 
-Full protocol, confidence intervals and the other benchmarks: [evals/avatar_intelligibility_report.md](evals/avatar_intelligibility_report.md).
+Protocol, confidence intervals and limits: [the matched test](evals/motion_capture_matched_test.md) and [the earlier benchmarks](evals/avatar_intelligibility_report.md).
+
+---
+
+## How signs are made
+
+The new pipeline copies each sign from a video of a real signer:
+
+1. **Capture:** [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body) reads the body and [WiLoR](https://github.com/rolpotamias/WiLoR) the hands, on a graphics card.
+2. **Transfer:** the movement is moved onto the avatar's skeleton. Hands that touch in the video are brought into contact, on each other, the face or the chest.
+3. **Selection:** several signers are copied for each sign. Versions with collisions, missed contacts or poor tracking are rejected automatically.
+4. **Review:** a person compares the result with the video. On 40 signs drawn at random, 37 were judged good. The judge was the author, who is not a signer: this measures faithfulness to the video, not whether signers understand it.
+
+The code and its instructions are in [`tools/motion-pipeline/signs-from-video`](tools/motion-pipeline/signs-from-video/README.md).
+
+### What is included
+
+| | In this repository? |
+| :--- | :--- |
+| Extension, translator and avatars, including the new default avatar with modelled teeth and lips | Yes |
+| 291 starter signs: 249 copied from PopSign videos with the first pipeline (CC BY 4.0), 42 written in code (CC0) | Yes |
+| Code of the new motion capture pipeline | Yes |
+| Signs made with it from ASL Citizen | No, the dataset's terms do not allow it. You can rebuild them with your own copy of the dataset and a graphics card |
+| Facial expressions and mouth movements copied from signers | Not yet: this works in local tests, and the code is not published |
 
 ---
 
@@ -76,7 +104,7 @@ Chrome Extension MV3 (Shadow DOM Overlay + IndexedDB Cache)
 | `packages/sign-dsl/` | **Frozen shared contract**: JSON Schemas (`SignScore`, `SignClip`, `PackManifest`), TypeScript types, Pydantic v2 models, and golden fixtures. |
 | `packages/extension/` | Chrome Extension (Manifest V3, TypeScript, Vite/WXT, Three.js + `@pixiv/three-vrm`). |
 | `services/translator-api/` | FastAPI SSE translation service with unified `LLM_MODE=local\|online` client and lexical retriever. |
-| `tools/motion-pipeline/` | Offline video/webcam-to-VRM animation clip pipeline (MediaPipe fast mode + SMPLer-X/WiLoR GPU mode + biomechanical QC). |
+| `tools/motion-pipeline/` | Offline video/webcam-to-VRM animation clip pipeline (MediaPipe fast mode, biomechanical QC). [`signs-from-video/`](tools/motion-pipeline/signs-from-video/README.md) is the new GPU pipeline (SAM 3D Body + WiLoR). |
 | `packs/asl-starter/` | Original open-licensed starter ASL pack (fingerspelling + starter signs + VRM skin config). |
 | `infra/sspcloud/` | Deployment & batch processing scripts tuned for NVIDIA T4 (16 GB VRAM, FP16/AWQ). |
 | `docs/` | API contract, multi-agent collaboration protocol, and checkpoint sync board. |
@@ -100,7 +128,7 @@ cp .env.example .env
 
 - **Source Code**: Licensed under the [MIT License](LICENSE).
 - **Original Starter Assets** (`packs/asl-starter/`): Original clips and manifests are released under permissive open licenses (CC0 / CC-BY-4.0).
-- **Third-Party Research Datasets**: Academic datasets such as WLASL, ASL Citizen, How2Sign, and SMPL-X weights carry non-commercial licenses and are **never committed** to this repository. Optional importer scripts in `tools/motion-pipeline/` are strictly opt-in for researchers who separately accept those licenses. The ASL Citizen terms do not allow redistributing the data or modified versions of it, so the 2,349-sign pack built from it is not distributed: see [docs/REPRODUCING.md](docs/REPRODUCING.md#rebuilding-the-2349-sign-pack-from-asl-citizen) to rebuild it.
+- **Third-Party Research Datasets**: Academic datasets such as WLASL, ASL Citizen, How2Sign, and SMPL-X weights carry non-commercial licenses and are **never committed** to this repository. Optional importer scripts in `tools/motion-pipeline/` are strictly opt-in for researchers who separately accept those licenses. The ASL Citizen terms do not allow redistributing the data or modified versions of it, so the packs built from it are not distributed: see [docs/REPRODUCING.md](docs/REPRODUCING.md#rebuilding-the-2349-sign-pack-from-asl-citizen) to rebuild it.
 
 ---
 
