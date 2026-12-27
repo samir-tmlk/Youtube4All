@@ -49,7 +49,7 @@ The code and its instructions are in [`tools/motion-pipeline/signs-from-video`](
 | :--- | :--- |
 | Extension, translator and avatars, including the new default avatar with modelled teeth and lips | Yes |
 | 291 starter signs: 249 copied from PopSign videos with the first pipeline (CC BY 4.0), 42 written in code (CC0) | Yes |
-| Mouthing of the English word, on all 291 signs, and the [tool](tools/motion-pipeline/README.md#mouthing) that adds it to any pack | Yes. **It is generated, not copied from signers.** ASL does not mouth every sign, and no fluent signer has checked it |
+| Mouthing of the English word, on all 291 signs, and the [tool](tools/motion-pipeline/README.md#mouthing) that adds it to any pack | Yes. **It is generated, not copied from signers.** ASL does not mouth every sign, and no fluent signer has checked it yet|
 | Code of the new motion capture pipeline | Yes |
 | Signs made with it from ASL Citizen | No, the dataset's terms do not allow it. You can rebuild them with your own copy of the dataset and a graphics card |
 | Facial expressions copied from signers (eyebrows, eyes, smiles) | Not yet: this works in local tests, and the code is not published |
