@@ -5,9 +5,9 @@
 Youtube4All combines a **Chrome Extension (Manifest V3)** rendering a lightweight, swappable **VRM 1.0 3D avatar** directly on top of the YouTube player with a **FastAPI translation pipeline** that converts YouTube captions into a strictly typed **SignScore JSON DSL** via either a **local LLM** (Ollama / MLX / vLLM) or an **online API** (BYOK).
 
 <p align="center">
-  <img src="docs/images/avatar.gif" width="720" alt="The avatar signing two short sentences">
+  <img src="docs/images/avatar.gif" width="720" alt="The avatar signing three short sentences">
 </p>
-<p align="center"><sub>Real output of the engine with the signs included in this repository. Not yet reviewed by a fluent signer.</sub></p>
+<p align="center"><sub>Sample sentences played by the engine with signs from the new pipeline. These signs are not in the repository: see <a href="#what-is-included">what is included</a>.</sub></p>
 
 ## Results
 
