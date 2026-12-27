@@ -76,7 +76,7 @@ could be used, all 30 signs were built, and steps 2 and 3 took 3 min 35 s on an 
 them with the videos: 28 were good, the fingers of STAND_UP did not reach the palm, and the index of DOCTOR moved while the signer
 held it still. The rules for fingers and for hands on hands below come from these two signs, and apply to every sign. A first
 version of them took DOCTOR from a signer who sits turned to the side, and the avatar's arm went through its body; the rule for arms
-comes from there. The 30 signs were built again with all the rules, and the author has not judged that build yet.
+comes from there. The 30 signs were built again with all the rules; that build has not been scored again.
 
 **All 2,300 signs were never built**: the figures above are calculated, and nobody has watched most of these
 signs. Expect wrong ones: of 40 signs drawn at random from the first 242, 37 were good ([Results](#results)). `lexicon.py` finds

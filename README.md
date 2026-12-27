@@ -21,6 +21,7 @@ The avatar's signs were copied from 65 recordings it had not been trained on, on
 | Original human videos | 72.3% | 96.9% |
 
 - The top-5 gain is significant (exact McNemar, p = 0.002). The top-1 gain is not (p = 0.06).
+- Rules added since then fix visible flaws (see [new signs](#new-signs-from-start-to-finish)), and the recognizer does not notice them: with them, the same test gives 63.1% top-1 and 90.8% top-5, a difference of one or two signs.
 - Two of the four signers appear in the recognizer's training set, in other videos. On the 22 signs by the two others, top-5 goes from 73% to 95%.
 - **These are not the signs you download.** The new signs are copied from ASL Citizen, whose terms do not allow sharing them. The included signs were made with the first pipeline from phone videos, or written in code, and score lower: 8% top-1 and 25% top-5 on the same 65 signs (measured before 40 of the 42 signs written in code were redone and before mouthing was added). [What is included](#what-is-included) says what you get and how to build the rest.
 - The recognizer covers 2,301 ASL signs and reaches **65.7% top-1 / 88.2% top-5** on 32,756 videos from 11 signers it never saw in training.
@@ -29,6 +30,21 @@ The avatar's signs were copied from 65 recordings it had not been trained on, on
 
 Protocol, confidence intervals and limits: [the matched test](evals/motion_capture_matched_test.md) and [the earlier benchmarks](evals/avatar_intelligibility_report.md).
 
+### New signs, from start to finish
+
+30 signs that had never been built went through the whole pipeline with no manual correction, from 155 videos to the avatar:
+
+| | |
+| :--- | :--- |
+| Recordings that could be used | 155 of 155 |
+| Signs built | 30 of 30 |
+| Signs the author judged good against the video | 28 of 30 |
+| Time on a laptop, after the graphics card step | 3 min 35 s |
+
+The two flaws, a finger that moved while the signer held it still and fingers that stopped above the palm, led to general rules that now apply to every sign. Other rules keep
+the arms out of the body: on 242 earlier signs, forearms more than 5 mm inside it went from 22 to 3. The author is not a signer: this says
+whether the avatar copies the video, not whether signers understand it.
+
 ---
 
 ## How signs are made
@@ -36,7 +52,7 @@ Protocol, confidence intervals and limits: [the matched test](evals/motion_captu
 The new pipeline copies each sign from a video of a real signer:
 
 1. **Capture:** [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body) reads the body and [WiLoR](https://github.com/rolpotamias/WiLoR) the hands, on a graphics card.
-2. **Transfer:** the movement is moved onto the avatar's skeleton. Hands that touch in the video are brought into contact, on each other, the face or the chest.
+2. **Transfer:** the movement is moved onto the avatar's skeleton. Hands that touch in the video are brought into contact, on each other, the face or the chest. Fingers keep one shape when the sign has one, and arms stay out of the body.
 3. **Selection:** several signers are copied for each sign. Versions with collisions, missed contacts or poor tracking are rejected automatically.
 4. **Mouthing:** the avatar says the word of the sign while signing it. This is generated from the word's pronunciation, not copied from the signer.
 5. **Review:** a person compares the result with the video. On 40 signs drawn at random, 37 were judged good. The judge was the author, who is not a signer: this measures faithfulness to the video, not whether signers understand it.

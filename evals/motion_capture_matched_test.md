@@ -30,6 +30,23 @@ A second run on the same videos gave the same top-5 for both pipelines (73.8% an
 sign, because hand tracking varies a little between runs: top-1 46.2% and 61.5% (p = 0.041), human videos 70.8% and 95.4%. The top-1 gain is
 therefore treated as unproven.
 
+### With the rules of 28 December
+
+Rules were added after this test: fingers that keep their shape, hands that point as in the video, hands that reach each other, and arms that stay out
+of the body. The 65 signs were built again from the same recordings, with the same faces, and filmed the same way. The earlier videos
+were scored again in the same session.
+
+| 65 signs | Top-1 | Top-5 |
+| :--- | :---: | :---: |
+| SAM 3D Body + WiLoR, as above | 60.0% (48–71) | 92.3% (83–97) |
+| With the new rules | 63.1% (51–74) | 90.8% (81–96) |
+| Signs gained / lost | 5 / 3 | 1 / 2 |
+| p | 0.73 | 1.0 |
+
+**The recognizer sees no difference.** The rules correct flaws that a person sees, such as a finger that trembles or an arm inside the
+body. On the second recognizer (55 signs) top-1 goes from 34.5% to 38.2% and top-5 from 76.4% to 70.9%; neither is significant
+(p = 0.69 and 0.25). The headline figures stay those of the first test.
+
 ### Which recordings
 
 The recognizer's training left out the 11 official test signers and the first three training recordings of each sign. The 65 recordings belong
