@@ -224,7 +224,9 @@ def _keyframes(times: np.ndarray, values: np.ndarray) -> list[dict[str, float]]:
     ]
 
 
-def add_mouthing(clip: dict, word: str, shapes: list[str]) -> tuple[dict, Spoken]:
+def add_mouthing(
+    clip: dict, word: str, shapes: list[str], feelings: Iterable[str] = FEELINGS
+) -> tuple[dict, Spoken]:
     """The clip saying `word` during its stroke. Returns a new clip; the given one is not changed."""
     end = clip["duration_ms"]
     stroke = clip.get("stroke") or {"start_ms": 0, "end_ms": end}
@@ -243,7 +245,7 @@ def add_mouthing(clip: dict, word: str, shapes: list[str]) -> tuple[dict, Spoken
         weights[name][fine > last - SHUT_MS] = 0
 
     before = clip.get("expression_tracks") or {}
-    if clip["sign_id"] in FEELINGS or clip["source"] == "procedural":
+    if clip["sign_id"] in feelings or clip["source"] == "procedural":
         speaking = _smooth(((fine >= at[0]) & (fine < at[-1])).astype(float), 60 / STEP_MS)
         for name, track in before.items():
             if name.startswith(MOOD) and track:
@@ -266,6 +268,7 @@ def add_mouthing_to_pack(
     sounds: Mapping[str, list[str]],
     signs: Iterable[str] | None = None,
     words: Mapping[str, str] = WORDS,
+    feelings: Iterable[str] = FEELINGS,
 ) -> tuple[dict[str, Spoken], list[str]]:
     """Writes the clips of `pack` with their words to `out`. Returns what is said, and the signs
     left as they are because their word is not in the dictionary."""
@@ -280,7 +283,7 @@ def add_mouthing_to_pack(
         if shapes is None:
             unknown.append(sign)
         else:
-            clip, said[sign] = add_mouthing(json.loads(text), word, shapes)
+            clip, said[sign] = add_mouthing(json.loads(text), word, shapes, feelings)
             SignClip.model_validate(clip)
             style = {"indent": 2} if text.startswith("{\n") else {"separators": (",", ":")}
             text = json.dumps(clip, **style) + "\n"
@@ -296,6 +299,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, help="folder to write to (default: the pack itself)")
     parser.add_argument("--signs", help="only these signs, e.g. HELLO,WATER")
     parser.add_argument("--words", type=Path, help='JSON file: {"SIGN": "what to say"}')
+    parser.add_argument(
+        "--feelings", default="", help="more signs that keep their smile or frown, e.g. FUNNY,PROUD"
+    )
     parser.add_argument("--dictionary", type=Path, default=CMUDICT_PATH)
     args = parser.parse_args(argv)
     words = WORDS | (json.loads(args.words.read_text(encoding="utf-8")) if args.words else {})
@@ -305,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
         load_dictionary(args.dictionary),
         args.signs.split(",") if args.signs else None,
         words,
+        FEELINGS | {s for s in args.feelings.split(",") if s},
     )
     for sign, spoken in said.items():
         times = f"{spoken.times_ms[0]:.0f}-{spoken.times_ms[-1]:.0f} ms"

@@ -41,7 +41,7 @@ It needs no video, no face model and no graphics card. The name of the sign is l
 [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) (BSD-style licence; downloaded once to `datasets/cmudict/`),
 its sounds become nine mouth shapes (A, E, I, O, U, closed lips, teeth on lip, pushed-out lips, tongue behind teeth), and these are
 laid over the stroke of the sign. Hands, eyes and eyebrows do not change. Signs about feelings, and signs written in code, keep
-the smile or frown they had. A sign whose word is not in the dictionary is listed and left as it was.
+the smile or frown they had (`--feelings FUNNY,PROUD` adds signs to that list). A sign whose word is not in the dictionary is listed and left as it was.
 
 - **It is generated, not copied from signers.** In ASL not every sign is mouthed, and some signs have a mouth movement that is
   not the English word. The tool does not know which, and no fluent signer has checked the result.

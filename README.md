@@ -68,7 +68,7 @@ The code and its instructions are in [`tools/motion-pipeline/signs-from-video`](
 | Mouthing of the English word, on all 291 signs, and the [tool](tools/motion-pipeline/README.md#mouthing) that adds it to any pack | Yes. **It is generated, not copied from signers.** ASL does not mouth every sign, and no fluent signer has checked it yet|
 | Code of the new motion capture pipeline | Yes |
 | Signs made with it from ASL Citizen | No, the dataset's terms do not allow it. You can rebuild them with your own copy of the dataset and a graphics card |
-| Facial expressions copied from signers (eyebrows, eyes, smiles) | Not yet: this works in local tests, and the code is not published |
+| Code that copies facial expressions from signers (eyebrows, closed eyes, smiles) | Yes, with [instructions](tools/motion-pipeline/signs-from-video/README.md#faces). You need your own free copy of FLAME 2020, which may not be shared. No fluent signer has checked the result |
 
 ---
 

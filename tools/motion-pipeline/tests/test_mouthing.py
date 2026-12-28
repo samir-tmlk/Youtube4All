@@ -105,6 +105,14 @@ def test_feelings_keep_their_smile() -> None:
     assert value(plain, "mouthSmileLeft", end_of_word) == 0
 
 
+def test_more_signs_can_keep_their_smile() -> None:
+    smile = {"mouthSmileLeft": [{"t_ms": 0, "v": 0.6}, {"t_ms": 1000, "v": 0.6}]}
+    funny, _ = mouthing.add_mouthing(
+        clip("FUNNY", expression_tracks=smile), "bye", ["closed", "A", "I"], ["FUNNY"]
+    )
+    assert funny["expression_tracks"]["mouthSmileLeft"][0]["v"] > 0.5
+
+
 def test_flat_stretches_keep_two_keys_at_each_end() -> None:
     times = np.arange(12) * 33
     keys = mouthing._keyframes(times, np.array([0.0] * 8 + [0.5] * 4))

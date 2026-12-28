@@ -44,6 +44,8 @@ $PYTHON lexicon.py                                                 # what ASL-LE
    --words ../../datasets/signs/work/run/words.json)               # how to say names such as ALLOVERBODY
 ```
 
+To copy the signer's eyebrows, closed eyes and smiles as well, do [Faces](#faces) between steps 3 and 4.
+
 The result, `packs/final`, is a normal pack: signs without a usable video keep their clip from `packs/asl-starter`
 (`BASE_PACK` names another one). `paths.py` lists every location.
 
@@ -82,6 +84,62 @@ comes from there. The 30 signs were built again with all the rules; that build h
 signs. Expect wrong ones: of 40 signs drawn at random from the first 242, 37 were good ([Results](#results)). `lexicon.py` finds
 no words for MARIONETTE, MEACULPA, PROXIMALIZATION, UDDER and VLOG, which keep a still mouth.
 
+## Faces
+
+In ASL the face carries grammar: eyebrows go down for WHO and WHERE, and up for a yes/no question. This step copies the signer's
+**eyebrows**, **eyes that stay shut** (SLEEP) and **smiles or frowns**. It does not copy the other mouth movements: step 4 makes them from the word.
+
+**One file has to come from you.** The face is measured on [FLAME](https://flame.is.tue.mpg.de), a head model that may not be passed on, so it is not
+in this repository and the scripts cannot download it:
+
+1. Make a free account on <https://flame.is.tue.mpg.de> and accept the licence (non-commercial use only).
+2. Download **FLAME 2020**. FLAME 2023 does not work here: its expressions are numbered differently.
+3. Put `FLAME2020.zip` in `datasets/signs/work/model/`, without opening it.
+
+Then, with `PYTHON` and `SIGNS_DATA` set as in step 2. No graphics card is needed, but Google Chrome and ffmpeg are:
+
+```bash
+uv pip install --python $PYTHON -r requirements.txt -r faces/requirements.txt
+./faces.sh ../../../datasets/signs/packs/asl-every ../../../datasets/signs/packs/final ../../../datasets/signs/packs/final-faces /tmp/signs
+(cd .. && uv run youtube4all-add-mouthing ../../datasets/signs/packs/final-faces --out ../../datasets/signs/packs/final-mouthing \
+   --words ../../datasets/signs/work/run/words.json --feelings FUNNY,PROUD)     # signs that should keep the signer's smile or frown
+```
+
+`faces.sh` downloads the other models (about 590 MB, each checked against a known fingerprint), films the avatar's eyebrows once, downloads the videos it needs from ASL
+Citizen, and reads them. It can be stopped and started again. `AVATAR=man-a ./faces.sh ...` makes the faces for another avatar. For your own videos, put them
+in `run/videos/` under the names of their recordings.
+
+| Step | File |
+|---|---|
+| Find and check the models | `faces/models.py` |
+| Film the avatar moving its eyebrows, and read that film | `faces/calibrate.py` |
+| Read the signers: eyebrows (SMIRK), depth of the mouth (SHeaP), lips (FAN), closed eyes (MediaPipe) | `faces/read.py` |
+| What the numbers mean on FLAME's head, and which point of the avatar belongs to which point of FLAME | `faces/head.py`, `faces/avatar.py` |
+| The avatar's lips with the measures of the signer's | `faces/lips.py` |
+| Add it all to the clips; `run/faces/report.json` lists the strongest shapes of each sign | `faces/tracks.py` |
+
+How it works:
+
+- **Against the signer's own face.** Some people always sign with raised eyebrows. Each signer is compared with how they look before signing, and with their
+  usual eyebrows over several signs. With fewer than five recordings of a signer, only the first is known.
+- **The avatar is read by the same model.** SMIRK sees eyebrows move less than they do. It makes the same error on the avatar, so the error cancels out.
+- **Hidden faces.** While a hand covers the mouth or the eyes, or the picture is blurred, the face stays as it was just before and after.
+
+**What was tested.** On 28 December 2026 the step was run in a new Python environment, with the models downloaded again and only `FLAME2020.zip` supplied. The 30 signs of
+`colab_30_signs.ipynb` all got a face, in 1 min 51 s without the downloads (50 recordings, Apple M2). The 242 signs of the first build took 13 minutes on the same
+computer, with 2.7 GB of memory at most. The author had approved faces for those signs, made with an earlier version of this code. Compared with them:
+
+| | Agreement over time | Agreement of the strongest moment |
+|---|---|---|
+| Eyebrows (three shapes), 242 signs | 0.999 or more | 0.997 or more |
+| Smiles, 242 signs | 0.85 | 0.87 |
+| Frowns, 242 signs | 0.79 | 0.85 |
+
+These are correlations with the earlier version, not with the signers: they show that the result can be repeated, not that it is right. The mouth differs because the earlier
+version also used many more recordings of some signs.
+
+**Limits.** A grimace can be read as a smile (WORRY). Raised eyebrows are the same on both sides. No fluent signer has checked the faces, and packs made with them from ASL Citizen may not be published.
+
 ## What each part does
 
 | Part | Files |
@@ -94,6 +152,7 @@ no words for MARIONETTE, MEACULPA, PROXIMALIZATION, UDDER and VLOG, which keep a
 | Every signer's version, and the choice | `every.py`, `rank.py`, `choose_final.py`, `slot.py`, `fill.py` |
 | What is known about a sign before any video | `lexicon.py` (ASL-LEX: contact, place, number of hands, handshape, words) |
 | Last repairs | `finish.sh`, `finish.py` |
+| The signer's face | `faces.sh`, `faces/` ([Faces](#faces)) |
 | Checks | `placed.py`, `spaced.py`, `shake.py`, `ends.py`, `speeds.py`, `faithful.py` |
 | Films and pages for voting | `shoot.sh`, `fetch.py`, `sample.py`, `pairs.py`, `pairs.sh`, `signers.py`, `fixed.py`, `review.py`, `look.py`, `sheet.py`, `sheets.py`, `cuts.py` |
 | Tried and not used | `learned.py` |
@@ -154,7 +213,7 @@ What this does **not** show:
 - These 40 signs had never been judged, but the choice between signers used the author's votes on other signs. What those votes
   say about signers is in `signers.asl-citizen.json`; the votes on single signs are not in this repository. Without them the
   code picks the same recording for 163 of the 242 new signs, and for 39 of these 40. The other 79 were not judged.
-- The signer's face is not copied yet: only a generated mouthing of the word can be added. In ASL the face carries grammar and meaning.
+- These 40 signs had no face. [Faces](#faces) can be copied now, but no fluent signer has checked whether they carry the right grammar and meaning.
 - The rules for small movements and for long waits were added after this check, because of it. They have not been tested on
   new signs.
 - 49 of the 291 signs had no usable video and keep their old clip.
@@ -174,6 +233,11 @@ The code is under the repository's MIT licence. What it uses is not:
 | [MANO](https://mano.is.tue.mpg.de/license.html) (inside WiLoR) | Non-commercial; may not be passed on |
 | [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body/blob/main/LICENSE) | SAM License: publications must mention its use |
 | [ASL-LEX 2.0](https://asl-lex.org) (downloaded by `lexicon.py`) | CC BY 4.0 |
+| [FLAME 2020](https://flame.is.tue.mpg.de/modellicense.html) (faces) | Non-commercial; may not be passed on |
+| [SHeaP](https://github.com/nlml/sheap) (faces) | CC BY-NC 4.0: non-commercial |
+| [SMIRK](https://github.com/georgeretsi/smirk) (faces) | MIT |
+| [FAN](https://github.com/1adrianb/face-alignment) (faces) | BSD |
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) (faces) | Apache 2.0 |
 | [MHR](https://github.com/facebookresearch/MHR/blob/main/LICENSE) (body model) | Apache 2.0 |
 
 To publish a pack, use videos whose signers agreed to it, and get permission for the hand model.

@@ -1,0 +1,5 @@
+# Added to ../requirements.txt, in the same environment.
+face-alignment==1.5.0
+mediapipe==1.5.0
+timm==0.9.16
+torchvision==0.23.0
