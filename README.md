@@ -25,7 +25,6 @@ The avatar's signs were copied from 65 recordings it had not been trained on, on
 - Two of the four signers appear in the recognizer's training set, in other videos. On the 22 signs by the two others, top-5 goes from 73% to 95%.
 - **These are not the signs you download.** The new signs are copied from ASL Citizen, whose terms do not allow sharing them. The included signs were made with the first pipeline from phone videos, or written in code, and score lower: 8% top-1 and 25% top-5 on the same 65 signs (measured before 40 of the 42 signs written in code were redone and before mouthing was added). [What is included](#what-is-included) says what you get and how to build the rest.
 - The recognizer covers 2,301 ASL signs and reaches **65.7% top-1 / 88.2% top-5** on 32,756 videos from 11 signers it never saw in training.
-- On another set of 171 signs, the first pipeline reached 28.1% top-1 against 68.4% for the human videos. The new pipeline has not been run on that set.
 - **No fluent signer has formally evaluated the avatar yet.** Recognizer accuracy is a proxy, not a measure of intelligibility.
 
 Protocol, confidence intervals and limits: [the matched test](evals/motion_capture_matched_test.md) and [the earlier benchmarks](evals/avatar_intelligibility_report.md).
