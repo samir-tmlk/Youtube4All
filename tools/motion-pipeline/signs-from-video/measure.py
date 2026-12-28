@@ -12,7 +12,7 @@ import paths
 
 RUN = paths.RUN
 _a, sys.argv = sys.argv, sys.argv[:1]
-from scipy.ndimage import binary_closing, binary_opening, gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d
 from scipy.spatial.transform import Rotation as R
 
 import convert as C
@@ -63,9 +63,12 @@ def pose(bones, times=None):
 
 
 def raised(p, m):
-    """Frames where that hand signs: seen in the video (short gaps filled), or the forearm clearly up. Resting hands are out of view."""
+    """Frames where that hand signs: seen in the video (short gaps filled), or the forearm clearly up. Resting hands are out of view:
+    a hand that the video never shows does not sign."""
     d = p[:, 2] - p[:, 1]
-    seen = binary_opening(binary_closing(np.pad(m["seen"], 12), np.ones(11)), np.ones(4))[12:-12]
+    seen = H.in_view(m["seen"])
+    if not seen.any():  # SAM 3D Body still guesses a pose for an arm that is out of the picture, often a raised one.
+        return seen
     return seen | (d[:, 1] / np.linalg.norm(d, axis=1) > 0.15)
 
 

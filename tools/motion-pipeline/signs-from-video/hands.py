@@ -3,7 +3,7 @@
 import os
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import binary_closing, binary_opening, gaussian_filter1d
 from scipy.spatial.transform import Rotation as R
 
 import paths
@@ -16,6 +16,11 @@ SAM = {
     s: [w] + [b + 4 * f + 3 - j for f in range(5) for j in range(4)]
     for s, b, w in (("r", 21, 41), ("l", 42, 62))
 }
+
+
+def in_view(seen):
+    """Frames where the hand is seen: gaps of up to 10 frames are filled, and glimpses of less than 4 frames do not count."""
+    return binary_opening(binary_closing(np.pad(seen, 12), np.ones(11)), np.ones(4))[12:-12]
 
 
 def palm(wrist, index, pinky, middle):

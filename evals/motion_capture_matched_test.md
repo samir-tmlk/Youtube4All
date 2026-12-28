@@ -81,6 +81,35 @@ GISLR-250 was trained on another collection (PopSign, filmed with phones) and ne
 
 It moves the same way, but the differences are not significant.
 
+## A second set: 171 recordings
+
+On 28 December the new pipeline copied the 171 recordings used in the [earlier benchmarks](avatar_intelligibility_report.md): the first recording
+of each sign in the official test list of ASL Citizen. This set is harder. Its three signers (P42, P35, P6) were never seen by the recognizer in any video.
+There is one recording per sign, so the pipeline cannot reject a bad one and take another signer.
+
+The first pipeline was run and filmed again the same day, with the same avatar and camera. It scores higher than the 28.1% and 64.3% reported before,
+because its code and the avatar have changed since.
+
+| 171 signs | Top-1 | Top-5 |
+| :--- | :---: | :---: |
+| MediaPipe pipeline | 41.5% (34–49) | 73.1% (66–79) |
+| SAM 3D Body + WiLoR, first run | 46.2% (39–54) | 74.3% (67–80) |
+| SAM 3D Body + WiLoR, one fault corrected | **52.0%** (45–59) | **81.3%** (75–86) |
+| Original human videos | 69.0% (62–75) | 92.4% (87–96) |
+
+**First run: no significant gain** (p = 0.33 and 0.87). The signs it lost showed a fault. SAM 3D Body guesses a pose for an arm that is out of the picture,
+often a raised one, and the pipeline took it for a signing hand. This happened in 24 of the 171 recordings; for 23 of them ASL-LEX says that the sign uses one hand.
+Now a hand that the video never shows does not sign.
+
+**Second run: a gain on both scores** (35 signs gained and 17 lost, p = 0.018; 25 and 11, p = 0.029). It comes from those 24 signs, from 6 to 18
+right in the top five. The other 147 stay at 121. The fault was found by looking at the errors of this very test, so the second run is not a blind
+test. The rule itself does not use the recognizer.
+
+On GISLR-250, top-1 goes from 31.0% to 34.5% (p = 0.42) and top-5 from 56.1% to 69.0% (p < 0.001) in the second run. The first run gave 31.6% and 62.0%,
+not significant.
+
+The 65 signs above are not affected: there several signers were copied for each sign, and the versions with an invented hand were not chosen.
+
 ## Limits
 
 - **A recognizer is not a signer.** No fluent signer has formally evaluated the avatar. This does not measure intelligibility.
@@ -89,7 +118,7 @@ It moves the same way, but the differences are not significant.
 - **Faces differ.** The clips of the new pipeline also carried facial expressions, the others did not. The expressions come from
   code that is not in this repository yet.
 - **Small sample:** 65 signs, one take each, four signers.
-- **Do not compare with the 171-sign results** in [avatar_intelligibility_report.md](avatar_intelligibility_report.md): the signs are different.
+- **Do not compare the 65 signs with the 171**: the signs are different, and only the 65 were chosen among several signers.
 
 ## The signs in this repository
 

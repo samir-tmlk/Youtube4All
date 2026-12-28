@@ -21,6 +21,7 @@ The avatar's signs were copied from 65 recordings it had not been trained on, on
 | Original human videos | 72.3% | 96.9% |
 
 - The top-5 gain is significant (exact McNemar, p = 0.002). The top-1 gain is not (p = 0.06).
+- **On a harder set the gain is smaller.** 171 other recordings by three signers the recognizer never saw, one per sign, so that nothing can be chosen: top-1 41.5% → 52.0% and top-5 73.1% → 81.3% (human videos 69.0% and 92.4%). The first run gave 46.2% and 74.3%; its errors revealed a hand that the avatar raised although the video never shows it, and the second run is with that corrected. [Details](evals/motion_capture_matched_test.md#a-second-set-171-recordings).
 - Rules added since then fix visible flaws (see [new signs](#new-signs-from-start-to-finish)), and the recognizer does not notice them: with them, the same test gives 63.1% top-1 and 90.8% top-5, a difference of one or two signs.
 - Two of the four signers appear in the recognizer's training set, in other videos. On the 22 signs by the two others, top-5 goes from 73% to 95%.
 - **These are not the signs you download.** The new signs are copied from ASL Citizen, whose terms do not allow sharing them. The included signs were made with the first pipeline from phone videos, or written in code, and score lower: 8% top-1 and 25% top-5 on the same 65 signs (measured before 40 of the 42 signs written in code were redone and before mouthing was added). [What is included](#what-is-included) says what you get and how to build the rest.

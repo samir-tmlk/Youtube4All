@@ -281,3 +281,18 @@ def test_the_hand_comes_forward_only_when_it_touches_no_body(finish, simple_body
 def test_an_arm_in_front_of_the_shirt_is_untouched(finish, simple_body):
     bones = arm(finish, [-0.1, -0.2, 0.2], [0.1, 0.2, 0.1])
     assert finish.arms(bones, {}) == (bones, {})
+
+
+def test_a_hand_is_in_view_only_when_the_video_shows_it():
+    pytest.importorskip("scipy", reason="only in signs-from-video/requirements.txt")
+    import hands
+
+    never = np.zeros(40, bool)
+    assert not hands.in_view(never).any()
+    glimpse = never.copy()
+    glimpse[20:22] = True
+    assert not hands.in_view(glimpse).any()
+    lost = never.copy()
+    lost[5:15] = lost[20:30] = True  # Lost for five frames behind the other hand.
+    assert hands.in_view(lost)[5:30].all()
+    assert not hands.in_view(lost)[35:].any()

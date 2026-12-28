@@ -101,6 +101,9 @@ no words for MARIONETTE, MEACULPA, PROXIMALIZATION, UDDER and VLOG, which keep a
 One camera sees left, right, up and down well, but guesses depth. So depth is not trusted: hands that meet in the picture are
 brought into contact, and the arm in front is the one that most signers of that sign put in front.
 
+**Hands out of the picture.** SAM 3D Body also guesses the arms that the video does not show. A hand that is never seen does not sign, so a
+one-handed sign keeps its other arm down.
+
 **Fingers.** A finger that points at the camera is often misread: it seems to bend and stretch while the signer holds it still. Where
 ASL-LEX says that the handshape does not change during the sign, `still.py` keeps one shape, averaged from the signer's own fingers.
 A straight finger is read when its two outer joints are straight, and its knuckle may still bend slowly. The signer's own fingers are
